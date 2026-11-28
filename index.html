@@ -1958,9 +1958,12 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-indigo-600 shadow-sm">
         <div>
           <h2 class="text-base sm:text-lg text-slate-900">إدارة المستخدمين والصلاحيات</h2>
-          <p class="text-xs text-slate-500">إضافة موظفين أو مديرين جدد، وتفعيل/إيقاف الحسابات وتغيير كلمات المرور</p>
+          <p class="text-xs text-slate-500">إضافة موظفين أو مديري مناطق، وتفعيل/إيقاف الحسابات وتحديد الحصص</p>
         </div>
-        <button type="button" id="openAddUserModalBtn" class="app-btn border border-indigo-500 text-indigo-700">+ إضافة مستخدم جديد</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="usersQuotaBadge" class="hidden px-3 py-1.5 rounded-full border border-indigo-300 bg-indigo-50/70 text-indigo-800 text-xs font-bold num-en">الموظفون: 0 / 0</span>
+          <button type="button" id="openAddUserModalBtn" class="app-btn border border-indigo-500 text-indigo-700">+ إضافة مستخدم جديد</button>
+        </div>
       </div>
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
@@ -1971,6 +1974,7 @@
                 <th class="p-3.5">الاسم الكامل</th>
                 <th class="p-3.5">اسم المستخدم</th>
                 <th class="p-3.5">الصلاحية</th>
+                <th class="p-3.5">المنطقة / المعرف</th>
                 <th class="p-3.5">الحالة</th>
                 <th class="p-3.5 text-center">إجراءات</th>
               </tr>
@@ -2915,8 +2919,29 @@
           <label class="app-label">الصلاحية *</label>
           <select id="newUserRole" class="app-input">
             <option value="employee">موظف (صلاحيات محدودة + طلبات معلقة)</option>
-            <option value="admin">مدير نظام (صلاحيات كاملة)</option>
+            <option value="regional_manager" class="super-admin-only">مدير منطقة (مساحة عمل مستقلة)</option>
+            <option value="admin" class="super-admin-only">مشرف عام (صلاحيات كاملة)</option>
           </select>
+        </div>
+        <div id="newUserManagerFields" class="hidden space-y-2.5 p-3 rounded-xl border border-indigo-200 bg-indigo-50/40">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="app-label">معرف المنطقة (manager_id) *</label>
+              <input type="text" id="newUserManagerId" placeholder="مثال: south" class="app-input num-en">
+            </div>
+            <div>
+              <label class="app-label">الحد الأقصى للموظفين (max_staff) *</label>
+              <input type="number" lang="en" id="newUserMaxStaff" min="1" max="100" value="5" class="app-input num-en text-center">
+            </div>
+          </div>
+          <div>
+            <label class="app-label">اسم المنطقة (region_name) *</label>
+            <input type="text" id="newUserRegionName" placeholder="مثال: المنطقة الجنوبية" class="app-input">
+          </div>
+        </div>
+        <div id="newUserAssignMgrWrap" class="hidden">
+          <label class="app-label">تعيين تحت مساحة عمل (manager_id)</label>
+          <select id="newUserAssignManagerId" class="app-input num-en"></select>
         </div>
         <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
           <button type="button" data-close-modal="addUserModal" class="app-btn border border-slate-300 text-slate-600">إلغاء</button>
@@ -2947,9 +2972,26 @@
           <label class="app-label">الصلاحية *</label>
           <select id="editUserRole" class="app-input">
             <option value="employee">موظف (صلاحيات محدودة + طلبات معلقة)</option>
-            <option value="admin">مدير نظام (صلاحيات كاملة)</option>
+            <option value="regional_manager" class="super-admin-only">مدير منطقة (مساحة عمل مستقلة)</option>
+            <option value="admin" class="super-admin-only">مشرف عام (صلاحيات كاملة)</option>
           </select>
-          <p id="editUserMainAdminNote" class="hidden text-[11px] text-slate-500 mt-1">لا يمكن تغيير صلاحية حساب المدير الرئيسي.</p>
+          <p id="editUserMainAdminNote" class="hidden text-[11px] text-slate-500 mt-1">لا يمكن تغيير صلاحية حساب المشرف العام.</p>
+        </div>
+        <div id="editUserManagerFields" class="hidden space-y-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/40">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="app-label">معرف المنطقة (manager_id) *</label>
+              <input type="text" id="editUserManagerId" placeholder="مثال: south" class="app-input num-en">
+            </div>
+            <div>
+              <label class="app-label">الحد الأقصى للموظفين (max_staff) *</label>
+              <input type="number" lang="en" id="editUserMaxStaff" min="1" max="100" value="5" class="app-input num-en text-center">
+            </div>
+          </div>
+          <div>
+            <label class="app-label">اسم المنطقة (region_name) *</label>
+            <input type="text" id="editUserRegionName" placeholder="مثال: المنطقة الجنوبية" class="app-input">
+          </div>
         </div>
         <div>
           <label class="app-label">كلمة المرور الجديدة (اختياري — تُترك فارغة للإبقاء على الحالية)</label>
@@ -3068,8 +3110,12 @@
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
       </div>
-      <div class="p-6 flex flex-col items-center justify-center gap-5">
+      <div class="p-6 flex flex-col items-center justify-center gap-4">
         <div id="welcomeQrContainer" style="background-color: #ffffff !important; border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);" class="border border-slate-100 inline-flex items-center justify-center min-h-[188px] min-w-[188px]"></div>
+        <div class="admin-only w-full flex items-center gap-2">
+          <input type="text" id="welcomeCampaignTitleInput" placeholder="عنوان الحملة (مثال: توزيع حليب أطفال - الوسطى)" class="app-input text-xs flex-1 min-h-[38px]">
+          <button type="button" id="welcomeSaveCampaignBtn" class="app-btn-sm border border-rose-800 text-rose-900 shrink-0 min-h-[38px]">حفظ</button>
+        </div>
         <div class="w-full flex flex-nowrap items-center justify-center gap-2.5">
           <a id="welcomeWhatsappShareBtn" href="https://wa.me/?text=%D8%A8%D9%88%D8%A7%D8%A8%D8%A9%20%D8%A7%D9%84%D8%AA%D8%B3%D8%AC%D9%8A%D9%84%20%D8%A7%D9%84%D8%B0%D8%A7%D8%AA%D9%8A%20%D9%88%D8%AA%D8%AD%D8%AF%D9%8A%D8%AB%20%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D8%A3%D8%B3%D8%B1%20-%20%D9%85%D9%86%D8%B5%D8%A9%20%D8%A7%D9%84%D8%AA%D9%85%D9%83%D9%8A%D9%86%20%D8%A7%D9%84%D9%85%D8%AC%D8%AA%D9%85%D8%B9%D9%8A%3A%0Ahttps%3A%2F%2Fjalalhmd002-collab.github.io%2Fmwaten%2F" target="_blank" rel="noopener noreferrer" style="background-color: #16a34a !important; color: #ffffff !important; border-radius: 12px; white-space: nowrap;" class="flex-1 min-h-[42px] px-3 py-2 text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm hover:opacity-90 transition whitespace-nowrap shrink-0">
             <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.516.078-1.172.109-1.891-.125-.438-.141-1-.328-1.719-.641-3.031-1.313-5-4.375-5.156-4.578-.156-.203-1.234-1.641-1.234-3.125 0-1.484.781-2.219 1.063-2.516.281-.297.609-.375.813-.375.203 0 .406 0 .578.016.188.016.438-.078.688.531.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.109.203-.156.344-.313.516-.156.172-.328.391-.469.531-.156.156-.313.328-.141.641.172.313.781 1.297 1.672 2.094 1.156 1.031 2.125 1.344 2.438 1.5.313.156.484.125.672-.078.188-.203.781-.906.984-1.219.203-.313.406-.266.688-.156.281.109 1.797.844 2.109 1 .313.156.516.234.594.359.078.125.078.734-.172 1.438z"/></svg>
@@ -3348,6 +3394,7 @@
         selfRegViewMode: 'table',
         auditLogs: [],
         usersList: [],
+        managerWorkspaces: [],
         currentUser: null,
         syncQueueCount: 0,
         isSyncing: false,
@@ -3727,16 +3774,17 @@
           ['pendingRequests', state.pendingRequests],
           ['selfRegistrations', state.selfRegistrations],
           ['auditLogs', state.auditLogs],
-          ['usersList', state.usersList]
+          ['usersList', state.usersList],
+          ['managerWorkspaces', state.managerWorkspaces]
         ];
         items.forEach(([k, v]) => lsSetSafe('app_data_' + k, v));
         await Promise.all(items.map(([k, v]) => idbSet('app_data', k, v)));
       }
 
       async function loadStateFromIndexedDB() {
-        const keys = ['beneficiaries', 'aidRecords', 'workshops', 'aidTemplates', 'trainers', 'needyFamilies', 'donors', 'customLookups', 'pendingRequests', 'selfRegistrations', 'auditLogs', 'usersList'];
+        const keys = ['beneficiaries', 'aidRecords', 'workshops', 'aidTemplates', 'trainers', 'needyFamilies', 'donors', 'customLookups', 'pendingRequests', 'selfRegistrations', 'auditLogs', 'usersList', 'managerWorkspaces'];
         const vals = await Promise.all(keys.map(k => idbGet('app_data', k)));
-        const [ben, aid, ws, tpl, trn, needy, dnr, lkp, reqs, selfRegs, logs, usrs] = vals;
+        const [ben, aid, ws, tpl, trn, needy, dnr, lkp, reqs, selfRegs, logs, usrs, mgrWs] = vals;
         state.beneficiaries = Array.isArray(ben) ? ben : [];
         state.aidRecords = Array.isArray(aid) ? aid : [];
         state.workshops = Array.isArray(ws) ? ws : [];
@@ -3749,6 +3797,7 @@
         state.selfRegistrations = Array.isArray(selfRegs) ? selfRegs : [];
         state.auditLogs = Array.isArray(logs) ? logs : [];
         state.usersList = Array.isArray(usrs) ? usrs : [];
+        state.managerWorkspaces = Array.isArray(mgrWs) ? mgrWs : [];
 
         if (state.usersList.length === 0) {
           const defaultHash = await hashPassword('123456');
@@ -3757,8 +3806,11 @@
               id: 'USR-ADMIN-1',
               username: 'admin',
               passwordHash: defaultHash,
-              fullName: 'مدير النظام',
+              fullName: 'المشرف العام',
               role: 'admin',
+              managerId: 'main',
+              regionName: 'الإدارة العامة',
+              maxStaff: 100,
               isActive: true,
               createdAt: nowDateTimeEn()
             },
@@ -3768,11 +3820,25 @@
               passwordHash: defaultHash,
               fullName: 'الموظف',
               role: 'employee',
+              managerId: 'main',
+              regionName: 'الإدارة العامة',
               isActive: true,
               createdAt: nowDateTimeEn()
             }
           ];
           await idbSet('app_data', 'usersList', state.usersList);
+        }
+        state.usersList.forEach(u => {
+          if (!u.managerId) u.managerId = 'main';
+        });
+        if (!state.managerWorkspaces.some(w => w.managerId === 'main')) {
+          state.managerWorkspaces.push({
+            managerId: 'main',
+            regionName: 'الإدارة العامة',
+            maxStaff: 100,
+            campaignTitle: '',
+            updatedAt: nowDateTimeEn()
+          });
         } else if (!state.usersList.some(u => u.id === 'USR-EMP-1' || u.username === 'employee')) {
           const defaultHash = await hashPassword('123456');
           state.usersList.push({
@@ -3794,6 +3860,7 @@
       }
 
       function persistAll() {
+        stampWorkspaceManagerId();
         saveStateToIndexedDB();
         if (cloudSyncInitialized && cloudStateBaseline) queueStateDiff().catch(error => console.warn('Unable to queue local changes:', error));
         return true;
@@ -3818,19 +3885,52 @@
 
       const SUPABASE_URL = 'https://gpkxanlxqzeczqfsjuee.supabase.co';
       const SUPABASE_ANON_KEY = 'sb_publishable_XBPTuhX4qA_o2GcC16S06g_jKZqF0EJ';
-      const SUPABASE_TABLES = ['app_users', 'beneficiaries', 'aid_records', 'workshops', 'needy_families', 'donors', 'aid_templates', 'trainers', 'app_settings', 'pending_requests', 'self_registrations', 'audit_logs'];
+      function getActiveManagerId() {
+        return (state.currentUser && state.currentUser.managerId) ? String(state.currentUser.managerId) : 'main';
+      }
+      function isSuperAdmin() {
+        return !!(state.currentUser && state.currentUser.role === 'admin' && getActiveManagerId() === 'main');
+      }
+      function isRegionalManager() {
+        return !!(state.currentUser && state.currentUser.role === 'regional_manager');
+      }
+      function getManagerWorkspace(managerId = getActiveManagerId()) {
+        return (state.managerWorkspaces || []).find(w => w.managerId === managerId) || null;
+      }
+      function getManagerMaxStaff(managerId = getActiveManagerId()) {
+        const ws = getManagerWorkspace(managerId);
+        if (ws && ws.maxStaff) return parseInt(ws.maxStaff, 10) || 5;
+        const mgrUser = (state.usersList || []).find(u => u.role === 'regional_manager' && u.managerId === managerId);
+        if (mgrUser && mgrUser.maxStaff) return parseInt(mgrUser.maxStaff, 10) || 5;
+        if (state.currentUser && state.currentUser.managerId === managerId && state.currentUser.maxStaff) {
+          return parseInt(state.currentUser.maxStaff, 10) || 5;
+        }
+        return managerId === 'main' ? 100 : 5;
+      }
+      function stampWorkspaceManagerId() {
+        const mgrId = getActiveManagerId();
+        ['beneficiaries', 'aidRecords', 'workshops', 'needyFamilies', 'donors', 'aidTemplates', 'trainers', 'pendingRequests', 'auditLogs'].forEach(key => {
+          (state[key] || []).forEach(item => {
+            if (item && typeof item === 'object' && !item.managerId) item.managerId = mgrId;
+          });
+        });
+      }
+
+      const MANAGER_SCOPED_TABLES = new Set(['app_users', 'beneficiaries', 'aid_records', 'workshops', 'needy_families', 'donors', 'aid_templates', 'trainers', 'pending_requests', 'self_registrations', 'audit_logs', 'manager_workspaces']);
+      const SUPABASE_TABLES = ['manager_workspaces', 'app_users', 'beneficiaries', 'aid_records', 'workshops', 'needy_families', 'donors', 'aid_templates', 'trainers', 'app_settings', 'pending_requests', 'self_registrations', 'audit_logs'];
       const CLOUD_TABLES = {
-        app_users: { stateKey: 'usersList', pk: 'id', columns: 'id,username,password_hash,full_name,role,is_active,created_at' },
-        beneficiaries: { stateKey: 'beneficiaries', pk: 'national_id', columns: 'national_id,full_name,phone,dob,marital_status,family_count,education,address,health_status,notes,created_by,created_by_name,created_at,updated_by,updated_by_name,updated_at' },
-        aid_records: { stateKey: 'aidRecords', pk: 'id', columns: 'id,national_id,beneficiary_name,beneficiary_phone,type,date,aid_name,template_id,description,amount,staff,donor_id,notes' },
-        workshops: { stateKey: 'workshops', pk: 'id', columns: 'id,title,trainer,date,location,donor_id,attendee_count,attendee_ids' },
-        needy_families: { stateKey: 'needyFamilies', pk: 'national_id', columns: 'national_id,difficulty_level,added_date' },
-        donors: { stateKey: 'donors', pk: 'id', columns: 'id,name,type,phone,address,notes' },
-        aid_templates: { stateKey: 'aidTemplates', pk: 'id', columns: 'id,name,date,type,amount,notes' },
-        trainers: { stateKey: 'trainers', pk: 'id', columns: 'id,name,specialty,phone,notes' },
-        pending_requests: { stateKey: 'pendingRequests', pk: 'id', columns: 'id,request_type,national_id,old_data,new_data,submitted_by_id,submitted_by_name,submitted_at,status,reviewed_by_name,reviewed_at,review_note' },
+        manager_workspaces: { stateKey: 'managerWorkspaces', pk: 'manager_id', columns: 'manager_id,region_name,max_staff,campaign_title,updated_at' },
+        app_users: { stateKey: 'usersList', pk: 'id', columns: 'id,username,password_hash,full_name,role,manager_id,region_name,max_staff,is_active,created_at' },
+        beneficiaries: { stateKey: 'beneficiaries', pk: 'national_id', columns: 'national_id,full_name,phone,dob,marital_status,family_count,education,address,health_status,notes,manager_id,created_by,created_by_name,created_at,updated_by,updated_by_name,updated_at' },
+        aid_records: { stateKey: 'aidRecords', pk: 'id', columns: 'id,national_id,beneficiary_name,beneficiary_phone,type,date,aid_name,template_id,description,amount,staff,donor_id,notes,manager_id' },
+        workshops: { stateKey: 'workshops', pk: 'id', columns: 'id,title,trainer,date,location,donor_id,attendee_count,attendee_ids,manager_id' },
+        needy_families: { stateKey: 'needyFamilies', pk: 'national_id', columns: 'national_id,difficulty_level,added_date,manager_id' },
+        donors: { stateKey: 'donors', pk: 'id', columns: 'id,name,type,phone,address,notes,manager_id' },
+        aid_templates: { stateKey: 'aidTemplates', pk: 'id', columns: 'id,name,date,type,amount,notes,manager_id' },
+        trainers: { stateKey: 'trainers', pk: 'id', columns: 'id,name,specialty,phone,notes,manager_id' },
+        pending_requests: { stateKey: 'pendingRequests', pk: 'id', columns: 'id,request_type,national_id,old_data,new_data,submitted_by_id,submitted_by_name,submitted_at,status,reviewed_by_name,reviewed_at,review_note,manager_id' },
         self_registrations: { stateKey: 'selfRegistrations', pk: 'id', columns: '*' },
-        audit_logs: { stateKey: 'auditLogs', pk: 'id', columns: 'id,action_type,entity_type,entity_id,summary,actor_id,actor_name,actor_role,created_at' },
+        audit_logs: { stateKey: 'auditLogs', pk: 'id', columns: 'id,action_type,entity_type,entity_id,summary,actor_id,actor_name,actor_role,created_at,manager_id' },
         app_settings: { stateKey: 'customLookups', pk: 'key', columns: 'key,value' }
       };
       const cloudClient = (window.supabase && typeof window.supabase.createClient === 'function')
@@ -3854,16 +3954,18 @@
       }
       function toCloudRow(table, obj) {
         if (!obj) return null;
+        const mgrId = cloudPick(obj, 'managerId', 'manager_id') || getActiveManagerId();
         if (table === 'app_settings') return { key: 'custom_lookups', value: obj.value || obj };
-        if (table === 'app_users') return { id: obj.id, username: obj.username, password_hash: cloudPick(obj, 'passwordHash', 'password_hash'), full_name: cloudPick(obj, 'fullName', 'full_name'), role: obj.role, is_active: cloudPick(obj, 'isActive', 'is_active') !== false, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
-        if (table === 'beneficiaries') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), full_name: cloudPick(obj, 'fullName', 'full_name'), phone: obj.phone || '', dob: obj.dob || '', marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '', family_count: toIntOrNull(cloudPick(obj, 'familyCount', 'family_count')), education: obj.education || '', address: obj.address || '', health_status: cloudPick(obj, 'healthStatus', 'health_status') || '', notes: obj.notes || '', created_by: cloudPick(obj, 'createdBy', 'created_by') || null, created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null, updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
-        if (table === 'aid_records') return { id: obj.id, national_id: cloudPick(obj, 'nationalId', 'national_id'), beneficiary_name: cloudPick(obj, 'beneficiaryName', 'beneficiary_name') || '', beneficiary_phone: cloudPick(obj, 'beneficiaryPhone', 'beneficiary_phone') || '', type: obj.type || '', date: obj.date || '', aid_name: cloudPick(obj, 'aidName', 'aid_name') || '', template_id: cloudPick(obj, 'templateId', 'template_id') || null, description: obj.description || '', amount: obj.amount || '', staff: obj.staff || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, notes: obj.notes || '' };
-        if (table === 'workshops') return { id: obj.id, title: obj.title || '', trainer: obj.trainer || '', date: obj.date || '', location: obj.location || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, attendee_count: toIntOrNull(cloudPick(obj, 'attendeeCount', 'attendee_count')) ?? 0, attendee_ids: cloudPick(obj, 'attendeeIds', 'attendee_ids') || [] };
-        if (table === 'needy_families') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), difficulty_level: cloudPick(obj, 'difficultyLevel', 'difficulty_level') || '', added_date: cloudPick(obj, 'addedDate', 'added_date') || todayISO() };
-        if (table === 'donors') return { id: obj.id, name: obj.name || '', type: obj.type || '', phone: obj.phone || '', address: obj.address || '', notes: obj.notes || '' };
-        if (table === 'aid_templates') return { id: obj.id, name: obj.name || '', date: obj.date || '', type: obj.type || '', amount: obj.amount || '', notes: obj.notes || '' };
-        if (table === 'trainers') return { id: obj.id, name: obj.name || '', specialty: obj.specialty || '', phone: obj.phone || '', notes: obj.notes || '' };
-        if (table === 'pending_requests') return { id: obj.id, request_type: cloudPick(obj, 'requestType', 'request_type'), national_id: cloudPick(obj, 'nationalId', 'national_id') || '', old_data: cloudPick(obj, 'oldData', 'old_data') ?? null, new_data: cloudPick(obj, 'newData', 'new_data') ?? null, submitted_by_id: cloudPick(obj, 'submittedById', 'submitted_by_id') || '', submitted_by_name: cloudPick(obj, 'submittedByName', 'submitted_by_name') || '', submitted_at: cloudPick(obj, 'submittedAt', 'submitted_at') || nowDateTimeEn(), status: obj.status || 'pending', reviewed_by_name: cloudPick(obj, 'reviewedByName', 'reviewed_by_name') || '', reviewed_at: cloudPick(obj, 'reviewedAt', 'reviewed_at') || '', review_note: cloudPick(obj, 'reviewNote', 'review_note') || '' };
+        if (table === 'manager_workspaces') return { manager_id: cloudPick(obj, 'managerId', 'manager_id') || 'main', region_name: cloudPick(obj, 'regionName', 'region_name') || '', max_staff: toIntOrNull(cloudPick(obj, 'maxStaff', 'max_staff')) ?? 5, campaign_title: cloudPick(obj, 'campaignTitle', 'campaign_title') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
+        if (table === 'app_users') return { id: obj.id, username: obj.username, password_hash: cloudPick(obj, 'passwordHash', 'password_hash'), full_name: cloudPick(obj, 'fullName', 'full_name'), role: obj.role, manager_id: mgrId, region_name: cloudPick(obj, 'regionName', 'region_name') || '', max_staff: toIntOrNull(cloudPick(obj, 'maxStaff', 'max_staff')), is_active: cloudPick(obj, 'isActive', 'is_active') !== false, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
+        if (table === 'beneficiaries') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), full_name: cloudPick(obj, 'fullName', 'full_name'), phone: obj.phone || '', dob: obj.dob || '', marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '', family_count: toIntOrNull(cloudPick(obj, 'familyCount', 'family_count')), education: obj.education || '', address: obj.address || '', health_status: cloudPick(obj, 'healthStatus', 'health_status') || '', notes: obj.notes || '', manager_id: mgrId, created_by: cloudPick(obj, 'createdBy', 'created_by') || null, created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null, updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
+        if (table === 'aid_records') return { id: obj.id, national_id: cloudPick(obj, 'nationalId', 'national_id'), beneficiary_name: cloudPick(obj, 'beneficiaryName', 'beneficiary_name') || '', beneficiary_phone: cloudPick(obj, 'beneficiaryPhone', 'beneficiary_phone') || '', type: obj.type || '', date: obj.date || '', aid_name: cloudPick(obj, 'aidName', 'aid_name') || '', template_id: cloudPick(obj, 'templateId', 'template_id') || null, description: obj.description || '', amount: obj.amount || '', staff: obj.staff || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, notes: obj.notes || '', manager_id: mgrId };
+        if (table === 'workshops') return { id: obj.id, title: obj.title || '', trainer: obj.trainer || '', date: obj.date || '', location: obj.location || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, attendee_count: toIntOrNull(cloudPick(obj, 'attendeeCount', 'attendee_count')) ?? 0, attendee_ids: cloudPick(obj, 'attendeeIds', 'attendee_ids') || [], manager_id: mgrId };
+        if (table === 'needy_families') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), difficulty_level: cloudPick(obj, 'difficultyLevel', 'difficulty_level') || '', added_date: cloudPick(obj, 'addedDate', 'added_date') || todayISO(), manager_id: mgrId };
+        if (table === 'donors') return { id: obj.id, name: obj.name || '', type: obj.type || '', phone: obj.phone || '', address: obj.address || '', notes: obj.notes || '', manager_id: mgrId };
+        if (table === 'aid_templates') return { id: obj.id, name: obj.name || '', date: obj.date || '', type: obj.type || '', amount: obj.amount || '', notes: obj.notes || '', manager_id: mgrId };
+        if (table === 'trainers') return { id: obj.id, name: obj.name || '', specialty: obj.specialty || '', phone: obj.phone || '', notes: obj.notes || '', manager_id: mgrId };
+        if (table === 'pending_requests') return { id: obj.id, request_type: cloudPick(obj, 'requestType', 'request_type'), national_id: cloudPick(obj, 'nationalId', 'national_id') || '', old_data: cloudPick(obj, 'oldData', 'old_data') ?? null, new_data: cloudPick(obj, 'newData', 'new_data') ?? null, submitted_by_id: cloudPick(obj, 'submittedById', 'submitted_by_id') || '', submitted_by_name: cloudPick(obj, 'submittedByName', 'submitted_by_name') || '', submitted_at: cloudPick(obj, 'submittedAt', 'submitted_at') || nowDateTimeEn(), status: obj.status || 'pending', reviewed_by_name: cloudPick(obj, 'reviewedByName', 'reviewed_by_name') || '', reviewed_at: cloudPick(obj, 'reviewedAt', 'reviewed_at') || '', review_note: cloudPick(obj, 'reviewNote', 'review_note') || '', manager_id: mgrId };
         if (table === 'self_registrations') {
           const base = {
             id: (obj.id === '' || obj.id === undefined) ? null : obj.id,
@@ -3903,20 +4005,21 @@
           }
           return base;
         }
-        if (table === 'audit_logs') return { id: obj.id, action_type: cloudPick(obj, 'actionType', 'action_type'), entity_type: cloudPick(obj, 'entityType', 'entity_type'), entity_id: String(cloudPick(obj, 'entityId', 'entity_id') || ''), summary: obj.summary || '', actor_id: cloudPick(obj, 'actorId', 'actor_id') || '', actor_name: cloudPick(obj, 'actorName', 'actor_name') || '', actor_role: cloudPick(obj, 'actorRole', 'actor_role') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
+        if (table === 'audit_logs') return { id: obj.id, action_type: cloudPick(obj, 'actionType', 'action_type'), entity_type: cloudPick(obj, 'entityType', 'entity_type'), entity_id: String(cloudPick(obj, 'entityId', 'entity_id') || ''), summary: obj.summary || '', actor_id: cloudPick(obj, 'actorId', 'actor_id') || '', actor_name: cloudPick(obj, 'actorName', 'actor_name') || '', actor_role: cloudPick(obj, 'actorRole', 'actor_role') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), manager_id: mgrId };
         return obj;
       }
       function fromCloudRow(table, row) {
         if (table === 'app_settings') return row && row.value && typeof row.value === 'object' ? row.value : {};
-        if (table === 'app_users') return { id: row.id, username: row.username, passwordHash: row.password_hash, fullName: row.full_name, role: row.role, isActive: row.is_active !== false, createdAt: row.created_at || '' };
-        if (table === 'beneficiaries') return { nationalId: row.national_id, fullName: row.full_name || '', phone: row.phone || '', dob: row.dob || '', maritalStatus: row.marital_status || '', familyCount: row.family_count ?? row.family_size ?? '', education: row.education || '', address: row.address || '', healthStatus: row.health_status || '', notes: row.notes || '', createdBy: row.created_by || '', createdByName: row.created_by_name || '', createdAt: row.created_at || '', updatedBy: row.updated_by || '', updatedByName: row.updated_by_name || '', updatedAt: row.updated_at || '' };
-        if (table === 'aid_records') return { id: row.id, nationalId: row.national_id, beneficiaryName: row.beneficiary_name || '', beneficiaryPhone: row.beneficiary_phone || '', type: row.type || '', date: row.date || '', aidName: row.aid_name || '', templateId: row.template_id || '', description: row.description || '', amount: row.amount || '', staff: row.staff || '', donorId: row.donor_id || '', notes: row.notes || '' };
-        if (table === 'workshops') return { id: row.id, title: row.title || '', trainer: row.trainer || '', date: row.date || '', location: row.location || '', donorId: row.donor_id || '', attendeeCount: row.attendee_count || 0, attendeeIds: Array.isArray(row.attendee_ids) ? row.attendee_ids : [] };
-        if (table === 'needy_families') return { nationalId: row.national_id, difficultyLevel: row.difficulty_level || '', addedDate: row.added_date || '' };
-        if (table === 'donors') return { id: row.id, name: row.name || '', type: row.type || '', phone: row.phone || '', address: row.address || '', notes: row.notes || '' };
-        if (table === 'aid_templates') return { id: row.id, name: row.name || '', date: row.date || '', type: row.type || '', amount: row.amount || '', notes: row.notes || '' };
-        if (table === 'trainers') return { id: row.id, name: row.name || '', specialty: row.specialty || '', phone: row.phone || '', notes: row.notes || '' };
-        if (table === 'pending_requests') return { id: row.id, requestType: row.request_type, nationalId: row.national_id || '', oldData: row.old_data, newData: row.new_data, submittedById: row.submitted_by_id || '', submittedByName: row.submitted_by_name || '', submittedAt: row.submitted_at || '', status: row.status || 'pending', reviewedByName: row.reviewed_by_name || '', reviewedAt: row.reviewed_at || '', reviewNote: row.review_note || '' };
+        if (table === 'manager_workspaces') return { managerId: row.manager_id || 'main', regionName: row.region_name || '', maxStaff: row.max_staff ?? 5, campaignTitle: row.campaign_title || '', updatedAt: row.updated_at || '' };
+        if (table === 'app_users') return { id: row.id, username: row.username, passwordHash: row.password_hash, fullName: row.full_name, role: row.role, managerId: row.manager_id || 'main', regionName: row.region_name || '', maxStaff: row.max_staff ?? null, isActive: row.is_active !== false, createdAt: row.created_at || '' };
+        if (table === 'beneficiaries') return { nationalId: row.national_id, fullName: row.full_name || '', phone: row.phone || '', dob: row.dob || '', maritalStatus: row.marital_status || '', familyCount: row.family_count ?? row.family_size ?? '', education: row.education || '', address: row.address || '', healthStatus: row.health_status || '', notes: row.notes || '', managerId: row.manager_id || 'main', createdBy: row.created_by || '', createdByName: row.created_by_name || '', createdAt: row.created_at || '', updatedBy: row.updated_by || '', updatedByName: row.updated_by_name || '', updatedAt: row.updated_at || '' };
+        if (table === 'aid_records') return { id: row.id, nationalId: row.national_id, beneficiaryName: row.beneficiary_name || '', beneficiaryPhone: row.beneficiary_phone || '', type: row.type || '', date: row.date || '', aidName: row.aid_name || '', templateId: row.template_id || '', description: row.description || '', amount: row.amount || '', staff: row.staff || '', donorId: row.donor_id || '', notes: row.notes || '', managerId: row.manager_id || 'main' };
+        if (table === 'workshops') return { id: row.id, title: row.title || '', trainer: row.trainer || '', date: row.date || '', location: row.location || '', donorId: row.donor_id || '', attendeeCount: row.attendee_count || 0, attendeeIds: Array.isArray(row.attendee_ids) ? row.attendee_ids : [], managerId: row.manager_id || 'main' };
+        if (table === 'needy_families') return { nationalId: row.national_id, difficultyLevel: row.difficulty_level || '', addedDate: row.added_date || '', managerId: row.manager_id || 'main' };
+        if (table === 'donors') return { id: row.id, name: row.name || '', type: row.type || '', phone: row.phone || '', address: row.address || '', notes: row.notes || '', managerId: row.manager_id || 'main' };
+        if (table === 'aid_templates') return { id: row.id, name: row.name || '', date: row.date || '', type: row.type || '', amount: row.amount || '', notes: row.notes || '', managerId: row.manager_id || 'main' };
+        if (table === 'trainers') return { id: row.id, name: row.name || '', specialty: row.specialty || '', phone: row.phone || '', notes: row.notes || '', managerId: row.manager_id || 'main' };
+        if (table === 'pending_requests') return { id: row.id, requestType: row.request_type, nationalId: row.national_id || '', oldData: row.old_data, newData: row.new_data, submittedById: row.submitted_by_id || '', submittedByName: row.submitted_by_name || '', submittedAt: row.submitted_at || '', status: row.status || 'pending', reviewedByName: row.reviewed_by_name || '', reviewedAt: row.reviewed_at || '', reviewNote: row.review_note || '', managerId: row.manager_id || 'main' };
         if (table === 'self_registrations') {
           let members = row.family_members ?? row.familyMembers ?? [];
           if (typeof members === 'string') { try { members = JSON.parse(members); } catch (e) { members = []; } }
@@ -3940,6 +4043,7 @@
             spouseDob: row.spouse_dob || row.spouseDob || (spouseObj ? (spouseObj.dob || '') : ''),
             spousePhone: row.spouse_phone || row.spousePhone || (spouseObj ? (spouseObj.phone || '') : ''),
             familyMembers: members,
+            managerId: row.manager_id || row.managerId || 'main',
             requestType: row.request_type || row.requestType || 'new',
             status: row.status || 'pending',
             createdAt: row.created_at || row.createdAt || '',
@@ -3948,7 +4052,7 @@
             _raw: row
           };
         }
-        if (table === 'audit_logs') return { id: row.id, actionType: row.action_type || '', entityType: row.entity_type || '', entityId: row.entity_id || '', summary: row.summary || '', actorId: row.actor_id || '', actorName: row.actor_name || '', actorRole: row.actor_role || '', createdAt: row.created_at || '' };
+        if (table === 'audit_logs') return { id: row.id, actionType: row.action_type || '', entityType: row.entity_type || '', entityId: row.entity_id || '', summary: row.summary || '', actorId: row.actor_id || '', actorName: row.actor_name || '', actorRole: row.actor_role || '', createdAt: row.created_at || '', managerId: row.manager_id || 'main' };
         return row;
       }
       function mapBeneficiaryToDb(b) { return toCloudRow('beneficiaries', b); }
@@ -4082,11 +4186,11 @@
 
       function cloudStateRows() {
         const rows = {
-          app_users: state.usersList || [], beneficiaries: state.beneficiaries || [], aid_records: state.aidRecords || [], workshops: state.workshops || [], needy_families: state.needyFamilies || [], donors: state.donors || [], aid_templates: state.aidTemplates || [], trainers: state.trainers || [], pending_requests: state.pendingRequests || [], self_registrations: state.selfRegistrations || [], audit_logs: state.auditLogs || [], app_settings: [{ key: 'custom_lookups', value: state.customLookups || {} }]
+          manager_workspaces: state.managerWorkspaces || [], app_users: state.usersList || [], beneficiaries: state.beneficiaries || [], aid_records: state.aidRecords || [], workshops: state.workshops || [], needy_families: state.needyFamilies || [], donors: state.donors || [], aid_templates: state.aidTemplates || [], trainers: state.trainers || [], pending_requests: state.pendingRequests || [], self_registrations: state.selfRegistrations || [], audit_logs: state.auditLogs || [], app_settings: [{ key: 'custom_lookups', value: state.customLookups || {} }]
         };
         return JSON.parse(JSON.stringify(rows));
       }
-      function cloudPkFor(table, row) { return CLOUD_TABLES[table].pk === 'key' ? 'custom_lookups' : cloudPick(row, CLOUD_TABLES[table].pk, ({ national_id: 'nationalId', id: 'id' })[CLOUD_TABLES[table].pk]); }
+      function cloudPkFor(table, row) { return CLOUD_TABLES[table].pk === 'key' ? 'custom_lookups' : cloudPick(row, CLOUD_TABLES[table].pk, ({ national_id: 'nationalId', id: 'id', manager_id: 'managerId' })[CLOUD_TABLES[table].pk]); }
       async function queueStateDiff() {
         if (!cloudStateBaseline) return;
         const current = cloudStateRows();
@@ -4115,12 +4219,20 @@
           const spec = CLOUD_TABLES[table];
           if (!spec) continue;
           try {
-            let response = table === 'app_settings'
-              ? await cloudClient.from(table).select(spec.columns).eq('key', 'custom_lookups')
-              : await cloudClient.from(table).select(spec.columns);
-            if (response.error) response = table === 'app_settings'
-              ? await cloudClient.from(table).select('*').eq('key', 'custom_lookups')
-              : await cloudClient.from(table).select('*');
+            const activeMgrId = getActiveManagerId();
+            const shouldFilterMgr = !isSuperAdmin() && MANAGER_SCOPED_TABLES.has(table);
+            let q = table === 'app_settings'
+              ? cloudClient.from(table).select(spec.columns).eq('key', 'custom_lookups')
+              : cloudClient.from(table).select(spec.columns);
+            if (shouldFilterMgr) q = q.eq('manager_id', activeMgrId);
+            let response = await q;
+            if (response.error) {
+              let fb = table === 'app_settings'
+                ? cloudClient.from(table).select('*').eq('key', 'custom_lookups')
+                : cloudClient.from(table).select('*');
+              if (shouldFilterMgr) fb = fb.eq('manager_id', activeMgrId);
+              response = await fb;
+            }
             if (response.error) throw response.error;
             if (table === 'app_users') remoteAppUserIds = new Set((response.data || []).map(row => String(row.id)));
             if (table === 'app_settings') remoteSettingsExists = (response.data || []).some(row => row.key === 'custom_lookups');
@@ -4141,6 +4253,9 @@
             for (const cached of cachedDefaults) {
               if (!state.usersList.some(u => u.id === cached.id || u.username === cached.username)) state.usersList.push(cached);
             }
+          } else if (MANAGER_SCOPED_TABLES.has(table) && !isSuperAdmin()) {
+            const activeMgrId = getActiveManagerId();
+            state[spec.stateKey] = rows.filter(r => (r.managerId || 'main') === activeMgrId);
           } else state[spec.stateKey] = rows;
         }
         const standardAccounts = state.usersList.filter(u => u.id === 'USR-ADMIN-1' || u.id === 'USR-EMP-1' || u.username === 'admin' || u.username === 'employee');
@@ -4240,9 +4355,10 @@
           qrEl.innerHTML = '<span class="text-xs text-slate-500">جارٍ تجهيز الباركود...</span>';
           return;
         }
+        const targetUrl = getManagerPortalUrl();
         try {
           new window.QRCode(qrEl, {
-            text: WELCOME_CONFIG.siteUrl,
+            text: targetUrl,
             width: 156,
             height: 156,
             colorDark: '#0f172a',
@@ -4258,19 +4374,37 @@
         if (!document.getElementById('welcomeModal')?.classList.contains('hidden')) renderWelcomeQr();
       });
 
+      function getManagerPortalUrl() {
+        const base = WELCOME_CONFIG.siteUrl || 'https://jalalhmd002-collab.github.io/mwaten/';
+        const mgrId = getActiveManagerId();
+        return `${base}?m=${encodeURIComponent(mgrId)}`;
+      }
+      function updateWelcomeShareHref() {
+        const waBtn = document.getElementById('welcomeWhatsappShareBtn');
+        const targetUrl = getManagerPortalUrl();
+        const ws = getManagerWorkspace();
+        const campaign = (ws && ws.campaignTitle) ? ws.campaignTitle.trim() : '';
+        if (waBtn) {
+          const prefix = campaign
+            ? `${campaign} - منصة التمكين المجتمعي:`
+            : 'بوابة التسجيل الذاتي وتحديث بيانات الأسر - منصة التمكين المجتمعي:';
+          waBtn.href = 'https://wa.me/?text=' + encodeURIComponent(`${prefix}\n${targetUrl}`);
+        }
+      }
       function openWelcomeModal() {
         if (welcomeAutoCloseTimer) { clearTimeout(welcomeAutoCloseTimer); welcomeAutoCloseTimer = null; }
         const msgEl = document.getElementById('welcomeMessageText');
         const urlEl = document.getElementById('welcomeSiteUrlLink');
-        const waBtn = document.getElementById('welcomeWhatsappShareBtn');
         const copyBtnText = document.getElementById('welcomeCopyLinkBtnText');
+        const campInp = document.getElementById('welcomeCampaignTitleInput');
         if (msgEl) msgEl.textContent = (state.customLookups && state.customLookups.welcomeMessage) ? state.customLookups.welcomeMessage : WELCOME_CONFIG.message;
-        const targetUrl = WELCOME_CONFIG.siteUrl || 'https://jalalhmd002-collab.github.io/mwaten/';
+        const targetUrl = getManagerPortalUrl();
         if (urlEl) { urlEl.textContent = targetUrl; }
-        if (waBtn) {
-          const shareText = `بوابة التسجيل الذاتي وتحديث بيانات الأسر - منصة التمكين المجتمعي:\n${targetUrl}`;
-          waBtn.href = 'https://wa.me/?text=' + encodeURIComponent(shareText);
+        if (campInp) {
+          const ws = getManagerWorkspace();
+          campInp.value = (ws && ws.campaignTitle) ? ws.campaignTitle : '';
         }
+        updateWelcomeShareHref();
         if (copyBtnText) copyBtnText.textContent = 'نسخ الرابط';
         renderWelcomeQr();
         openModal('welcomeModal');
@@ -4445,6 +4579,7 @@
 
       function updateRoleUI() {
         const isAdmin = state.role === 'admin';
+        const superAdm = isSuperAdmin();
         const activeRoleText = document.getElementById('activeRoleText');
         if (activeRoleText) {
           const name = state.currentUser ? state.currentUser.fullName : (isAdmin ? 'مدير النظام' : 'موظف');
@@ -4453,10 +4588,13 @@
         document.querySelectorAll('.admin-only').forEach(el => {
           el.classList.toggle('hidden', !isAdmin);
         });
+        document.querySelectorAll('.super-admin-only').forEach(el => {
+          el.classList.toggle('hidden', !superAdm);
+        });
         document.querySelectorAll('.employee-only').forEach(el => {
           el.classList.toggle('hidden', isAdmin);
         });
-        const isSpecialAccount = !!(state.currentUser && (state.currentUser.role === 'admin' || (state.currentUser.id !== 'USR-EMP-1' && state.currentUser.username !== 'employee')));
+        const isSpecialAccount = !!(state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'regional_manager' || (state.currentUser.id !== 'USR-EMP-1' && state.currentUser.username !== 'employee')));
         // headerLogoutBtn moved into JH dropdown
         document.getElementById('mobileMenuLogoutBtn')?.classList.toggle('hidden', !isSpecialAccount);
         document.body.classList.add('pb-24', 'md:pb-6');
@@ -4537,8 +4675,9 @@
       }
 
       async function completeUserLogin(userObj) {
+        if (!userObj.managerId) userObj.managerId = 'main';
         state.currentUser = userObj;
-        state.role = userObj.role === 'admin' ? 'admin' : 'employee';
+        state.role = (userObj.role === 'admin' || userObj.role === 'regional_manager') ? 'admin' : 'employee';
         await idbSet('auth_session', 'current_user', userObj);
         document.getElementById('loginScreen').classList.add('hidden');
         document.getElementById('loginForm').reset();
@@ -4546,6 +4685,9 @@
         switchTab('dashboard');
         window.scrollTo(0, 0);
         refreshAllViews();
+        if (cloudSyncInitialized && cloudClient && navigator.onLine) {
+          syncFromCloud().catch(() => {});
+        }
         showToast(`مرحباً بك، ${userObj.fullName}`);
       }
 
@@ -5546,19 +5688,54 @@
         });
       }
 
-      // ---------- Users Management (Admin Only) ----------
+      // ---------- Users Management (Super Admin & Regional Manager) ----------
+      function getWorkspaceEmployeesCount(mgrId = getActiveManagerId()) {
+        return state.usersList.filter(u => u.role === 'employee' && (u.managerId || 'main') === mgrId).length;
+      }
       function renderUsersView() {
         const tbody = document.getElementById('usersTableBody');
         if (!tbody) return;
-        tbody.innerHTML = state.usersList.map((u, idx) => {
+        const activeMgrId = getActiveManagerId();
+        const superAdm = isSuperAdmin();
+        const quotaBadge = document.getElementById('usersQuotaBadge');
+        const addBtn = document.getElementById('openAddUserModalBtn');
+        const empCount = getWorkspaceEmployeesCount(activeMgrId);
+        const maxStaff = getManagerMaxStaff(activeMgrId);
+        if (quotaBadge) {
+          if (!superAdm) {
+            quotaBadge.textContent = `الموظفون: ${toEnDigits(String(empCount))} / ${toEnDigits(String(maxStaff))}`;
+            quotaBadge.classList.remove('hidden');
+          } else {
+            quotaBadge.classList.add('hidden');
+          }
+        }
+        if (addBtn) {
+          const atLimit = !superAdm && empCount >= maxStaff;
+          addBtn.disabled = atLimit;
+          addBtn.classList.toggle('opacity-50', atLimit);
+          addBtn.classList.toggle('cursor-not-allowed', atLimit);
+        }
+        const visibleUsers = superAdm
+          ? state.usersList
+          : state.usersList.filter(u => (u.managerId || 'main') === activeMgrId && u.role !== 'admin');
+        tbody.innerHTML = visibleUsers.map((u, idx) => {
           const isSelf = state.currentUser && state.currentUser.id === u.id;
           const isMainAdmin = u.username === 'admin' || u.id === 'USR-ADMIN-1';
+          const uMgrId = u.managerId || 'main';
+          const ws = getManagerWorkspace(uMgrId);
+          const regionLabel = u.regionName || (ws && ws.regionName) || (uMgrId === 'main' ? 'الإدارة العامة' : uMgrId);
+          const roleLabel = u.role === 'admin' ? 'مشرف عام' : (u.role === 'regional_manager' ? 'مدير منطقة' : 'موظف');
+          const roleCls = u.role === 'admin' ? 'border-indigo-300 text-indigo-800' : (u.role === 'regional_manager' ? 'border-purple-300 text-purple-800' : 'border-sky-300 text-sky-800');
+          const mgrStaffInfo = u.role === 'regional_manager'
+            ? ` (${toEnDigits(String(getWorkspaceEmployeesCount(uMgrId)))} / ${toEnDigits(String(getManagerMaxStaff(uMgrId)))})`
+            : '';
           return `
             <tr class="hover:bg-slate-50">
               <td class="p-3.5 text-center num-en text-slate-500">${idx + 1}</td>
               <td class="p-3.5 text-slate-900">${escapeHtml(u.fullName)}</td>
               <td class="p-3.5 num-en text-slate-700">${escapeHtml(u.username)}</td>
-              <td class="p-3.5"><span class="px-2 py-0.5 rounded-full border text-[11px] ${u.role === 'admin' ? 'border-indigo-300 text-indigo-800' : 'border-sky-300 text-sky-800'}">${u.role === 'admin' ? 'مدير النظام' : 'موظف'}</span></td>
+              <td class="p-3.5"><span class="px-2 py-0.5 rounded-full border text-[11px] ${roleCls}">${roleLabel}</span></td>
+              <td class="p-3.5 text-slate-700">${escapeHtml(regionLabel)} <span class="num-en text-[11px] text-slate-400">[${escapeHtml(uMgrId)}]${mgrStaffInfo}</span></td>
               <td class="p-3.5"><span class="px-2 py-0.5 rounded-full border text-[11px] ${u.isActive ? 'border-emerald-300 text-emerald-800' : 'border-rose-300 text-rose-800'}">${u.isActive ? 'نشط' : 'موقوف'}</span></td>
               <td class="p-3.5 text-center">
                 <div class="inline-flex items-center gap-1.5">
@@ -8158,8 +8335,17 @@
             document.getElementById('editUserUsername').value = u.username || '';
             const roleSel = document.getElementById('editUserRole');
             roleSel.value = u.role || 'employee';
-            roleSel.disabled = isMainAdmin;
+            roleSel.disabled = isMainAdmin || !isSuperAdmin();
             document.getElementById('editUserMainAdminNote').classList.toggle('hidden', !isMainAdmin);
+            const mgrFields = document.getElementById('editUserManagerFields');
+            const isRegMgr = u.role === 'regional_manager';
+            if (mgrFields) mgrFields.classList.toggle('hidden', !(isSuperAdmin() && isRegMgr));
+            if (isRegMgr) {
+              const ws = getManagerWorkspace(u.managerId || 'main');
+              document.getElementById('editUserManagerId').value = u.managerId || '';
+              document.getElementById('editUserRegionName').value = u.regionName || (ws && ws.regionName) || '';
+              document.getElementById('editUserMaxStaff').value = String(u.maxStaff || (ws && ws.maxStaff) || 5);
+            }
             document.getElementById('chgPwdNewInput').value = '';
             document.getElementById('chgPwdConfirmInput').value = '';
             document.getElementById('chgPwdNewInput').type = 'password';
@@ -8436,20 +8622,86 @@
         document.getElementById('auditNextPageBtn').addEventListener('click', () => { state.auditCurrentPage++; renderAuditLogView(); });
         document.getElementById('benFilterCreatedBy').addEventListener('change', () => { state.benCurrentPage = 1; renderBeneficiaries(); });
 
+        function syncAddUserRoleFields() {
+          const roleVal = document.getElementById('newUserRole')?.value || 'employee';
+          const superAdm = isSuperAdmin();
+          const mgrFields = document.getElementById('newUserManagerFields');
+          const assignWrap = document.getElementById('newUserAssignMgrWrap');
+          const assignSel = document.getElementById('newUserAssignManagerId');
+          if (mgrFields) mgrFields.classList.toggle('hidden', !(superAdm && roleVal === 'regional_manager'));
+          if (assignWrap && assignSel) {
+            const showAssign = superAdm && roleVal === 'employee';
+            assignWrap.classList.toggle('hidden', !showAssign);
+            if (showAssign) {
+              const mgrs = state.managerWorkspaces.length ? state.managerWorkspaces : [{ managerId: 'main', regionName: 'الإدارة العامة' }];
+              assignSel.innerHTML = mgrs.map(w => `<option value="${escapeHtml(w.managerId)}">${escapeHtml(w.regionName || w.managerId)} (${escapeHtml(w.managerId)})</option>`).join('');
+            }
+          }
+        }
+        document.getElementById('newUserRole')?.addEventListener('change', syncAddUserRoleFields);
+        document.getElementById('editUserRole')?.addEventListener('change', (e) => {
+          document.getElementById('editUserManagerFields')?.classList.toggle('hidden', !(isSuperAdmin() && e.target.value === 'regional_manager'));
+        });
         document.getElementById('openAddUserModalBtn').addEventListener('click', () => {
+          const activeMgrId = getActiveManagerId();
+          if (!isSuperAdmin()) {
+            const empCount = getWorkspaceEmployeesCount(activeMgrId);
+            const maxStaff = getManagerMaxStaff(activeMgrId);
+            if (empCount >= maxStaff) {
+              showToast(`تم الوصول للحد الأقصى للموظفين (${toEnDigits(String(maxStaff))})`, false);
+              return;
+            }
+          }
           document.getElementById('addUserForm').reset();
+          const roleSel = document.getElementById('newUserRole');
+          if (roleSel) {
+            roleSel.value = 'employee';
+            roleSel.disabled = !isSuperAdmin();
+          }
+          syncAddUserRoleFields();
           openModal('addUserModal');
         });
         document.getElementById('addUserForm').addEventListener('submit', async (e) => {
           e.preventDefault();
           if (state.role !== 'admin') return;
+          const superAdm = isSuperAdmin();
+          const activeMgrId = getActiveManagerId();
           const fullName = document.getElementById('newUserFullName').value.trim();
           const username = document.getElementById('newUserUsername').value.trim();
           const password = document.getElementById('newUserPassword').value;
-          const role = document.getElementById('newUserRole').value;
+          const role = superAdm ? document.getElementById('newUserRole').value : 'employee';
           if (state.usersList.some(u => u.username.toLowerCase() === username.toLowerCase())) {
             showToast('اسم المستخدم مسجل مسبقاً!', false);
             return;
+          }
+          let managerId = activeMgrId;
+          let regionName = (state.currentUser && state.currentUser.regionName) || '';
+          let maxStaff = null;
+          if (role === 'regional_manager') {
+            if (!superAdm) { showToast('صلاحية إنشاء مدير منطقة متاحة للمشرف العام فقط', false); return; }
+            managerId = toEnDigits(document.getElementById('newUserManagerId').value).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+            regionName = document.getElementById('newUserRegionName').value.trim();
+            maxStaff = parseInt(toEnDigits(document.getElementById('newUserMaxStaff').value), 10) || 5;
+            if (!managerId || !regionName) {
+              showToast('يرجى إدخال معرف المنطقة (إنجليزي) واسم المنطقة', false);
+              return;
+            }
+          } else if (role === 'employee') {
+            if (superAdm) {
+              managerId = document.getElementById('newUserAssignManagerId')?.value || 'main';
+              const ws = getManagerWorkspace(managerId);
+              regionName = (ws && ws.regionName) || '';
+            } else {
+              const empCount = getWorkspaceEmployeesCount(activeMgrId);
+              const limit = getManagerMaxStaff(activeMgrId);
+              if (empCount >= limit) {
+                showToast(`تم الوصول للحد الأقصى للموظفين المسموح به (${toEnDigits(String(limit))})`, false);
+                return;
+              }
+            }
+          } else if (role === 'admin') {
+            managerId = 'main';
+            regionName = 'الإدارة العامة';
           }
           const passwordHash = await hashPassword(password);
           const newUser = {
@@ -8458,15 +8710,28 @@
             passwordHash,
             fullName,
             role,
+            managerId,
+            regionName,
+            maxStaff,
             isActive: true,
             createdAt: nowDateTimeEn()
           };
           state.usersList.push(newUser);
-          syncRecordToCloud('app_users', {
-            id: newUser.id, username: newUser.username, password_hash: newUser.passwordHash,
-            full_name: newUser.fullName, role: newUser.role, is_active: true, created_at: newUser.createdAt
-          }, 'id');
-          recordAuditLog('إدارة مستخدم', 'المستخدمين', newUser.id, `إضافة حساب ${role === 'admin' ? 'مدير' : 'موظف'}: ${fullName} (${username})`);
+          if (role === 'regional_manager') {
+            let ws = state.managerWorkspaces.find(w => w.managerId === managerId);
+            if (!ws) {
+              ws = { managerId, regionName, maxStaff, campaignTitle: '', updatedAt: nowDateTimeEn() };
+              state.managerWorkspaces.push(ws);
+            } else {
+              ws.regionName = regionName;
+              ws.maxStaff = maxStaff;
+              ws.updatedAt = nowDateTimeEn();
+            }
+            syncRecordToCloud('manager_workspaces', ws, 'manager_id');
+          }
+          syncRecordToCloud('app_users', newUser, 'id');
+          const roleAr = role === 'admin' ? 'مشرف عام' : (role === 'regional_manager' ? 'مدير منطقة' : 'موظف');
+          recordAuditLog('إدارة مستخدم', 'المستخدمين', newUser.id, `إضافة حساب ${roleAr}: ${fullName} (${username}) [${managerId}]`);
           persistAll();
           closeModal('addUserModal');
           renderUsersView();
@@ -8515,11 +8780,29 @@
           const isMainAdmin = u.username === 'admin' || u.id === 'USR-ADMIN-1';
           u.fullName = fullName;
           u.username = username;
-          if (!isMainAdmin) u.role = role;
+          if (!isMainAdmin && isSuperAdmin()) u.role = role;
+          if (isSuperAdmin() && u.role === 'regional_manager') {
+            const newMgrId = toEnDigits(document.getElementById('editUserManagerId').value).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '') || u.managerId || 'main';
+            const newRegionName = document.getElementById('editUserRegionName').value.trim();
+            const newMaxStaff = parseInt(toEnDigits(document.getElementById('editUserMaxStaff').value), 10) || 5;
+            u.managerId = newMgrId;
+            u.regionName = newRegionName;
+            u.maxStaff = newMaxStaff;
+            let ws = state.managerWorkspaces.find(w => w.managerId === newMgrId);
+            if (!ws) {
+              ws = { managerId: newMgrId, regionName: newRegionName, maxStaff: newMaxStaff, campaignTitle: '', updatedAt: nowDateTimeEn() };
+              state.managerWorkspaces.push(ws);
+            } else {
+              ws.regionName = newRegionName;
+              ws.maxStaff = newMaxStaff;
+              ws.updatedAt = nowDateTimeEn();
+            }
+            syncRecordToCloud('manager_workspaces', ws, 'manager_id');
+          }
 
           if (state.currentUser && state.currentUser.id === u.id) {
             state.currentUser = { ...u };
-            state.role = u.role === 'admin' ? 'admin' : 'employee';
+            state.role = (u.role === 'admin' || u.role === 'regional_manager') ? 'admin' : 'employee';
             await idbSet('auth_session', 'current_user', state.currentUser);
             updateRoleUI();
           }
@@ -9000,7 +9283,7 @@
         document.getElementById('openWelcomeModalBtn').addEventListener('click', openWelcomeModal);
         let welcomeCopyResetTimer = null;
         document.getElementById('welcomeCopyLinkBtn')?.addEventListener('click', async () => {
-          const targetUrl = WELCOME_CONFIG.siteUrl || 'https://jalalhmd002-collab.github.io/mwaten/';
+          const targetUrl = getManagerPortalUrl();
           let copied = false;
           try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -9030,6 +9313,29 @@
             }, 2500);
           }
           showToast('تم نسخ الرابط ✓');
+        });
+        document.getElementById('welcomeSaveCampaignBtn')?.addEventListener('click', () => {
+          if (state.role !== 'admin') return;
+          const mgrId = getActiveManagerId();
+          const title = (document.getElementById('welcomeCampaignTitleInput')?.value || '').trim();
+          let ws = state.managerWorkspaces.find(w => w.managerId === mgrId);
+          if (!ws) {
+            ws = {
+              managerId: mgrId,
+              regionName: (state.currentUser && state.currentUser.regionName) || '',
+              maxStaff: getManagerMaxStaff(mgrId),
+              campaignTitle: title,
+              updatedAt: nowDateTimeEn()
+            };
+            state.managerWorkspaces.push(ws);
+          } else {
+            ws.campaignTitle = title;
+            ws.updatedAt = nowDateTimeEn();
+          }
+          syncRecordToCloud('manager_workspaces', ws, 'manager_id');
+          persistAll();
+          updateWelcomeShareHref();
+          showToast('تم حفظ عنوان الحملة بنجاح ✓');
         });
 
         document.getElementById('printDashboardBtn').addEventListener('click', () => {
@@ -9582,7 +9888,7 @@
         updateSyncIndicatorUI();
         const savedSession = await idbGet('auth_session', 'current_user');
         let startupUser = getDefaultEmployeeUser();
-        if (savedSession && savedSession.id && ['admin', 'employee'].includes(savedSession.role)) {
+        if (savedSession && savedSession.id && ['admin', 'regional_manager', 'employee'].includes(savedSession.role)) {
           const latestUser = state.usersList.find(u => u.id === savedSession.id);
           if (latestUser ? latestUser.isActive !== false : savedSession.isActive !== false) {
             startupUser = latestUser || savedSession;
