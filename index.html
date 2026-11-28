@@ -2,16 +2,230 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>التمكين المجتمعي - أبو حازم</title>
+
+  <!-- PWA & Mobile Native Meta Tags -->
+  <meta name="theme-color" content="#8a1538">
+  <meta name="background-color" content="#fcf8f9">
+  <meta name="application-name" content="التمكين المجتمعي">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="التمكين المجتمعي">
+  <link id="pwaFavicon" rel="icon" type="image/png">
+  <link id="pwaAppleTouchIcon" rel="apple-touch-icon" sizes="512x512">
+  <link id="pwaManifestLink" rel="manifest">
+
+  <!-- Unified Brand Icon, Dynamic Manifest & Service Worker Bootstrapper -->
+  <script>
+    (function initTamkeenPWA() {
+      const BRAND_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+        <defs>
+          <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#8a1538"/>
+            <stop offset="100%" stop-color="#4c0b1f"/>
+          </linearGradient>
+          <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="100%" stop-color="#fce7f3"/>
+          </linearGradient>
+        </defs>
+        <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+        <rect x="20" y="20" width="472" height="472" rx="96" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="4"/>
+        <!-- Community Empowerment Emblem: Arch + Interlocking Hands/Shield + JH Monogram -->
+        <circle cx="256" cy="144" r="36" fill="url(#accentGrad)"/>
+        <path d="M156 266 C156 206, 200 186, 256 186 C312 186, 356 206, 356 266" fill="none" stroke="url(#accentGrad)" stroke-width="24" stroke-linecap="round"/>
+        <path d="M126 244 C138 308, 192 346, 256 346 C320 346, 374 308, 386 244" fill="none" stroke="#fda4af" stroke-width="18" stroke-linecap="round"/>
+        <text x="256" y="434" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="68" letter-spacing="4" fill="#ffffff">JH</text>
+      </svg>`;
+
+      function renderSvgToPngDataUrl(svgMarkup, size) {
+        return new Promise((resolve) => {
+          try {
+            const img = new Image();
+            const svgBlob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(svgBlob);
+            img.onload = function () {
+              try {
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, size, size);
+                ctx.drawImage(img, 0, 0, size, size);
+                URL.revokeObjectURL(url);
+                resolve(canvas.toDataURL('image/png'));
+              } catch (e) {
+                URL.revokeObjectURL(url);
+                resolve('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup));
+              }
+            };
+            img.onerror = function () {
+              URL.revokeObjectURL(url);
+              resolve('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup));
+            };
+            img.src = url;
+          } catch (err) {
+            resolve('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup));
+          }
+        });
+      }
+
+      // Immediately set fallback SVG icon so no broken icon flash occurs
+      const fallbackSvgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(BRAND_SVG);
+      const favEl = document.getElementById('pwaFavicon');
+      const appleEl = document.getElementById('pwaAppleTouchIcon');
+      if (favEl) favEl.href = fallbackSvgUrl;
+      if (appleEl) appleEl.href = fallbackSvgUrl;
+
+      Promise.all([
+        renderSvgToPngDataUrl(BRAND_SVG, 192),
+        renderSvgToPngDataUrl(BRAND_SVG, 512)
+      ]).then(([icon192, icon512]) => {
+        if (favEl) favEl.href = icon192;
+        if (appleEl) appleEl.href = icon512;
+
+        // Dynamically build & attach Web App Manifest
+        const manifestObj = {
+          name: 'منصة التمكين المجتمعي - أبو حازم',
+          short_name: 'التمكين المجتمعي',
+          description: 'إدارة المساعدات والتدريب والحالات الميدانية - يعمل بدون إنترنت',
+          start_url: '.',
+          scope: '.',
+          display: 'standalone',
+          orientation: 'any',
+          dir: 'rtl',
+          lang: 'ar',
+          theme_color: '#8a1538',
+          background_color: '#fcf8f9',
+          icons: [
+            {
+              src: icon192,
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any maskable'
+            },
+            {
+              src: icon512,
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any maskable'
+            }
+          ]
+        };
+
+        try {
+          const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+          const manifestUrl = URL.createObjectURL(manifestBlob);
+          const manifestLink = document.getElementById('pwaManifestLink');
+          if (manifestLink) manifestLink.href = manifestUrl;
+        } catch (e) {
+          console.warn('Manifest blob generation warning:', e);
+        }
+      });
+
+      // Register Lightweight Inline Service Worker for PWA Installability & Offline Caching
+      if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+        const swCode = `
+          const CACHE_NAME = 'tamkeen-pwa-shell-v1';
+          const SHELL_URLS = [
+            './',
+            'https://cdn.tailwindcss.com/3.4.17',
+            'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js',
+            'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+            'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@500;600;700;800&display=swap'
+          ];
+
+          self.addEventListener('install', (event) => {
+            self.skipWaiting();
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) => {
+                return Promise.allSettled(SHELL_URLS.map((u) => cache.add(u).catch(() => null)));
+              })
+            );
+          });
+
+          self.addEventListener('activate', (event) => {
+            event.waitUntil(
+              caches.keys().then((keys) =>
+                Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+              ).then(() => self.clients.claim())
+            );
+          });
+
+          self.addEventListener('fetch', (event) => {
+            if (event.request.method !== 'GET') return;
+            const url = event.request.url;
+            if (url.includes('supabase.co')) return;
+            event.respondWith(
+              caches.match(event.request).then((cached) => {
+                const networkFetch = fetch(event.request)
+                  .then((response) => {
+                    if (response && response.status === 200) {
+                      const clone = response.clone();
+                      caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+                    }
+                    return response;
+                  })
+                  .catch(() => cached);
+                return cached || networkFetch;
+              })
+            );
+          });
+        `;
+
+        window.addEventListener('load', () => {
+          try {
+            const swBlob = new Blob([swCode], { type: 'application/javascript' });
+            const swUrl = URL.createObjectURL(swBlob);
+            navigator.serviceWorker.register(swUrl).catch(() => {
+              // Fallback if Blob SW scope is restricted by host environment
+              navigator.serviceWorker.register('./sw.js').catch(() => {});
+            });
+          } catch (e) {}
+        });
+      }
+    })();
+  </script>
+
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script async src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" onload="window.dispatchEvent(new Event('tamkeen-qr-loaded'))"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    :root { --qatar-maroon: #8a1538; --qatar-maroon-dark: #5f1029; --qatar-tint: #f8edf1; color-scheme: light !important; }
-    html, body, select, input, textarea { color-scheme: light !important; }
+    :root {
+      --qatar-maroon: #8a1538;
+      --qatar-maroon-dark: #5f1029;
+      --qatar-tint: #f8edf1;
+      --bg: #fcf8f9;
+      --panel: #ffffff;
+      --surface: #f8fafc;
+      --surface-alt: #f1f5f9;
+      --border: #cbd5e1;
+      --border-subtle: #e2e8f0;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      color-scheme: light;
+    }
+
+    html.dark {
+      --bg: #1e2229;
+      --panel: #282d37;
+      --surface: #323846;
+      --surface-alt: #232832;
+      --border: #3f4656;
+      --border-subtle: #353c4b;
+      --text-primary: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      color-scheme: dark;
+    }
+
+    html, body, select, input, textarea { color-scheme: inherit; }
     html, body { overscroll-behavior-y: none; }
     body { touch-action: pan-x pan-y; }
     * { font-family: 'Cairo', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
@@ -26,7 +240,7 @@
     td.num-en, th.num-en { display: table-cell; direction: rtl; text-align: right; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    .modal-backdrop { background-color: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); overscroll-behavior: contain; }
+    .modal-backdrop { background-color: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); overscroll-behavior: contain; }
     .modal-backdrop .overflow-y-auto { overscroll-behavior: contain; }
 
     @keyframes fadeIn {
@@ -40,28 +254,32 @@
       width: 100%;
       min-height: 42px;
       padding: 0.5rem 0.85rem;
-      background-color: #f8fafc;
-      border: 1px solid #cbd5e1;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 0.75rem;
       font-size: 0.8125rem;
       line-height: 1.4;
-      color: #1e293b;
+      color: var(--text-primary);
       transition: all 0.15s ease-in-out;
       outline: none;
     }
     textarea.app-input { min-height: 76px; padding-top: 0.6rem; padding-bottom: 0.6rem; }
     .app-input:focus {
-      background-color: #ffffff;
+      background-color: var(--panel);
       border-color: var(--qatar-maroon);
-      box-shadow: 0 0 0 2px rgba(138, 21, 56, 0.14);
+      box-shadow: 0 0 0 2px rgba(138, 21, 56, 0.18);
+    }
+    html.dark .app-input:focus {
+      border-color: #f43f5e;
+      box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.22);
     }
     #backupCardsGrid { grid-template-columns: minmax(0, 1fr); }
     #backupCardsGrid > .backup-action-card { grid-column: auto !important; width: 100%; min-width: 0; }
     @media (min-width: 640px) {
       #backupCardsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    .app-input[readonly] { background-color: #e2e8f0; color: #475569; cursor: not-allowed; }
-    .app-label { display: block; font-weight: 400; color: #334155; font-size: 0.75rem; margin-bottom: 0.35rem; }
+    .app-input[readonly] { background-color: var(--surface-alt); color: var(--text-muted); cursor: not-allowed; }
+    .app-label { display: block; font-weight: 400; color: var(--text-secondary); font-size: 0.75rem; margin-bottom: 0.35rem; }
     .app-btn {
       min-height: 40px; padding: 0.5rem 1rem; border-radius: 0.75rem; font-size: 0.75rem; font-weight: 400;
       display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
@@ -169,8 +387,8 @@
     }
 
     /* خلفية الصفحة وإبراز البطاقات */
-    body { background-color: #fcf8f9 !important; }
-    #loginScreen { background-color: #fcf8f9 !important; }
+    body { background-color: var(--bg) !important; color: var(--text-primary); }
+    #loginScreen { background-color: var(--bg) !important; }
     main .rounded-2xl.shadow-sm,
     #beneficiariesCardContainer > div,
     #aidCardsContainer > div,
@@ -179,24 +397,24 @@
     #donorsCardsContainer > div,
     #repInteractiveCardsList > div,
     #repInteractiveCards > button {
-      background-color: #ffffff !important;
-      border-right: 1px solid #cbd5e1 !important;
-      border-bottom: 1px solid #cbd5e1 !important;
-      border-left: 1px solid #cbd5e1 !important;
+      background-color: var(--panel) !important;
+      border-right: 1px solid var(--border) !important;
+      border-bottom: 1px solid var(--border) !important;
+      border-left: 1px solid var(--border) !important;
       box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06) !important;
     }
     main .rounded-2xl.shadow-sm:not([class*="border-t-"]),
     #repInteractiveCards > button {
-      border-top: 1px solid #cbd5e1 !important;
+      border-top: 1px solid var(--border) !important;
     }
 
     /* تمييز رأس الأعمدة في جميع جداول البرنامج بخط عريض وإطار خفيف */
     table thead th {
       font-weight: 700 !important;
-      border-top: 1px solid #cbd5e1 !important;
-      border-bottom: 2px solid #cbd5e1 !important;
-      border-left: 1px solid #e2e8f0 !important;
-      border-right: 1px solid #e2e8f0 !important;
+      border-top: 1px solid var(--border) !important;
+      border-bottom: 2px solid var(--border) !important;
+      border-left: 1px solid var(--border-subtle) !important;
+      border-right: 1px solid var(--border-subtle) !important;
     }
     .modal-backdrop table thead,
     .modal-backdrop table thead th,
@@ -205,10 +423,237 @@
       position: sticky;
       top: 0;
       z-index: 20;
-      background-color: #f8fafc !important;
+      background-color: var(--surface) !important;
       opacity: 1 !important;
     }
+
+    /* =========================================================================
+       DARK SLATE GRAY (سكني داكن) THEME OVERRIDES (#1e2229 / #282d37 / #323846)
+       ========================================================================= */
+    html.dark body,
+    html.dark #loginScreen {
+      background-color: #1e2229 !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark .modal-backdrop {
+      background-color: rgba(15, 18, 24, 0.72) !important;
+    }
+    html.dark #appHeader {
+      background-color: rgba(40, 45, 55, 0.94) !important;
+      border-bottom-color: #3f4656 !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark #employeeBottomNav {
+      background-color: rgba(40, 45, 55, 0.96) !important;
+      border-top-color: #3f4656 !important;
+    }
+    html.dark #headerNavDropdown,
+    html.dark #globalActionMenu,
+    html.dark .modal-backdrop > div,
+    html.dark #loginScreen > div,
+    html.dark #toast,
+    html.dark #pwaInstallBanner > div {
+      background-color: #282d37 !important;
+      border-color: #3f4656 !important;
+      color: #f1f5f9 !important;
+      box-shadow: 0 10px 28px rgba(10, 13, 18, 0.45) !important;
+    }
+    html.dark main .rounded-2xl.shadow-sm,
+    html.dark #beneficiariesCardContainer > div,
+    html.dark #aidCardsContainer > div,
+    html.dark #workshopsGrid > div,
+    html.dark #needyCardsContainer > div,
+    html.dark #donorsCardsContainer > div,
+    html.dark #repInteractiveCardsList > div,
+    html.dark #repInteractiveCards > button,
+    html.dark #beneficiariesTableWrapper,
+    html.dark #aidTableWrapper,
+    html.dark #workshopsTableWrapper,
+    html.dark #needyTableWrapper,
+    html.dark #donorsTableWrapper,
+    html.dark #repTableModeContainer,
+    html.dark #noBeneficiariesMsg,
+    html.dark #noAidMsg,
+    html.dark #noWorkshopsMsg,
+    html.dark #noNeedyMsg,
+    html.dark #noDonorsMsg,
+    html.dark #noApprovalsMsg,
+    html.dark #noAdminActionsMsg,
+    html.dark #noMyRequestsMsg,
+    html.dark #noAuditMsg,
+    html.dark #noAddonsAidMsg,
+    html.dark #noAddonsTrainersMsg,
+    html.dark #noAddonsLookupsMsg {
+      background-color: #282d37 !important;
+      border-right-color: #3f4656 !important;
+      border-bottom-color: #3f4656 !important;
+      border-left-color: #3f4656 !important;
+      color: #f1f5f9 !important;
+      box-shadow: 0 4px 14px rgba(10, 13, 18, 0.28) !important;
+    }
+    html.dark main .rounded-2xl.shadow-sm:not([class*="border-t-"]),
+    html.dark #repInteractiveCards > button {
+      border-top-color: #3f4656 !important;
+    }
+    html.dark .bg-white,
+    html.dark .bg-white\/90,
+    html.dark .bg-white\/95,
+    html.dark .bg-\[\#fff9fb\] {
+      background-color: #282d37 !important;
+    }
+    html.dark .bg-slate-50,
+    html.dark .bg-slate-50\/70,
+    html.dark .bg-slate-50\/80,
+    html.dark .bg-slate-50\/90,
+    html.dark .bg-slate-50\/95,
+    html.dark .bg-slate-100,
+    html.dark .bg-indigo-50\/60,
+    html.dark .bg-indigo-50\/70,
+    html.dark .bg-sky-50\/70,
+    html.dark .bg-sky-50\/80,
+    html.dark .bg-amber-50,
+    html.dark .bg-amber-50\/70,
+    html.dark .bg-teal-50\/70,
+    html.dark .bg-teal-50\/90,
+    html.dark .bg-rose-50,
+    html.dark .bg-rose-50\/40,
+    html.dark .bg-rose-50\/70,
+    html.dark .bg-rose-50\/80,
+    html.dark .bg-purple-50\/40,
+    html.dark .bg-violet-50\/40,
+    html.dark .bg-emerald-50\/70,
+    html.dark .backup-action-card {
+      background-color: #323846 !important;
+      background-image: none !important;
+    }
+    html.dark .border-slate-100,
+    html.dark .border-slate-200,
+    html.dark .border-slate-200\/70,
+    html.dark .border-slate-200\/80,
+    html.dark .border-slate-300,
+    html.dark .border-indigo-100,
+    html.dark .border-indigo-200,
+    html.dark .border-sky-100,
+    html.dark .border-sky-200,
+    html.dark .border-amber-100,
+    html.dark .border-amber-200,
+    html.dark .border-teal-100,
+    html.dark .border-teal-200,
+    html.dark .border-rose-100,
+    html.dark .border-rose-200,
+    html.dark .border-purple-200,
+    html.dark .border-violet-200,
+    html.dark .border-emerald-200 {
+      border-color: #3f4656 !important;
+    }
+    html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+      border-color: #353c4b !important;
+    }
+    html.dark tr:hover,
+    html.dark .hover\:bg-slate-50:hover,
+    html.dark .hover\:bg-slate-50\/70:hover,
+    html.dark .hover\:bg-rose-50:hover {
+      background-color: #323846 !important;
+    }
+    html.dark .text-slate-900,
+    html.dark .text-slate-800,
+    html.dark .text-indigo-950 {
+      color: #f1f5f9 !important;
+    }
+    html.dark .text-slate-700,
+    html.dark .text-slate-600 {
+      color: #cbd5e1 !important;
+    }
+    html.dark .text-slate-500,
+    html.dark .text-slate-400 {
+      color: #94a3b8 !important;
+    }
+    /* Comfortable Vibrant Accents on Dark Slate Gray */
+    html.dark .text-rose-900,
+    html.dark .text-rose-950,
+    html.dark .text-rose-800,
+    html.dark .text-rose-700 {
+      color: #fda4af !important;
+    }
+    html.dark .text-teal-900,
+    html.dark .text-teal-800,
+    html.dark .text-teal-700 {
+      color: #5eead4 !important;
+    }
+    html.dark .text-sky-900,
+    html.dark .text-sky-800,
+    html.dark .text-sky-700,
+    html.dark .text-sky-600 {
+      color: #38bdf8 !important;
+    }
+    html.dark .text-emerald-900,
+    html.dark .text-emerald-800,
+    html.dark .text-emerald-700,
+    html.dark .text-emerald-600 {
+      color: #34d399 !important;
+    }
+    html.dark .text-amber-900,
+    html.dark .text-amber-800,
+    html.dark .text-amber-700,
+    html.dark .text-amber-600 {
+      color: #fbbf24 !important;
+    }
+    html.dark .text-indigo-900,
+    html.dark .text-indigo-800,
+    html.dark .text-indigo-700,
+    html.dark .text-indigo-600 {
+      color: #a5b4fc !important;
+    }
+    html.dark .text-purple-800,
+    html.dark .text-purple-700,
+    html.dark .text-violet-800,
+    html.dark .text-violet-700 {
+      color: #c4b5fd !important;
+    }
+    html.dark #customSelectOptionsList {
+      background-color: #282d37 !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark .custom-select-opt {
+      color: #f1f5f9 !important;
+    }
+    html.dark .custom-select-opt:hover {
+      background-color: #323846 !important;
+    }
+    html.dark #welcomeModal > div > div:first-child {
+      background-color: #6b112c !important;
+    }
   </style>
+  <script>
+    (function initTamkeenTheme() {
+      const THEME_KEY = 'tamkeen_color_theme_v1';
+      function applyTheme(mode) {
+        const isDark = mode === 'dark' || (mode !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', isDark);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#282d37' : '#8a1538');
+      }
+      const saved = localStorage.getItem(THEME_KEY);
+      applyTheme(saved || 'system');
+      window.__tamkeenSetTheme = function (mode) {
+        localStorage.setItem(THEME_KEY, mode);
+        applyTheme(mode);
+      };
+      window.__tamkeenToggleTheme = function () {
+        const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+        localStorage.setItem(THEME_KEY, next);
+        applyTheme(next);
+        return next;
+      };
+      if (window.matchMedia) {
+        try {
+          window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+            if (!localStorage.getItem(THEME_KEY) || localStorage.getItem(THEME_KEY) === 'system') applyTheme('system');
+          });
+        } catch (e) {}
+      }
+    })();
+  </script>
 </head>
 <body class="bg-[#f1f5f9] text-slate-800 antialiased min-h-screen flex flex-col pb-6">
 
@@ -293,11 +738,16 @@
           <button type="button" data-tab="users" id="nav-mobile-users" class="admin-only mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-indigo-700 flex items-center gap-2.5 hover:bg-slate-50">
             <span>المستخدمين</span>
           </button>
-      <button type="button" data-tab="sync" id="nav-mobile-sync" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-900 flex items-center gap-2.5 hover:bg-slate-50">
+          <button type="button" data-tab="sync" id="nav-mobile-sync" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-900 flex items-center gap-2.5 hover:bg-slate-50">
             <span>البيانات</span>
           </button>
           <button type="button" data-tab="addons" id="nav-mobile-addons" class="admin-only mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-indigo-700 flex items-center gap-2.5 hover:bg-slate-50">
             <span>الملحقات والإضافات</span>
+          </button>
+          <div id="mobileMenuInstallDivider" class="hidden my-1 border-t border-slate-200"></div>
+          <button type="button" id="mobileMenuInstallBtn" class="hidden w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-900 flex items-center gap-2.5 hover:bg-rose-50">
+            <svg class="w-4 h-4 shrink-0 text-rose-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span>تثبيت التطبيق على الجهاز</span>
           </button>
           <div class="admin-only my-1 border-t border-slate-200"></div>
           <button type="button" id="mobileMenuLogoutBtn" class="hidden w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-700 flex items-center gap-2.5 hover:bg-slate-50">
@@ -311,6 +761,15 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="themeToggleBtn" title="تبديل المظهر (فاتح / سكني داكن)" aria-label="تبديل المظهر" class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-slate-300 text-slate-600 shrink-0">
+          <svg id="themeIconSun" class="hidden dark:block w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          <svg id="themeIconMoon" class="block dark:hidden w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+        </button>
+        <button type="button" id="headerPwaInstallBtn" class="hidden inline-flex items-center gap-1.5 text-[10px] sm:text-xs px-2.5 py-1 rounded-full border border-rose-800 text-rose-900 shrink-0" title="تثبيت التطبيق على الجهاز">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span class="hidden sm:inline">تثبيت التطبيق على الجهاز</span>
+          <span class="sm:hidden">تثبيت</span>
+        </button>
         <button type="button" id="syncStatusIndicator" class="inline-flex items-center gap-1.5 text-[10px] sm:text-xs px-2 py-1 rounded-full border border-slate-300 text-slate-600 shrink-0" title="اضغط لمزامنة البيانات الآن" aria-live="polite">
           <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span><span id="syncStatusText">جارٍ الاتصال</span>
         </button>
@@ -367,6 +826,30 @@
       </button>
     </nav>
   </header>
+
+  <!-- Smart PWA Install Prompt Banner (Android / Desktop & iOS Safari Tooltip) -->
+  <div id="pwaInstallBanner" class="hidden max-w-7xl mx-auto px-3 sm:px-4 pt-3 w-full no-print animate-fadeIn">
+    <div class="bg-white rounded-2xl border border-rose-200 border-t-4 border-t-rose-900 shadow-sm p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-start sm:items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-rose-900 text-white flex items-center justify-center shrink-0">
+          <span class="font-extrabold text-sm num-en">JH</span>
+        </div>
+        <div class="min-w-0">
+          <h4 class="text-xs sm:text-sm text-slate-900">تثبيت تطبيق «التمكين المجتمعي» على جهازك</h4>
+          <p id="pwaBannerDesc" class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">ثبّت التطبيق للوصول السريع من الشاشة الرئيسية والعمل بكفاءة عالية حتى بدون اتصال بالإنترنت.</p>
+          <div id="pwaIosInstructions" class="hidden mt-2 p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 text-[11px] text-rose-950 leading-relaxed">
+            لتثبيت التطبيق على آيفون / آيباد (Safari): اضغط على زر <strong>مشاركة (Share)</strong>
+            <svg class="w-3.5 h-3.5 inline-block mx-0.5 text-rose-900 align-text-bottom" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            في شريط المتصفح، ثم اختر <strong>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</strong>.
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 shrink-0">
+        <button type="button" id="pwaBannerInstallActionBtn" class="app-btn-sm border border-rose-800 text-rose-900">تثبيت التطبيق على الجهاز</button>
+        <button type="button" id="pwaBannerDismissBtn" class="app-btn-sm border border-slate-300 text-slate-600" title="إخفاء التنبيه">لاحقاً</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Main Content -->
   <main class="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1 w-full">
@@ -1573,7 +2056,7 @@
           </div>
           <div>
             <label class="app-label">نوع المساعدة *</label>
-<input type="text" id="aidType" list="aidTypesDatalist" required placeholder="اختر أو اكتب نوع المساعدة..." class="app-input"><datalist id="aidTypesDatalist"></datalist>
+            <input type="text" id="aidType" list="aidTypesDatalist" required placeholder="اختر أو اكتب نوع المساعدة..." class="app-input"><datalist id="aidTypesDatalist"></datalist>
           </div>
           <div>
             <label class="app-label">عدد المستفيدين</label>
@@ -1602,8 +2085,6 @@
             إدارة واختيار الأسماء
           </button>
         </div>
-
-
 
         <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
           <button type="button" data-close-modal="aidModal" class="app-btn border border-slate-300 text-slate-600 hover:bg-slate-100">إلغاء</button>
@@ -1642,8 +2123,6 @@
           <h4 class="font-bold text-slate-800 mb-2">المستفيدون الموثق استلامهم:</h4>
           <div id="aidViewRecipientsList"></div>
         </div>
-
-
       </div>
 
       <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 no-print">
@@ -1692,8 +2171,6 @@
           </button>
         </div>
 
-
-
         <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
           <button type="button" data-close-modal="workshopModal" class="app-btn border border-slate-300 text-slate-600 hover:bg-slate-100">إلغاء</button>
           <button type="submit" class="app-btn border border-amber-500 text-amber-700 hover:border-amber-600 shadow-sm">حفظ التوثيق</button>
@@ -1702,7 +2179,7 @@
     </div>
   </div>
 
-  <!-- 7. SHARED DEDICATED NAMES PICKER CARD (Used by BOTH Workshops & Aid!) -->
+  <!-- 7. SHARED DEDICATED NAMES PICKER CARD -->
   <div id="namesPickerModal" class="fixed inset-0 z-50 flex items-center justify-center p-3 hidden modal-backdrop" data-modal="namesPickerModal">
     <div id="namesPickerCard" class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-fadeIn border border-slate-200 border-t-4 border-t-amber-600">
       <div class="bg-slate-50/95 text-slate-900 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
@@ -1842,8 +2319,6 @@
         </div>
 
         <div id="profAuditMeta" class="hidden admin-only p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 num-en"></div>
-
-
       </div>
 
       <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 no-print">
@@ -1878,8 +2353,6 @@
           <h4 class="font-bold text-slate-800 mb-2">المستفيدون الموثق حضورهم:</h4>
           <div id="wsViewAttendeesList"></div>
         </div>
-
-
       </div>
 
       <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 no-print">
@@ -2004,8 +2477,6 @@
 
   <!-- Global 3-Dots Action Menu -->
   <div id="globalActionMenu" class="hidden fixed z-50 w-44 bg-white rounded-xl shadow-xl border border-slate-200/90 border-t-2 border-t-emerald-600 py-1.5 text-xs text-right animate-fadeIn"></div>
-
-
 
   <!-- 15. Add/Edit Donor Modal -->
   <div id="donorModal" class="fixed inset-0 z-50 flex items-center justify-center p-3 hidden modal-backdrop" data-modal="donorModal">
@@ -2166,7 +2637,7 @@
     </div>
   </div>
 
-  <!-- 18. Light Custom Select Popover Modal (Replaces Dark Native Mobile Select Picker) -->
+  <!-- 18. Light Custom Select Popover Modal -->
   <div id="customSelectModal" class="fixed inset-0 z-[10000] flex items-center justify-center p-4 hidden modal-backdrop" data-modal="customSelectModal">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden animate-fadeIn border border-slate-200 border-t-4 border-t-emerald-600">
       <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
@@ -2267,7 +2738,7 @@
     </div>
   </div>
 
-  <!-- 21. Training Nomination Modal (Send to Training from Beneficiaries / Cases) -->
+  <!-- 21. Training Nomination Modal -->
   <div id="trainingNominateModal" class="fixed inset-0 z-50 flex items-center justify-center p-3 hidden modal-backdrop" data-modal="trainingNominateModal">
     <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-fadeIn border border-slate-200 border-t-4 border-t-amber-600">
       <div class="bg-slate-50/90 text-slate-900 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
@@ -2333,7 +2804,7 @@
     </div>
   </div>
 
-  <!-- 23. Employee Note Close Confirmation Modal (Save / Discard / Cancel) -->
+  <!-- 23. Employee Note Close Confirmation Modal -->
   <div id="empNoteCloseConfirmModal" class="fixed inset-0 z-[9999] flex items-center justify-center p-4 hidden modal-backdrop" data-modal="empNoteCloseConfirmModal">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-fadeIn border border-slate-200 border-t-4 border-t-amber-500">
       <div class="p-5 text-center space-y-2.5">
@@ -2415,14 +2886,6 @@
       const STANDARD_EDUS = ['بكالوريوس', 'دبلوم', 'ثانوي', 'أساسي/إعدادي', 'ابتدائي', 'أمي', 'دراسات عليا'];
       const STANDARD_HEALTHS = ['سليم', 'مرض مزمن', 'إعاقة حركية', 'إعاقة بصرية/سمعية', 'احتياج رعاية خاصة'];
 
-      const DEFAULT_BENEFICIARIES = [];
-
-      const DEFAULT_AID = [];
-
-      const DEFAULT_WORKSHOPS = [];
-
-      const DEFAULT_AID_TEMPLATES = [];
-
       const DEFAULT_LOOKUPS = {
         health: ['سليم', 'مرض مزمن', 'إعاقة حركية', 'إعاقة بصرية/سمعية', 'احتياج رعاية خاصة'],
         education: ['أمي', 'ابتدائي', 'أساسي/إعدادي', 'ثانوي', 'دبلوم', 'بكالوريوس', 'دراسات عليا'],
@@ -2439,8 +2902,6 @@
         difficulty: 'درجات الصعوبة',
         location: 'أماكن التدريب'
       };
-
-      const DEFAULT_TRAINERS = [];
 
       const state = {
         beneficiaries: [],
@@ -2465,13 +2926,13 @@
         role: 'admin',
         currentTab: 'dashboard',
         benViewMode: 'table',
-        benCurrentPage: 1,      // Table priority!
+        benCurrentPage: 1,
         repCurrentPage: 1,
         auditCurrentPage: 1,
         adminActionsCurrentPage: 1,
-        aidViewMode: 'table',      // Table priority!
-        workshopViewMode: 'table', // Table priority!
-        reportViewMode: 'table',   // Table priority!
+        aidViewMode: 'table',
+        workshopViewMode: 'table',
+        reportViewMode: 'table',
         activeReportCard: 'all',
         selectedBeneficiaryIds: new Set(),
         selectedNeedyIds: new Set(),
@@ -2487,11 +2948,103 @@
         excelMappingContext: null,
         wsSelectedIds: new Set(),
         aidSelectedIds: new Set(),
-        pickerTarget: 'workshop', // 'workshop' | 'aid'
+        pickerTarget: 'workshop',
         pickerTempSet: new Set(),
         pickerInitialSelected: new Set(),
         toastTimer: null
       };
+
+      // ---------- Smart PWA Install Prompt Manager ----------
+      const pwaInstallState = {
+        deferredPrompt: null,
+        isIos: /iphone|ipad|ipod/i.test(navigator.userAgent || ''),
+        isSafari: /^((?!chrome|android).)*safari/i.test(navigator.userAgent || ''),
+        isStandalone: (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true
+      };
+
+      function updatePwaInstallVisibility() {
+        const banner = document.getElementById('pwaInstallBanner');
+        const headerBtn = document.getElementById('headerPwaInstallBtn');
+        const menuBtn = document.getElementById('mobileMenuInstallBtn');
+        const menuDiv = document.getElementById('mobileMenuInstallDivider');
+        const iosBox = document.getElementById('pwaIosInstructions');
+        const actionBtn = document.getElementById('pwaBannerInstallActionBtn');
+
+        const standaloneNow = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+        if (standaloneNow) {
+          pwaInstallState.isStandalone = true;
+          if (banner) banner.classList.add('hidden');
+          if (headerBtn) headerBtn.classList.add('hidden');
+          if (menuBtn) menuBtn.classList.add('hidden');
+          if (menuDiv) menuDiv.classList.add('hidden');
+          return;
+        }
+
+        const dismissed = sessionStorage.getItem('tamkeen_pwa_banner_dismissed') === '1';
+        const canNativePrompt = !!pwaInstallState.deferredPrompt;
+        const isIosSafari = pwaInstallState.isIos;
+
+        if (canNativePrompt) {
+          if (headerBtn) headerBtn.classList.remove('hidden');
+          if (menuBtn) menuBtn.classList.remove('hidden');
+          if (menuDiv) menuDiv.classList.remove('hidden');
+          if (iosBox) iosBox.classList.add('hidden');
+          if (actionBtn) actionBtn.classList.remove('hidden');
+          if (banner) banner.classList.toggle('hidden', dismissed);
+        } else if (isIosSafari) {
+          if (headerBtn) headerBtn.classList.remove('hidden');
+          if (menuBtn) menuBtn.classList.remove('hidden');
+          if (menuDiv) menuDiv.classList.remove('hidden');
+          if (iosBox) iosBox.classList.remove('hidden');
+          if (actionBtn) actionBtn.classList.add('hidden');
+          if (banner) banner.classList.toggle('hidden', dismissed);
+        } else {
+          if (headerBtn) headerBtn.classList.add('hidden');
+          if (menuBtn) menuBtn.classList.add('hidden');
+          if (menuDiv) menuDiv.classList.add('hidden');
+          if (banner) banner.classList.add('hidden');
+        }
+      }
+
+      async function triggerPwaInstallFlow() {
+        if (pwaInstallState.deferredPrompt) {
+          try {
+            pwaInstallState.deferredPrompt.prompt();
+            const choice = await pwaInstallState.deferredPrompt.userChoice;
+            if (choice && choice.outcome === 'accepted') {
+              pwaInstallState.deferredPrompt = null;
+              updatePwaInstallVisibility();
+              showToast('جارٍ تثبيت التطبيق على جهازك...');
+            }
+          } catch (e) {
+            console.warn('PWA prompt error:', e);
+          }
+        } else if (pwaInstallState.isIos) {
+          sessionStorage.removeItem('tamkeen_pwa_banner_dismissed');
+          updatePwaInstallVisibility();
+          const banner = document.getElementById('pwaInstallBanner');
+          if (banner) banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        pwaInstallState.deferredPrompt = e;
+        updatePwaInstallVisibility();
+      });
+
+      window.addEventListener('appinstalled', () => {
+        pwaInstallState.deferredPrompt = null;
+        pwaInstallState.isStandalone = true;
+        updatePwaInstallVisibility();
+        showToast('تم تثبيت تطبيق التمكين المجتمعي بنجاح على جهازك');
+      });
+
+      if (window.matchMedia) {
+        try {
+          window.matchMedia('(display-mode: standalone)').addEventListener('change', updatePwaInstallVisibility);
+        } catch (e) {}
+      }
 
       // ---------- Utilities (Enforcing English Digits Everywhere) ----------
       function toEnDigits(str) {
@@ -2587,10 +3140,6 @@
       }
 
       // ---------- Safe Storage ----------
-
-      // =========================================================================
-      // 100% OFFLINE-FIRST STORAGE ENGINE (IndexedDB + LocalStorage Auto-Save)
-      // =========================================================================
       const LS_PREFIX = 'tamkeen_offline_v1_';
 
       function lsSetSafe(key, value) {
@@ -3138,7 +3687,6 @@
       }
 
       // ---------- Modals ----------
-
       const WELCOME_CONFIG = {
         message: 'مرحباً بكم في منصة التمكين المجتمعي لإدارة المساعدات والتدريب والحالات الميدانية.',
         siteUrl: 'https://jalalhmd002-collab.github.io/tamkeen/'
@@ -3225,23 +3773,6 @@
       }
 
       // ---------- Navigation & Soft Themes ----------
-      const TAB_TITLES = {
-        dashboard: 'لوحة التحكم',
-        beneficiaries: 'المسجلين',
-        aid: 'المساعدات',
-        workshops: 'التدريب',
-        needy: 'الحالات',
-        donors: 'المانحين',
-        sync: 'البيانات',
-        addons: 'الملحقات والإضافات',
-        approvals: 'الطلبات',
-        'admin-actions': 'حركات اليوم',
-        reports: 'التقارير',
-        'my-requests': 'طلباتي المعلقة',
-        users: 'إدارة المستخدمين والصلاحيات',
-        audit: 'سجل الرقابة (Audit Log)'
-      };
-
       function switchTab(tabId) {
         state.currentTab = tabId;
 
@@ -4035,11 +4566,7 @@
           </tr>`).join('');
       }
 
-
-
       // ---------- Donors ----------
-
-
       function setDonorsViewMode(mode) {
         state.donorsViewMode = mode;
         const btnT = document.getElementById('donorViewTableBtn'), btnC = document.getElementById('donorViewCardsBtn');
@@ -4201,7 +4728,6 @@
         if (d.notes) { notesBox.classList.remove('hidden'); document.getElementById('donorViewNotes').textContent = d.notes; }
         else notesBox.classList.add('hidden');
 
-
         const aidsWrap = document.getElementById('donorViewAidsWrap'), aidsBody = document.getElementById('donorViewAidsTableBody'), noAidsMsg = document.getElementById('donorViewNoAidsMsg');
         const aidBatchesMap = new Map();
         state.aidRecords.filter(a => a.donorId === id).forEach(a => {
@@ -4295,7 +4821,6 @@
         const filterCreator = (document.getElementById('benFilterCreatedBy') && document.getElementById('benFilterCreatedBy').value) || 'all';
         const minFam = parseInt(document.getElementById('benFilterFamilyMin').value, 10);
         const maxFam = parseInt(document.getElementById('benFilterFamilyMax').value, 10);
-        const hasFilter = Boolean(search || filterHealth !== 'all' || filterEdu !== 'all' || !isNaN(minFam) || !isNaN(maxFam));
 
         const filtered = state.beneficiaries.filter(b => {
           const matchSearch = !search || normAr(b.nationalId).includes(search) || normAr(b.fullName).includes(search) ||
@@ -4341,7 +4866,6 @@
             tblWrap.classList.remove('hidden'); cards.classList.add('hidden');
             tbody.innerHTML = displayList.map((b, idx) => {
               const isSel = state.selectedBeneficiaryIds.has(b.nationalId);
-              const healthBadge = (!b.healthStatus || b.healthStatus === 'سليم') ? 'bg-slate-100 text-slate-700' : 'bg-rose-100 text-rose-800';
               const actions = [
                 { type: 'edit', label: 'تعديل البيانات', action: 'edit-ben', id: b.nationalId }
               ];
@@ -4362,7 +4886,6 @@
             tblWrap.classList.add('hidden'); cards.classList.remove('hidden');
             cards.innerHTML = displayList.map(b => {
               const isSel = state.selectedBeneficiaryIds.has(b.nationalId);
-              const healthBadge = (!b.healthStatus || b.healthStatus === 'سليم') ? 'bg-slate-100 text-slate-700' : 'bg-rose-100 text-rose-800';
               const actions = [
                 { type: 'edit', label: 'تعديل البيانات', action: 'edit-ben', id: b.nationalId }
               ];
@@ -4544,7 +5067,8 @@
         if (editMode === 'new') {
           if (state.beneficiaries.some(b => b.nationalId === nationalId)) { showToast('خطأ: رقم الهوية مسجل مسبقاً لمستفيد آخر!', false); return; }
           const newBen = {
-            nationalId, fullName, phone, dob, maritalStatus, familyCount, education, address, healthStatus, notes,             createdBy: actor.id, createdByName: actor.fullName, createdAt: now,
+            nationalId, fullName, phone, dob, maritalStatus, familyCount, education, address, healthStatus, notes,
+            createdBy: actor.id, createdByName: actor.fullName, createdAt: now,
             updatedBy: actor.id, updatedByName: actor.fullName, updatedAt: now
           };
           state.beneficiaries.push(newBen);
@@ -4557,7 +5081,7 @@
             const prev = state.beneficiaries[idx];
             state.beneficiaries[idx] = {
               ...prev, fullName, phone, dob, maritalStatus, familyCount, education, address, healthStatus, notes,
-                            updatedBy: actor.id, updatedByName: actor.fullName, updatedAt: now
+              updatedBy: actor.id, updatedByName: actor.fullName, updatedAt: now
             };
             syncRecordToCloud('beneficiaries', mapBeneficiaryToDb(state.beneficiaries[idx]), 'national_id');
             recordAuditLog('تعديل', 'المسجلين', editMode, `تعديل بيانات المستفيد: ${fullName}`);
@@ -4584,13 +5108,11 @@
           return { nationalId: toEnDigits(id), fullName: b ? b.fullName : id, phone: b ? toEnDigits(b.phone || '') : '' };
         });
 
-        // حفظ الهاتف والاسم في سجلات المساعدات السابقة إن لم تكن محفوظة مسبقاً
         state.aidRecords.forEach(a => {
           const del = deletedList.find(d => d.nationalId === a.nationalId);
           if (del && !a.beneficiaryPhone && del.phone) a.beneficiaryPhone = del.phone;
         });
 
-        // الحفاظ التام على سجلات الورش السابقة مع حفظ أسماء وهواتف المحذوفين للعرض التاريخي
         state.workshops.forEach(w => {
           if (!Array.isArray(w.attendeeIds)) return;
           if (!w.attendeeNames) w.attendeeNames = {};
@@ -4616,7 +5138,6 @@
           }
         });
 
-        // عدم حذف سجلات المساعدات أو الورش السابقة، والاكتفاء بحذف المستفيد من سجل المسجلين والحالات
         state.beneficiaries = state.beneficiaries.filter(b => !idsSet.has(b.nationalId));
         state.needyFamilies = state.needyFamilies.filter(n => !idsSet.has(n.nationalId));
 
@@ -4643,7 +5164,7 @@
         });
       }
 
-      // ---------- Aid Records (Table Default + Unified Picker Workflow) ----------
+      // ---------- Aid Records ----------
       function setAidViewMode(mode) {
         state.aidViewMode = mode;
         const crdBtn = document.getElementById('aidViewCardsBtn'), tblBtn = document.getElementById('aidViewTableBtn');
@@ -4718,7 +5239,6 @@
             const badge = b.type === 'مادية' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800';
             const actions = [];
             if (state.role === 'admin') { actions.push({ type: 'edit', label: 'تعديل', action: 'edit-aid', id: b.id }); actions.push({ type: 'delete', label: 'حذف', action: 'delete-aid', id: b.id }); }
-            const imgCount = (b.sheetImgs || []).filter(Boolean).length; const attHtml = imgCount > 0 ? `<span class="px-2 py-0.5 rounded bg-sky-50 text-sky-800 text-[10px] font-bold num-en">${imgCount} صور</span>` : '-';
             return `
               <tr class="hover:bg-slate-50 transition text-xs">
                 <td class="p-3.5 text-center text-slate-500 font-bold num-en">${idx + 1}</td>
@@ -4737,7 +5257,6 @@
         } else {
           tblWrap.classList.add('hidden'); cards.classList.remove('hidden');
           cards.innerHTML = batches.map(b => {
-            const badge = b.type === 'مادية' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800';
             const actions = [];
             if (state.role === 'admin') { actions.push({ type: 'edit', label: 'تعديل', action: 'edit-aid', id: b.id }); actions.push({ type: 'delete', label: 'حذف', action: 'delete-aid', id: b.id }); }
             return `
@@ -4830,13 +5349,8 @@
             </table>
           </div>`;
 
-
         openModal('aidViewModal');
       }
-
-
-
-
 
       function openAidModal(preselectedNationalId = null, editAidId = null) {
         document.getElementById('aidForm').reset();
@@ -5012,7 +5526,7 @@
         });
       }
 
-      // ---------- Workshops (Table Default + Dedicated Picker Card) ----------
+      // ---------- Workshops ----------
       function setWorkshopViewMode(mode) {
         state.workshopViewMode = mode;
         const cardsBtn = document.getElementById('wsViewCardsBtn'), tableBtn = document.getElementById('wsViewTableBtn');
@@ -5046,7 +5560,6 @@
             const count = Array.isArray(w.attendeeIds) ? w.attendeeIds.length : w.attendeeCount;
             const actions = [];
             if (state.role === 'admin') { actions.push({ type: 'edit', label: 'تعديل', action: 'edit-ws', id: w.id }); actions.push({ type: 'delete', label: 'حذف', action: 'delete-ws', id: w.id }); }
-            const attachments = [w.attendanceImg ? '<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-bold">كشف</span>' : '', w.photoImg ? '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">صورة</span>' : ''].filter(Boolean).join(' ') || '-';
             return `
               <tr class="hover:bg-slate-50 transition text-xs">
                 <td class="p-3.5 text-center text-slate-500 font-bold num-en">${idx + 1}</td>
@@ -5100,7 +5613,6 @@
           document.getElementById('wsTitle').value = w.title; document.getElementById('wsTrainer').value = w.trainer;
           document.getElementById('wsDate').value = w.date; document.getElementById('wsLocation').value = w.location || '';
           state.wsSelectedIds = new Set(w.attendeeIds || []);
-
         }
         document.getElementById('wsAttendeeCount').value = state.wsSelectedIds.size;
         document.getElementById('wsSelectedCountText').textContent = String(state.wsSelectedIds.size);
@@ -5153,19 +5665,24 @@
           attendees.push({ nationalId: nid, fullName: nameVal, phone: phoneVal });
         });
 
-
+        let savedWs = null;
         if (editId === 'new') {
-          state.workshops.push({ id: 'WS-' + Date.now(), title, trainer, date, location, donorId, attendeeCount, attendeeIds, attendees, attendeeNames, attendeePhones });
+          savedWs = { id: 'WS-' + Date.now(), title, trainer, date, location, donorId, attendeeCount, attendeeIds, attendees, attendeeNames, attendeePhones };
+          state.workshops.push(savedWs);
           showToast(`تمت إضافة التدريب بنجاح (${attendeeCount} مشارك)`);
         } else {
           const idx = state.workshops.findIndex(w => w.id === editId);
           if (idx !== -1) {
             const prev = state.workshops[idx];
-            state.workshops[idx] = { ...prev, title, trainer, date, location, donorId, attendeeCount, attendeeIds, attendees, attendeeNames: { ...(prev.attendeeNames || {}), ...attendeeNames }, attendeePhones: { ...(prev.attendeePhones || {}), ...attendeePhones } };
+            savedWs = { ...prev, title, trainer, date, location, donorId, attendeeCount, attendeeIds, attendees, attendeeNames: { ...(prev.attendeeNames || {}), ...attendeeNames }, attendeePhones: { ...(prev.attendeePhones || {}), ...attendeePhones } };
+            state.workshops[idx] = savedWs;
             showToast(`تم تعديل التدريب (${attendeeCount} مشارك)`);
           }
         }
-        if (state.role === 'admin') { const savedWs = state.workshops[state.workshops.length - 1]; if (savedWs) { syncRecordToCloud('workshops', { id: savedWs.id, title: savedWs.title, trainer: savedWs.trainer, date: savedWs.date, location: savedWs.location, donor_id: savedWs.donorId, attendee_count: savedWs.attendeeCount, attendee_ids: savedWs.attendeeIds, attendance_img: savedWs.attendanceImg, photo_img: savedWs.photoImg, photos: savedWs.photos }, 'id'); recordAuditLog(editId === 'new' ? 'إضافة' : 'تعديل', 'التدريب', savedWs.id, `${editId === 'new' ? 'إضافة' : 'تعديل'} تدريب: ${title}`); } }
+        if (state.role === 'admin' && savedWs) {
+          syncRecordToCloud('workshops', { id: savedWs.id, title: savedWs.title, trainer: savedWs.trainer, date: savedWs.date, location: savedWs.location, donor_id: savedWs.donorId, attendee_count: savedWs.attendeeCount, attendee_ids: savedWs.attendeeIds, attendance_img: savedWs.attendanceImg, photo_img: savedWs.photoImg, photos: savedWs.photos }, 'id');
+          recordAuditLog(editId === 'new' ? 'إضافة' : 'تعديل', 'التدريب', savedWs.id, `${editId === 'new' ? 'إضافة' : 'تعديل'} تدريب: ${title}`);
+        }
         ensureWorkshopInAddons(trainer, location, title);
         persistAll(); closeModal('workshopModal'); renderWorkshops(); renderDonorsView(); renderDashboard(); runAdvancedReport();
       }
@@ -5218,7 +5735,7 @@
 
       // ---------- SHARED DEDICATED NAMES PICKER CARD ----------
       function openNamesPicker(target) {
-        state.pickerTarget = target; // 'workshop' | 'aid' | 'needy'
+        state.pickerTarget = target;
         if (target === 'workshop') state.pickerTempSet = new Set(state.wsSelectedIds);
         else if (target === 'aid') state.pickerTempSet = new Set(state.aidSelectedIds);
         else state.pickerTempSet = new Set();
@@ -5289,7 +5806,7 @@
           state.pickerTempSet.add(row.nationalId);
         });
         persistAll();
-        if (benPayloads.length) batchUpsertToCloud('beneficiaries', benPayloads, 'national_id', 'المسجلين');
+        if (benPayloads.length) batchUpsertToCloud('beneficiaries', benPayloads, 'national_id');
         renderPickerTable();
         renderBeneficiaries();
         renderDashboard();
@@ -5639,8 +6156,8 @@
         persistAll(); closeModal('bulkImportModal'); renderBeneficiaries(); renderAidView(); renderDashboard(); runAdvancedReport();
         showToast(`تم الاستيراد: إضافة ${addedBen}، تحديث ${updatedBen}، وتسجيل ${addedAid} مساعدة.`);
         switchTab(state.bulkImportMode === 'aid_sheet' ? 'aid' : 'beneficiaries');
-        if (benPayloads.length) batchUpsertToCloud('beneficiaries', benPayloads, 'national_id', 'المسجلين');
-        if (aidPayloads.length) batchUpsertToCloud('aid_records', aidPayloads, 'id', 'المساعدات');
+        if (benPayloads.length) batchUpsertToCloud('beneficiaries', benPayloads, 'national_id');
+        if (aidPayloads.length) batchUpsertToCloud('aid_records', aidPayloads, 'id');
       }
 
       function triggerDownload(blob, filename) {
@@ -5674,17 +6191,6 @@
         if (!list.length) { showToast('لا توجد بيانات مستفيدين!', false); return; }
         downloadNativeExcel(BENEFICIARY_HEADERS, list.map(beneficiaryToRow), filename, 'سجل المستفيدين');
         showToast('تم تصدير كشف المستفيدين بصيغة Excel (.xlsx)');
-      }
-
-      function exportAidList() {
-        if (!state.aidRecords.length) { showToast('لا توجد سجلات مساعدة!', false); return; }
-        const headers = [...BENEFICIARY_HEADERS, 'تفاصيل المساعدة', 'نوع المساعدة', 'القيمة/الكمية', 'تاريخ التوزيع', 'الموظف المسلم', 'ملاحظات التوزيع'];
-        const rows = state.aidRecords.map(a => {
-          const b = state.beneficiaries.find(x => x.nationalId === a.nationalId) || { nationalId: a.nationalId, fullName: a.beneficiaryName };
-          return [...beneficiaryToRow(b), a.description, a.type, a.amount || '', a.date, a.staff || '', a.notes || ''];
-        });
-        downloadNativeExcel(headers, rows, `كشف_توزيع_المساعدات_${todayISO()}`, 'توزيع المساعدات');
-        showToast('تم تصدير كشف المساعدات بصيغة Excel (.xlsx)');
       }
 
       function exportFilteredReport(asCsv = false) {
@@ -5743,7 +6249,6 @@
         document.getElementById('repCardHealth').textContent = String(contextMatches.filter(b => b.healthStatus && b.healthStatus !== 'سليم').length);
         document.getElementById('repCardUnserved').textContent = String(contextMatches.filter(b => !state.aidRecords.some(a => a.nationalId === b.nationalId) && !state.workshops.some(w => Array.isArray(w.attendeeIds) && w.attendeeIds.includes(b.nationalId))).length);
 
-
         const results = contextMatches.filter(b => {
           const userAids = state.aidRecords.filter(a => a.nationalId === b.nationalId && (donorFilter === 'all' || a.donorId === donorFilter));
           const userWs = state.workshops.filter(w => Array.isArray(w.attendeeIds) && w.attendeeIds.includes(b.nationalId) && (donorFilter === 'all' || w.donorId === donorFilter));
@@ -5761,35 +6266,15 @@
         });
 
         state.filteredReportResults = results;
-        renderReportViews(results, dateFrom, dateTo);
+        renderReportViews(results);
       }
 
-      function renderReportViews(list, dateFrom, dateTo) {
+      function renderReportViews(list) {
         const reportCardsEl = document.getElementById('repInteractiveCardsList'), tbody = document.getElementById('reportTableBody'), thead = document.getElementById('reportTableHead');
         const countBadge = document.getElementById('repResultsCountBadge');
         if (countBadge) {
           const cnt = state.activeReportCard === 'addons_aid' ? state.aidTemplates.length : state.activeReportCard === 'addons_trainers' ? state.trainers.length : list.length;
           countBadge.textContent = `(${toEnDigits(String(cnt))} نتيجة)`;
-        }
-        if (state.activeReportCard === 'addons_aid') {
-          thead.innerHTML = '<tr><th class="p-3">التاريخ</th><th class="p-3">اسم المساعدة</th><th class="p-3">النوع</th><th class="p-3">القيمة / الكمية</th><th class="p-3">الملحقات والملاحظات</th></tr>';
-          tbody.innerHTML = state.aidTemplates.length === 0
-            ? '<tr><td colspan="5" class="p-8 text-center text-slate-400 text-xs">لا توجد تصنيفات مساعدات مسجلة.</td></tr>'
-            : state.aidTemplates.map(t => `<tr class="hover:bg-slate-50 transition text-xs"><td class="p-3 font-bold text-slate-500 num-en">${escapeHtml(t.date || '-')}</td><td class="p-3 font-bold text-slate-900">${escapeHtml(t.name)}</td><td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${t.type === 'مادية' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'}">${escapeHtml(t.type)}</span></td><td class="p-3 font-semibold text-slate-700 num-en">${escapeHtml(t.amount || '-')}</td><td class="p-3 text-slate-500">${escapeHtml(t.notes || '-')}</td></tr>`).join('');
-          reportCardsEl.innerHTML = state.aidTemplates.length === 0
-            ? '<div class="md:col-span-2 p-8 text-center text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">لا توجد تصنيفات.</div>'
-            : state.aidTemplates.map(t => `<div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-1.5 text-xs"><div class="flex justify-between"><strong class="text-sm text-slate-900">${escapeHtml(t.name)}</strong><span class="num-en text-slate-500">${escapeHtml(t.date || '-')}</span></div><div class="text-slate-600">${escapeHtml(t.type)} - <span class="num-en font-bold">${escapeHtml(t.amount || '-')}</span></div><div class="text-slate-500">${escapeHtml(t.notes || '-')}</div></div>`).join('');
-          return;
-        }
-        if (state.activeReportCard === 'addons_trainers') {
-          thead.innerHTML = '<tr><th class="p-3">اسم المدرب</th><th class="p-3">التخصص / المجال</th><th class="p-3">الهاتف</th><th class="p-3">الملحقات والملاحظات</th></tr>';
-          tbody.innerHTML = state.trainers.length === 0
-            ? '<tr><td colspan="4" class="p-8 text-center text-slate-400 text-xs">لا يوجد مدربون مسجلون.</td></tr>'
-            : state.trainers.map(tr => `<tr class="hover:bg-slate-50 transition text-xs"><td class="p-3 font-bold text-slate-900">${escapeHtml(tr.name)}</td><td class="p-3 font-semibold text-amber-800">${escapeHtml(tr.specialty || '-')}</td><td class="p-3 text-slate-600 num-en">${escapeHtml(tr.phone || '-')}</td><td class="p-3 text-slate-500">${escapeHtml(tr.notes || '-')}</td></tr>`).join('');
-          reportCardsEl.innerHTML = state.trainers.length === 0
-            ? '<div class="md:col-span-2 p-8 text-center text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">لا يوجد مدربون.</div>'
-            : state.trainers.map(tr => `<div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-1.5 text-xs"><div class="flex justify-between"><strong class="text-sm text-slate-900">${escapeHtml(tr.name)}</strong><span class="num-en text-slate-600">${escapeHtml(tr.phone || '-')}</span></div><div class="text-amber-800 font-semibold">${escapeHtml(tr.specialty || '-')}</div><div class="text-slate-500">${escapeHtml(tr.notes || '-')}</div></div>`).join('');
-          return;
         }
         const pagBar = document.getElementById('repPaginationBar');
         thead.innerHTML = '<tr><th class="p-3 w-10 text-center">#</th><th class="p-3">رقم الهوية</th><th class="p-3">الاسم الكامل</th><th class="p-3">الهاتف</th><th class="p-3">أفراد الأسرة</th><th class="p-3">التعليم</th><th class="p-3">الوضع الصحي</th><th class="p-3">إجمالي المساعدات</th><th class="p-3">برامج التدريب</th></tr>';
@@ -5935,31 +6420,6 @@
     th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: right; white-space: nowrap; vertical-align: middle; }
     th.text-center, td.text-center { text-align: center !important; }
     th { font-weight: 700 !important; border-top: 1px solid #94a3b8; border-bottom: 2px solid #94a3b8; color: #0f172a; background: transparent; }
-    #donorViewAidsWrap, #donorViewWsWrap, .prof-subtable-wrap { width: 100%; overflow: visible !important; page-break-inside: avoid; break-inside: avoid; }
-    #donorViewAidsWrap table, #donorViewWsWrap table, #profAidTable, #profWsTable { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; page-break-inside: avoid !important; break-inside: avoid !important; }
-    #donorViewAidsWrap th, #donorViewAidsWrap td, #donorViewWsWrap th, #donorViewWsWrap td, #profAidTable th, #profAidTable td, #profWsTable th, #profWsTable td { white-space: normal !important; word-wrap: break-word; overflow-wrap: break-word; }
-    #donorViewAidsWrap th:nth-child(1), #donorViewAidsWrap td:nth-child(1) { width: 14%; }
-    #donorViewAidsWrap th:nth-child(2), #donorViewAidsWrap td:nth-child(2) { width: 12%; }
-    #donorViewAidsWrap th:nth-child(3), #donorViewAidsWrap td:nth-child(3) { width: 38%; }
-    #donorViewAidsWrap th:nth-child(4), #donorViewAidsWrap td:nth-child(4) { width: 18%; }
-    #donorViewAidsWrap th:nth-child(5), #donorViewAidsWrap td:nth-child(5) { width: 18%; }
-    #donorViewWsWrap th:nth-child(1), #donorViewWsWrap td:nth-child(1) { width: 16%; }
-    #donorViewWsWrap th:nth-child(2), #donorViewWsWrap td:nth-child(2) { width: 42%; }
-    #donorViewWsWrap th:nth-child(3), #donorViewWsWrap td:nth-child(3) { width: 24%; }
-    #donorViewWsWrap th:nth-child(4), #donorViewWsWrap td:nth-child(4) { width: 18%; }
-    #profAidTable th:nth-child(1), #profAidTable td:nth-child(1) { width: 16%; }
-    #profAidTable th:nth-child(2), #profAidTable td:nth-child(2) { width: 14%; }
-    #profAidTable th:nth-child(3), #profAidTable td:nth-child(3) { width: 46%; }
-    #profAidTable th:nth-child(4), #profAidTable td:nth-child(4) { width: 24%; }
-    #aidViewRecipientsList table, #wsViewAttendeesList table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; }
-    #aidViewRecipientsList th:nth-child(1), #aidViewRecipientsList td:nth-child(1), #wsViewAttendeesList th:nth-child(1), #wsViewAttendeesList td:nth-child(1) { width: 10%; }
-    #aidViewRecipientsList th:nth-child(2), #aidViewRecipientsList td:nth-child(2), #wsViewAttendeesList th:nth-child(2), #wsViewAttendeesList td:nth-child(2) { width: 44%; white-space: normal !important; word-wrap: break-word; }
-    #aidViewRecipientsList th:nth-child(3), #aidViewRecipientsList td:nth-child(3), #wsViewAttendeesList th:nth-child(3), #wsViewAttendeesList td:nth-child(3) { width: 23%; }
-    #aidViewRecipientsList th:nth-child(4), #aidViewRecipientsList td:nth-child(4), #wsViewAttendeesList th:nth-child(4), #wsViewAttendeesList td:nth-child(4) { width: 23%; }
-    #profWsTable th:nth-child(1), #profWsTable td:nth-child(1) { width: 18%; }
-    #profWsTable th:nth-child(2), #profWsTable td:nth-child(2) { width: 52%; }
-    #profWsTable th:nth-child(3), #profWsTable td:nth-child(3) { width: 30%; }
-    img { max-width: 100%; object-fit: contain; border-radius: 8px; border: 1px solid #cbd5e1; page-break-inside: avoid; break-inside: avoid; }
     .hidden { display: none !important; }
     .num-en { font-family: 'Inter', 'Cairo', sans-serif; direction: ltr; display: inline-block; unicode-bidi: isolate; }
     td.num-en, th.num-en { display: table-cell !important; direction: rtl; text-align: right; }
@@ -5984,7 +6444,6 @@
           win.focus();
           showToast('تم فتح نافذة الطباعة');
         } else {
-          // Fallback inside sandboxed preview: trigger in-page print + download printable HTML file
           document.body.classList.add('printing-modal');
           modalEl.classList.add('print-target-modal');
           try { window.print(); } catch (e) {}
@@ -6004,12 +6463,6 @@
         if (mode === 'table') { tblBtn.className = 'app-btn-sm btn-active-rose'; crdBtn.className = 'app-btn-sm border border-transparent text-slate-600'; }
         else { crdBtn.className = 'app-btn-sm btn-active-rose'; tblBtn.className = 'app-btn-sm border border-transparent text-slate-600'; }
         renderNeedyView();
-      }
-
-      function getDifficultyBadgeClass(level) {
-        if (level === 'شديدة الصعوبة') return 'bg-rose-100 text-rose-800 border-rose-200';
-        if (level === 'متوسطة الصعوبة') return 'bg-amber-100 text-amber-800 border-amber-200';
-        return 'bg-sky-100 text-sky-800 border-sky-200';
       }
 
       function renderNeedyView() {
@@ -6050,7 +6503,6 @@
         if (state.needyViewMode === 'table') {
           tblWrap.classList.remove('hidden'); cards.classList.add('hidden');
           tbody.innerHTML = items.map(({ nationalId, difficultyLevel, b }, idx) => {
-            const badgeCls = getDifficultyBadgeClass(difficultyLevel);
             const actions = [
               { type: 'edit', label: 'تعديل البيانات', action: 'edit-ben', id: b.nationalId }
             ];
@@ -6077,7 +6529,6 @@
         } else {
           tblWrap.classList.add('hidden'); cards.classList.remove('hidden');
           cards.innerHTML = items.map(({ nationalId, difficultyLevel, b }) => {
-            const badgeCls = getDifficultyBadgeClass(difficultyLevel);
             const actions = [
               { type: 'edit', label: 'تعديل البيانات', action: 'edit-ben', id: b.nationalId }
             ];
@@ -6094,7 +6545,7 @@
                   </div>
                   <div class="text-xs text-slate-700 space-y-1 mt-1">
                     <div><span class="text-slate-400">الهاتف:</span> <span class="num-en">${escapeHtml(b.phone || '-')}</span> · <span class="text-slate-400">الأسرة:</span> <span class="num-en">${(b.familyCount ? b.familyCount : '-')}</span> · <span>${escapeHtml(b.healthStatus || 'سليم')}</span></div>
-                    <div class="truncate"><span class="text-slate-400">الصعوبة:</span> <span>${escapeHtml(difficultyLevel)}</span> · <span class="text-slate-400">العنوان:</span> <span>${escapeHtml(b.address || '-')}</span></div>
+                    <div class="truncate"><span class="text-slate-400">الصعوبة:</span> <span>${escapeHtml(difficultyLevel || '-')}</span> · <span class="text-slate-400">العنوان:</span> <span>${escapeHtml(b.address || '-')}</span></div>
                   </div>
                 </div>
               </div>`;
@@ -6147,7 +6598,6 @@
         const search = normAr(document.getElementById('addonsSearchInput').value || '');
         const typeFilter = document.getElementById('addonsTypeFilter').value;
 
-        // Render Aid Templates
         const tpls = state.aidTemplates.filter(t => {
           const match = !search || normAr(t.name).includes(search) || normAr(t.notes).includes(search) || normAr(t.amount).includes(search);
           if (!match) return false;
@@ -6174,7 +6624,6 @@
           }).join('');
         }
 
-        // Render Trainers
         const trns = state.trainers.filter(tr => !search || normAr(tr.name).includes(search) || normAr(tr.specialty).includes(search) || normAr(tr.phone).includes(search) || normAr(tr.notes).includes(search));
         const trnBody = document.getElementById('addonsTrainersTableBody'), noTrn = document.getElementById('noAddonsTrainersMsg');
         if (trns.length === 0) { trnBody.innerHTML = ''; noTrn.classList.remove('hidden'); }
@@ -6194,7 +6643,6 @@
           }).join('');
         }
 
-        // Render Dynamic Lookups
         const lkpCat = document.getElementById('addonsLookupCatFilter').value;
         const lkpRows = [];
         Object.keys(LOOKUP_CAT_LABELS).forEach(cat => {
@@ -6258,7 +6706,6 @@
         syncAllDynamicDropdowns();
       }
 
-
       function resolveOrAddDonor(inputVal) {
         const clean = (inputVal || '').trim();
         if (!clean) return '';
@@ -6306,9 +6753,7 @@
           if (prev && Array.from(el.options).some(o => o.value === prev)) el.value = prev;
         };
 
-        fillSel('benHealthSelect', lk.health || [], [], ['<option value="custom">أخرى (اكتب التفاصيل)...</option>']);
         fillSel('benFilterHealth', lk.health || [], ['<option value="all">كل الحالات الصحية</option>'], ['<option value="custom">حالات خاصة / مخصصة</option>']);
-        fillSel('benEduSelect', lk.education || [], [], ['<option value="custom">تخصص / شهادة أخرى...</option>']);
         fillSel('benFilterEdu', lk.education || [], ['<option value="all">كل المستويات التعليمية</option>'], ['<option value="custom">شهادات وتخصصات مخصصة</option>']);
         fillSel('benMaritalStatus', lk.marital || [], ['<option value="">-- غير محدد --</option>']);
         const aidTypesDl = document.getElementById('aidTypesDatalist');
@@ -6370,8 +6815,25 @@
 
       // ---------- Events ----------
       function bindEvents() {
-        document.addEventListener('click', (e) => {
+        document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
+          if (typeof window.__tamkeenToggleTheme === 'function') {
+            const mode = window.__tamkeenToggleTheme();
+            showToast(mode === 'dark' ? 'تم تفعيل الوضع السكني الداكن' : 'تم تفعيل الوضع الفاتح');
+          }
+        });
+        // PWA Install Buttons
+        document.getElementById('headerPwaInstallBtn')?.addEventListener('click', triggerPwaInstallFlow);
+        document.getElementById('mobileMenuInstallBtn')?.addEventListener('click', () => {
+          document.getElementById('headerNavDropdown')?.classList.add('hidden');
+          triggerPwaInstallFlow();
+        });
+        document.getElementById('pwaBannerInstallActionBtn')?.addEventListener('click', triggerPwaInstallFlow);
+        document.getElementById('pwaBannerDismissBtn')?.addEventListener('click', () => {
+          sessionStorage.setItem('tamkeen_pwa_banner_dismissed', '1');
+          document.getElementById('pwaInstallBanner')?.classList.add('hidden');
+        });
 
+        document.addEventListener('click', (e) => {
           const menuTrigger = e.target.closest('[data-menu-actions]');
           if (menuTrigger) {
             e.stopPropagation();
@@ -6575,11 +7037,6 @@
           if (cb) { if (cb.checked) state.selectedBeneficiaryIds.add(cb.dataset.id); else state.selectedBeneficiaryIds.delete(cb.dataset.id); updateSelectionUI(); return; }
           const needyCb = e.target.closest('[data-action="select-needy"]');
           if (needyCb) { if (needyCb.checked) state.selectedNeedyIds.add(needyCb.dataset.id); else state.selectedNeedyIds.delete(needyCb.dataset.id); updateNeedySelectionUI(); return; }
-          if (e.target && e.target.id === 'profNeedyDifficultySelect' && state.viewingProfileId) {
-            const item = state.needyFamilies.find(n => n.nationalId === state.viewingProfileId);
-            if (item) { item.difficultyLevel = e.target.value; persistAll(); renderNeedyView(); showToast('تم تحديث درجة الصعوبة'); }
-            return;
-          }
           const pickerCb = e.target.closest('[data-picker-id]');
           if (pickerCb) {
             if (pickerCb.checked) state.pickerTempSet.add(pickerCb.dataset.pickerId);
@@ -6589,7 +7046,6 @@
             updatePickerCountBadges();
             return;
           }
-
         });
 
         let activeCustomSelectEl = null;
@@ -6641,9 +7097,6 @@
         });
         window.addEventListener('scroll', closeGlobalActionMenu, true);
 
-        
-
-
         document.getElementById('addonsSubAidBtn').addEventListener('click', () => setAddonsSubTab('aid'));
         document.getElementById('addonsSubTrainersBtn').addEventListener('click', () => setAddonsSubTab('trainers'));
         document.querySelectorAll('[data-addons-lkp]').forEach(btn => {
@@ -6672,7 +7125,6 @@
               else if (origCat === 'aidType') {
                 state.aidRecords.forEach(a => { if (a.type === oldVal) a.type = val; });
                 state.aidTemplates.forEach(t => { if (t.type === oldVal) t.type = val; });
-                state.donors.forEach(d => { if (d.supportType === oldVal) d.supportType = val; if (Array.isArray(d.contributions)) d.contributions.forEach(c => { if (c.supportType === oldVal) c.supportType = val; }); });
               }
               else if (origCat === 'difficulty') state.needyFamilies.forEach(n => { if (n.difficultyLevel === oldVal) n.difficultyLevel = val; });
               else if (origCat === 'location') state.workshops.forEach(w => { if (w.location === oldVal) w.location = val; });
@@ -6754,9 +7206,8 @@
           else { const idx = state.trainers.findIndex(tr => tr.id === editId); if (idx !== -1) { const oldName = state.trainers[idx].name; state.trainers[idx] = { ...state.trainers[idx], ...payload }; if (oldName && oldName !== payload.name) { state.workshops.forEach(w => { if (w.trainer === oldName) w.trainer = payload.name; }); renderWorkshops(); } showToast('تم تعديل بيانات المدرب وتحديث الورش'); } }
           persistAll(); closeModal('trainerModal'); renderAddons(); renderDashboard();
         });
-        
-        document.getElementById('loginForm').addEventListener('submit', handleLoginSubmit);
 
+        document.getElementById('loginForm').addEventListener('submit', handleLoginSubmit);
 
         let brandTapCount = 0;
         let brandTapTimer = null;
@@ -7101,7 +7552,7 @@
             span.textContent = sel.value;
             sel.replaceWith(span);
           });
-          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف الحالات</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:8px;font-size:11px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}th.text-center,td.text-center{text-align:center!important;}th:nth-child(1),td:nth-child(1){width:5%;}th:nth-child(2),td:nth-child(2){width:12%;}th:nth-child(3),td:nth-child(3){width:19%;}th:nth-child(4),td:nth-child(4){width:12%;}th:nth-child(5),td:nth-child(5){width:8%;}th:nth-child(6),td:nth-child(6){width:17%;}th:nth-child(7),td:nth-child(7){width:14%;}th:nth-child(8),td:nth-child(8){width:13%;}button{border:none;background:transparent;padding:0;color:inherit;font-weight:400;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - كشف الحالات</h1><p class="meta">تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p>${clone.innerHTML}<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
+          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف الحالات</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:8px;font-size:11px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}th.text-center,td.text-center{text-align:center!important;}button{border:none;background:transparent;padding:0;color:inherit;font-weight:400;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - كشف الحالات</h1><p class="meta">تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p>${clone.innerHTML}<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
           const win = window.open('', '_blank', 'width=950,height=700');
           if (win) { win.document.open(); win.document.write(printHtml); win.document.close(); win.focus(); showToast('تم فتح نافذة الطباعة'); }
           else {
@@ -7281,7 +7732,7 @@
               <td>${escapeHtml(b.healthStatus || 'سليم')}</td>
               <td>${escapeHtml(b.notes || '-')}</td>
             </tr>`).join('');
-          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>سجل المستفيدين الكامل</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10.5px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:5px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}th.text-center,td.text-center{text-align:center!important;}th:nth-child(1),td:nth-child(1){width:4%;}th:nth-child(2),td:nth-child(2){width:9%;}th:nth-child(3),td:nth-child(3){width:14%;}th:nth-child(4),td:nth-child(4){width:9%;}th:nth-child(5),td:nth-child(5){width:9%;}th:nth-child(6),td:nth-child(6){width:8%;}th:nth-child(7),td:nth-child(7){width:7%;}th:nth-child(8),td:nth-child(8){width:9%;}th:nth-child(9),td:nth-child(9){width:11%;}th:nth-child(10),td:nth-child(10){width:10%;}th:nth-child(11),td:nth-child(11){width:10%;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - كشف المستفيدين الشامل</h1><p class="meta">إجمالي السجلات: <span class="num-en">${toEnDigits(String(filtered.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><table><thead><tr><th class="text-center">#</th><th>رقم الهوية</th><th>الاسم الكامل</th><th>رقم الهاتف</th><th>تاريخ الميلاد</th><th>الحالة الاجتماعية</th><th>أفراد الأسرة</th><th>المستوى التعليمي</th><th>العنوان</th><th>الوضع الصحي</th><th>ملاحظات</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
+          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>سجل المستفيدين الكامل</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10.5px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:5px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}th.text-center,td.text-center{text-align:center!important;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - كشف المستفيدين الشامل</h1><p class="meta">إجمالي السجلات: <span class="num-en">${toEnDigits(String(filtered.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><table><thead><tr><th class="text-center">#</th><th>رقم الهوية</th><th>الاسم الكامل</th><th>رقم الهاتف</th><th>تاريخ الميلاد</th><th>الحالة الاجتماعية</th><th>أفراد الأسرة</th><th>المستوى التعليمي</th><th>العنوان</th><th>الوضع الصحي</th><th>ملاحظات</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
           const win = window.open('', '_blank', 'width=1050,height=720');
           if (win) { win.document.open(); win.document.write(printHtml); win.document.close(); win.focus(); showToast('تم فتح نافذة الطباعة الشاملة'); }
           else {
@@ -7290,9 +7741,7 @@
           }
         });
 
-
         document.getElementById('beneficiaryForm').addEventListener('submit', saveBeneficiary);
-
         document.getElementById('benEducation').addEventListener('change', (e) => { const el = document.getElementById('benEducationCustom'); el.classList.toggle('hidden', e.target.value !== 'custom'); if (e.target.value === 'custom') el.focus(); });
         document.getElementById('benHealthStatus').addEventListener('change', (e) => { const el = document.getElementById('benHealthStatusCustom'); el.classList.toggle('hidden', e.target.value !== 'custom'); if (e.target.value === 'custom') el.focus(); });
 
@@ -7304,7 +7753,6 @@
         document.getElementById('aidTypeFilter').addEventListener('change', renderAidView);
         document.getElementById('aidForm').addEventListener('submit', saveAid);
         document.getElementById('aidOpenPickerBtn').addEventListener('click', () => openNamesPicker('aid'));
-
         document.getElementById('aidPrintBtn').addEventListener('click', () => printModalCard('aidViewModal', 'توثيق تسليم المساعدة'));
         document.getElementById('exportAidListBtn').addEventListener('click', () => {
           const list = getFilteredAidBatches();
@@ -7320,12 +7768,11 @@
           const list = getFilteredAidBatches();
           if (!list.length) { showToast('لا توجد بيانات للطباعة!', false); return; }
           const rowsHtml = list.map((b, idx) => `<tr><td class="num-en text-center">${idx + 1}</td><td class="num-en">${escapeHtml(toEnDigits(b.date || '-'))}</td><td>${escapeHtml(b.description || '-')}</td><td>${escapeHtml(b.staff || '-')}</td><td>${escapeHtml(b.type || '-')}${b.amount ? ` (<span class="num-en">${escapeHtml(toEnDigits(b.amount))}</span>)` : ''}</td><td class="num-en text-center">${toEnDigits(String(b.recipientIds.size))}</td></tr>`).join('');
-          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف سجل المساعدات</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th.text-center,td.text-center{text-align:center!important;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}th:nth-child(1),td:nth-child(1){width:5%;}th:nth-child(2),td:nth-child(2){width:12%;}th:nth-child(3),td:nth-child(3){width:31%;}th:nth-child(4),td:nth-child(4){width:19%;}th:nth-child(5),td:nth-child(5){width:21%;}th:nth-child(6),td:nth-child(6){width:12%;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - كشف سجل المساعدات</h1><p class="meta">إجمالي السجلات: <span class="num-en">${toEnDigits(String(list.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><table><thead><tr><th class="text-center">#</th><th>التاريخ</th><th>تفاصيل المساعدة</th><th>المسلم / الجهة</th><th>النوع والقيمة</th><th class="text-center">المستفيدون</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
+          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف سجل المساعدات</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th.text-center,td.text-center{text-align:center!important;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - كشف سجل المساعدات</h1><p class="meta">إجمالي السجلات: <span class="num-en">${toEnDigits(String(list.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><table><thead><tr><th class="text-center">#</th><th>التاريخ</th><th>تفاصيل المساعدة</th><th>المسلم / الجهة</th><th>النوع والقيمة</th><th class="text-center">المستفيدون</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
           const win = window.open('', '_blank', 'width=1050,height=720');
           if (win) { win.document.open(); win.document.write(printHtml); win.document.close(); win.focus(); showToast('تم فتح نافذة الطباعة'); }
           else { triggerDownload(new Blob([printHtml], { type: 'text/html;charset=utf-8' }), `كشف_المساعدات_${todayISO()}.html`); showToast('تم تحميل ملف الطباعة لفتحه وطباعته'); }
         });
-
 
         // Donors
         document.getElementById('addDonorBtn').addEventListener('click', () => openDonorModal());
@@ -7351,7 +7798,7 @@
           const list = getFilteredDonors();
           if (!list.length) { showToast('لا توجد بيانات للطباعة!', false); return; }
           const rowsHtml = list.map((d, idx) => `<tr><td class="num-en text-center">${idx + 1}</td><td>${escapeHtml(d.name)}</td><td>${escapeHtml(d.type || '-')}</td><td class="num-en">${escapeHtml(toEnDigits(d.phone || '-'))}</td><td class="num-en text-center">${toEnDigits(String(getDonorActivityCount(d.id)))}</td><td>${escapeHtml(d.address || '-')}</td></tr>`).join('');
-          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف المانحين</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th.text-center,td.text-center{text-align:center!important;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}th:nth-child(1),td:nth-child(1){width:5%;}th:nth-child(2),td:nth-child(2){width:26%;}th:nth-child(3),td:nth-child(3){width:15%;}th:nth-child(4),td:nth-child(4){width:15%;}th:nth-child(5),td:nth-child(5){width:14%;text-align:center;}th:nth-child(6),td:nth-child(6){width:25%;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - كشف المانحين</h1><p class="meta">إجمالي السجلات: <span class="num-en">${toEnDigits(String(list.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><table><thead><tr><th class="text-center">#</th><th>الاسم / الجهة المانحة</th><th>النوع</th><th>رقم الهاتف</th><th class="text-center">عدد المساهمات</th><th>العنوان</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
+          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف المانحين</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th.text-center,td.text-center{text-align:center!important;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - كشف المانحين</h1><p class="meta">إجمالي السجلات: <span class="num-en">${toEnDigits(String(list.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><table><thead><tr><th class="text-center">#</th><th>الاسم / الجهة المانحة</th><th>النوع</th><th>رقم الهاتف</th><th class="text-center">عدد المساهمات</th><th>العنوان</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
           const win = window.open('', '_blank', 'width=1050,height=720');
           if (win) { win.document.open(); win.document.write(printHtml); win.document.close(); win.focus(); }
           else { triggerDownload(new Blob([printHtml], { type: 'text/html;charset=utf-8' }), `كشف_المانحين_${todayISO()}.html`); showToast('تم تحميل ملف الطباعة لفتحه وطباعته'); }
@@ -7363,7 +7810,7 @@
           const clone = listEl.cloneNode(true);
           clone.querySelectorAll('button').forEach(b => b.remove());
           const title = 'كشف طلبات الموظفين بانتظار الموافقة';
-          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>${title}</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 portrait;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:12px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}img{max-width:90px;max-height:90px;border-radius:8px;}</style></head><body><h1>منصة التمكين المجتمعي - ${title}</h1><p class="meta">تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><div>${clone.innerHTML}</div><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
+          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>${title}</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 portrait;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:12px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}</style></head><body><h1>منصة التمكين المجتمعي - ${title}</h1><p class="meta">تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><div>${clone.innerHTML}</div><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
           const win = window.open('', '_blank', 'width=1000,height=720');
           if (win) { win.document.open(); win.document.write(printHtml); win.document.close(); win.focus(); }
           else { triggerDownload(new Blob([printHtml], { type: 'text/html;charset=utf-8' }), `${title}_${todayISO()}.html`); showToast('تم تحميل ملف الطباعة لفتحه وطباعته'); }
@@ -7394,7 +7841,7 @@
         document.getElementById('printAuditBtn').addEventListener('click', () => {
           const tbody = document.getElementById('auditTableBody');
           if (!tbody || !tbody.children.length) { showToast('لا توجد سجلات رقابة للطباعة!', false); return; }
-          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>سجل الرقابة</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}html,body{width:100%;margin:0;padding:0;color:#1e293b;direction:rtl;background:#fff;font-size:11px;}h1{text-align:center;font-size:16px;margin:0 0 4px;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:6px;margin:0 0 10px;}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;}thead{display:table-header-group;}tr{page-break-inside:avoid;break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:5px 6px;line-height:1.3;text-align:right;vertical-align:middle;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;min-width:0!important;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;color:#0f172a;}th:nth-child(1),td:nth-child(1){width:5%;text-align:center;}th:nth-child(2),td:nth-child(2){width:15%;direction:ltr;text-align:right;}th:nth-child(3),td:nth-child(3){width:16%;}th:nth-child(4),td:nth-child(4){width:11%;}th:nth-child(5),td:nth-child(5){width:11%;}th:nth-child(6),td:nth-child(6){width:42%;word-wrap:break-word;overflow-wrap:break-word;white-space:normal;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - سجل الرقابة وتتبّع التغييرات</h1><p class="meta">إجمالي السجلات المعروضة: <span class="num-en">${toEnDigits(String(tbody.children.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><table><thead><tr><th>#</th><th>التاريخ والوقت</th><th>المنفذ</th><th>نوع الحركة</th><th>القسم</th><th>التفاصيل</th></tr></thead><tbody>${tbody.innerHTML}</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
+          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>سجل الرقابة</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}html,body{width:100%;margin:0;padding:0;color:#1e293b;direction:rtl;background:#fff;font-size:11px;}h1{text-align:center;font-size:16px;margin:0 0 4px;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:6px;margin:0 0 10px;}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;}thead{display:table-header-group;}tr{page-break-inside:avoid;break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:5px 6px;line-height:1.3;text-align:right;vertical-align:middle;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;min-width:0!important;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;color:#0f172a;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - سجل الرقابة وتتبّع التغييرات</h1><p class="meta">إجمالي السجلات المعروضة: <span class="num-en">${toEnDigits(String(tbody.children.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><table><thead><tr><th>#</th><th>التاريخ والوقت</th><th>المنفذ</th><th>نوع الحركة</th><th>القسم</th><th>التفاصيل</th></tr></thead><tbody>${tbody.innerHTML}</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
           const win = window.open('', '_blank', 'width=1050,height=720');
           if (win) { win.document.open(); win.document.write(printHtml); win.document.close(); win.focus(); }
           else { triggerDownload(new Blob([printHtml], { type: 'text/html;charset=utf-8' }), `سجل_الرقابة_${todayISO()}.html`); showToast('تم تحميل ملف الطباعة لفتحه وطباعته'); }
@@ -7407,7 +7854,6 @@
         document.getElementById('wsViewCardsBtn').addEventListener('click', () => setWorkshopViewMode('cards'));
         document.getElementById('wsOpenPickerBtn').addEventListener('click', () => openNamesPicker('workshop'));
         document.getElementById('workshopForm').addEventListener('submit', saveWorkshop);
-
         document.getElementById('wsPrintBtn').addEventListener('click', () => printModalCard('workshopViewModal', 'توثيق التدريب'));
         document.getElementById('exportWorkshopsListBtn').addEventListener('click', () => {
           const list = getFilteredWorkshops();
@@ -7429,7 +7875,7 @@
             const count = Array.isArray(w.attendeeIds) ? w.attendeeIds.length : (w.attendeeCount || 0);
             return `<tr><td class="num-en text-center">${idx + 1}</td><td class="num-en">${escapeHtml(toEnDigits(w.date || '-'))}</td><td>${escapeHtml(w.title || '-')}</td><td>${escapeHtml(w.trainer || '-')}</td><td>${escapeHtml(w.location || 'قاعة الجمعية')}</td><td class="num-en text-center">${toEnDigits(String(count))}</td></tr>`;
           }).join('');
-          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف التدريب</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th.text-center,td.text-center{text-align:center!important;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}th:nth-child(1),td:nth-child(1){width:5%;}th:nth-child(2),td:nth-child(2){width:12%;}th:nth-child(3),td:nth-child(3){width:31%;}th:nth-child(4),td:nth-child(4){width:21%;}th:nth-child(5),td:nth-child(5){width:19%;}th:nth-child(6),td:nth-child(6){width:12%;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - كشف التدريب والتدريب</h1><p class="meta">إجمالي السجلات: <span class="num-en">${toEnDigits(String(list.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><table><thead><tr><th class="text-center">#</th><th>التاريخ</th><th>اسم التدريب / النشاط</th><th>المدرب / الجهة</th><th>المكان</th><th class="text-center">الحضور</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
+          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف التدريب</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:11.5px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th.text-center,td.text-center{text-align:center!important;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - كشف التدريب والتدريب</h1><p class="meta">إجمالي السجلات: <span class="num-en">${toEnDigits(String(list.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p><table><thead><tr><th class="text-center">#</th><th>التاريخ</th><th>اسم التدريب / النشاط</th><th>المدرب / الجهة</th><th>المكان</th><th class="text-center">الحضور</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
           const win = window.open('', '_blank', 'width=1050,height=720');
           if (win) { win.document.open(); win.document.write(printHtml); win.document.close(); win.focus(); showToast('تم فتح نافذة الطباعة'); }
           else { triggerDownload(new Blob([printHtml], { type: 'text/html;charset=utf-8' }), `كشف_التدريب_${todayISO()}.html`); showToast('تم تحميل ملف الطباعة لفتحه وطباعته'); }
@@ -7487,9 +7933,6 @@
           closeModal('namesPickerModal');
         });
 
-        
-
-
         document.getElementById('profPrintBtn').addEventListener('click', () => printModalCard('profileModal', 'بطاقة معلومات المستفيد'));
 
         // Bulk import modal
@@ -7540,24 +7983,16 @@
         document.getElementById('repDonorFilter').addEventListener('change', () => runAdvancedReport());
         document.getElementById('printReportBtn').addEventListener('click', () => {
           const fullList = state.filteredReportResults || [];
-          if (!fullList.length && state.activeReportCard !== 'addons_aid' && state.activeReportCard !== 'addons_trainers') {
+          if (!fullList.length) {
             showToast('لا توجد نتائج للطباعة!', false); return;
           }
-          let bodyHtml = '';
-          if (state.activeReportCard === 'addons_aid' || state.activeReportCard === 'addons_trainers') {
-            const repEl = document.getElementById('repReportReadingContainer');
-            const clone = repEl.cloneNode(true);
-            clone.querySelectorAll('.no-print').forEach(el => el.remove());
-            bodyHtml = clone.innerHTML;
-          } else {
-            const rowsHtml = fullList.map((b, idx) => {
-              const userAids = state.aidRecords.filter(a => a.nationalId === b.nationalId).length;
-              const userWs = state.workshops.filter(w => Array.isArray(w.attendeeIds) && w.attendeeIds.includes(b.nationalId)).length;
-              return `<tr><td class="num-en text-center">${idx + 1}</td><td class="num-en">${escapeHtml(toEnDigits(b.nationalId))}</td><td>${escapeHtml(b.fullName)}</td><td class="num-en">${escapeHtml(toEnDigits(b.phone || '-'))}</td><td class="num-en text-center">${(b.familyCount ? b.familyCount : '-')}</td><td>${escapeHtml(b.education || '-')}</td><td>${escapeHtml(b.healthStatus || 'سليم')}</td><td class="num-en">${userAids} مساعدة</td><td class="num-en">${userWs} تدريب</td></tr>`;
-            }).join('');
-            bodyHtml = `<table><thead><tr><th class="text-center">#</th><th>رقم الهوية</th><th>الاسم الكامل</th><th>الهاتف</th><th class="text-center">أفراد الأسرة</th><th>التعليم</th><th>الوضع الصحي</th><th>إجمالي المساعدات</th><th>برامج التدريب</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
-          }
-          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير المستفيدين</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:8px;font-size:10.5px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:6px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th.text-center,td.text-center{text-align:center!important;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}th:nth-child(1),td:nth-child(1){width:5%;}th:nth-child(2),td:nth-child(2){width:12%;}th:nth-child(3),td:nth-child(3){width:18%;}th:nth-child(4),td:nth-child(4){width:11%;}th:nth-child(5),td:nth-child(5){width:8%;}th:nth-child(6),td:nth-child(6){width:11%;}th:nth-child(7),td:nth-child(7){width:13%;}th:nth-child(8),td:nth-child(8){width:11%;}th:nth-child(9),td:nth-child(9){width:11%;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - تقرير المستفيدين</h1><p class="meta">إجمالي النتائج: <span class="num-en">${toEnDigits(String(fullList.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p>${bodyHtml}<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
+          const rowsHtml = fullList.map((b, idx) => {
+            const userAids = state.aidRecords.filter(a => a.nationalId === b.nationalId).length;
+            const userWs = state.workshops.filter(w => Array.isArray(w.attendeeIds) && w.attendeeIds.includes(b.nationalId)).length;
+            return `<tr><td class="num-en text-center">${idx + 1}</td><td class="num-en">${escapeHtml(toEnDigits(b.nationalId))}</td><td>${escapeHtml(b.fullName)}</td><td class="num-en">${escapeHtml(toEnDigits(b.phone || '-'))}</td><td class="num-en text-center">${(b.familyCount ? b.familyCount : '-')}</td><td>${escapeHtml(b.education || '-')}</td><td>${escapeHtml(b.healthStatus || 'سليم')}</td><td class="num-en">${userAids} مساعدة</td><td class="num-en">${userWs} تدريب</td></tr>`;
+          }).join('');
+          const bodyHtml = `<table><thead><tr><th class="text-center">#</th><th>رقم الهوية</th><th>الاسم الكامل</th><th>الهاتف</th><th class="text-center">أفراد الأسرة</th><th>التعليم</th><th>الوضع الصحي</th><th>إجمالي المساعدات</th><th>برامج التدريب</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+          const printHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير المستفيدين</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style>@page{size:A4 landscape;margin:10mm;}*{font-family:'Cairo',Tahoma,Arial,sans-serif;box-sizing:border-box;font-weight:400;}body{margin:0;padding:10px;color:#1e293b;direction:rtl;background:#fff;}h1{text-align:center;font-size:17px;margin:0;}p.meta{text-align:center;font-size:11px;color:#64748b;border-bottom:1.5px solid #cbd5e1;padding-bottom:8px;margin-bottom:12px;}table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:8px;font-size:10.5px;}thead{display:table-header-group;}tr{page-break-inside:avoid;}th,td{border:1px solid #cbd5e1;padding:6px;text-align:right;white-space:normal;word-wrap:break-word;overflow-wrap:break-word;vertical-align:middle;}th.text-center,td.text-center{text-align:center!important;}th{font-weight:700!important;border-top:1px solid #94a3b8;border-bottom:2px solid #94a3b8;background:transparent;color:#0f172a;}.num-en{font-family:'Inter','Cairo',sans-serif;direction:ltr;display:inline-block;unicode-bidi:isolate;}td.num-en,th.num-en{display:table-cell!important;direction:rtl;text-align:right;}</style></head><body><h1>منصة التمكين المجتمعي - تقرير المستفيدين</h1><p class="meta">إجمالي النتائج: <span class="num-en">${toEnDigits(String(fullList.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span></p>${bodyHtml}<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script></body></html>`;
           const win = window.open('', '_blank', 'width=950,height=750');
           if (win) { win.document.open(); win.document.write(printHtml); win.document.close(); win.focus(); showToast('تم فتح نافذة طباعة التقرير'); }
           else {
@@ -7677,9 +8112,7 @@
             showToast('تعذر إكمال حذف قاعدة السحابة؛ تحقق من صلاحيات Supabase واتصال الإنترنت', false);
           }
         });
-
       }
-
 
       function getResponsiveViewMode() {
         return window.innerWidth < 768 ? 'cards' : 'table';
@@ -7697,6 +8130,7 @@
       if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
       window.addEventListener('DOMContentLoaded', async () => {
         window.scrollTo(0, 0);
+        updatePwaInstallVisibility();
         const backGuardState = { appBackGuard: true };
         const showExitConfirmationOnBack = () => {
           history.pushState(backGuardState, '', location.href);
@@ -7733,7 +8167,6 @@
             applyResponsiveViewModes();
           }
         });
-
 
         updateSyncIndicatorUI();
         const savedSession = await idbGet('auth_session', 'current_user');
