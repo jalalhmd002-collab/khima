@@ -345,14 +345,14 @@
     .overflow-x-auto { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
     /* إزالة التظليل عن الأزرار والنصوص مع إطار علوي فقط لجميع الأزرار */
-    button:not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn):not(#syncStatusIndicator), .app-btn, .app-btn-sm {
+    button:not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn):not(#syncStatusIndicator):not(.drawer-toggle-btn), .app-btn, .app-btn-sm {
       background-color: transparent !important;
       box-shadow: none !important;
     }
     button:hover, .app-btn:hover, .app-btn-sm:hover {
       background-color: transparent !important;
     }
-    button:not(.rep-kpi-card):not(.nav-btn):not(.mobile-nav-btn):not([data-action="view-profile"]):not(.p-1):not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn):not(#syncStatusIndicator),
+    button:not(.rep-kpi-card):not(.nav-btn):not(.mobile-nav-btn):not([data-action="view-profile"]):not(.p-1):not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn):not(#syncStatusIndicator):not(.drawer-toggle-btn),
     .app-btn,
     .app-btn-sm {
       border-left-width: 0 !important;
@@ -363,7 +363,7 @@
       border-radius: 0.625rem 0.625rem 0.25rem 0.25rem !important;
       transition: border-top-width 0.15s ease, opacity 0.15s ease, transform 0.15s ease !important;
     }
-    button:not(.rep-kpi-card):not(.nav-btn):not(.mobile-nav-btn):not([data-action="view-profile"]):not(.p-1):not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn):not(#syncStatusIndicator):hover,
+    button:not(.rep-kpi-card):not(.nav-btn):not(.mobile-nav-btn):not([data-action="view-profile"]):not(.p-1):not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn):not(#syncStatusIndicator):not(.drawer-toggle-btn):hover,
     .app-btn:hover,
     .app-btn-sm:hover {
       border-top-width: 3px !important;
@@ -533,6 +533,20 @@
     html.dark .backup-action-card {
       background-color: #323846 !important;
       background-image: none !important;
+    }
+    html.dark .kpi-icon-box,
+    html.dark .bg-emerald-50,
+    html.dark .bg-sky-50,
+    html.dark .bg-indigo-50,
+    html.dark .bg-teal-50,
+    html.dark .bg-purple-50,
+    html.dark .bg-violet-50,
+    html.dark .bg-rose-100,
+    html.dark .bg-amber-100,
+    html.dark .bg-sky-100,
+    html.dark .bg-emerald-100,
+    html.dark .bg-indigo-100 {
+      background-color: rgba(255, 255, 255, 0.08) !important;
     }
     html.dark .border-slate-100,
     html.dark .border-slate-200,
@@ -776,42 +790,47 @@
         <button type="button" id="headerIconBox" title="لوحة التحكم والنشاط السريع (JH)" aria-expanded="false" aria-controls="headerNavDropdown" class="bg-rose-50 text-rose-900 border border-rose-200/80 px-2.5 py-2 rounded-xl shrink-0 transition-colors cursor-pointer">
           <span class="font-extrabold text-sm sm:text-base tracking-tight num-en">JH</span>
         </button>
-        <div id="headerNavDropdown" class="hidden fixed top-14 right-2 sm:absolute sm:top-full sm:right-0 sm:mt-2 w-[20.5rem] sm:w-[22.5rem] max-w-[calc(100vw-1rem)] overflow-visible bg-white rounded-2xl border border-slate-200 border-t-4 border-t-rose-900 shadow-xl p-2.5 space-y-2 z-50 animate-fadeIn">
-          <div class="flex items-center justify-between px-1 pb-1 border-b border-slate-200">
+        <div id="headerNavDropdown" class="hidden fixed top-14 right-2 sm:absolute sm:top-full sm:right-0 sm:mt-2 w-64 sm:w-72 max-w-[calc(100vw-1rem)] overflow-visible bg-white rounded-2xl border border-slate-200 border-t-4 border-t-rose-900 shadow-xl p-2.5 space-y-1.5 z-50 animate-fadeIn">
+          <div class="flex items-center justify-between px-1.5 pb-1 border-b border-slate-200">
             <span class="text-xs font-extrabold text-slate-800">مركز التحكم والنشاط (JH)</span>
             <span class="text-[11px] text-slate-400 num-en">Quick Control</span>
           </div>
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" data-tab="dashboard" id="nav-mobile-dashboard" class="col-span-2 mobile-nav-btn px-3 py-2 text-right text-sm rounded-xl border border-rose-200 bg-rose-50/60 text-rose-900 font-bold flex items-center gap-2 hover:bg-rose-50">
+          <div style="grid-template-columns: 1fr;" class="grid grid-cols-1 gap-1">
+            <button type="button" data-tab="dashboard" id="nav-mobile-dashboard" class="mobile-nav-btn px-3 py-1.5 text-right text-xs sm:text-sm rounded-xl border border-rose-200 bg-rose-50/60 text-rose-900 font-bold flex items-center gap-2 hover:bg-rose-50">
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
               <span>لوحة التحكم</span>
             </button>
-            <button type="button" data-tab="admin-actions" id="nav-mobile-admin-actions" class="admin-only mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
+            <button type="button" data-tab="admin-actions" id="nav-mobile-admin-actions" class="admin-only mobile-nav-btn px-3 py-1.5 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
               <span>حركة اليوم</span>
             </button>
-            <button type="button" data-tab="reports" id="nav-mobile-reports" class="admin-only mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
+            <button type="button" data-tab="reports" id="nav-mobile-reports" class="admin-only mobile-nav-btn px-3 py-1.5 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
               <span>التقارير</span>
             </button>
-            <button type="button" data-tab="audit" id="nav-mobile-audit" class="admin-only mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-rose-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
+            <button type="button" data-tab="audit" id="nav-mobile-audit" class="admin-only mobile-nav-btn px-3 py-1.5 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-rose-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
               <span>سجل الرقابة</span>
             </button>
-            <button type="button" data-tab="users" id="nav-mobile-users" class="admin-only mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
+            <button type="button" data-tab="users" id="nav-mobile-users" class="admin-only mobile-nav-btn px-3 py-1.5 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
               <span>المستخدمين</span>
             </button>
-            <button type="button" data-tab="sync" id="nav-mobile-sync" class="mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-rose-900 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
+            <button type="button" data-tab="sync" id="nav-mobile-sync" class="mobile-nav-btn px-3 py-1.5 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-rose-900 font-semibold flex items-center gap-2 hover:bg-slate-50">
               <span>البيانات والنسخ</span>
             </button>
-            <button type="button" data-tab="addons" id="nav-mobile-addons" class="admin-only mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
+            <button type="button" data-tab="addons" id="nav-mobile-addons" class="admin-only mobile-nav-btn px-3 py-1.5 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
               <span>الملحقات والإضافات</span>
             </button>
-            <button type="button" data-tab="my-requests" id="nav-mobile-my-requests" class="employee-only hidden col-span-2 mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-sky-700 font-semibold flex items-center justify-between hover:bg-slate-50">
+            <button type="button" data-tab="my-requests" id="nav-mobile-my-requests" class="employee-only hidden mobile-nav-btn px-3 py-1.5 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-sky-700 font-semibold flex items-center justify-between hover:bg-slate-50">
               <span>طلباتي المعلقة</span>
               <span id="mobileMenuMyPendingBadge" class="hidden px-2 py-0.5 rounded-full border border-sky-400 text-sky-800 text-xs num-en">0</span>
             </button>
-            <button type="button" id="mobileMenuInstallBtn" class="hidden col-span-2 px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-rose-900 font-semibold flex items-center gap-1.5 hover:bg-rose-50">
+            <button type="button" id="themeToggleBtn" title="تبديل المظهر ليلي/نهاري" aria-label="تبديل المظهر ليلي/نهاري" class="mobile-nav-btn px-3 py-1.5 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-slate-700 font-semibold flex items-center justify-between gap-2 hover:bg-slate-50">
+              <span>تبديل المظهر ليلي/نهاري</span>
+              <svg id="themeIconSun" class="hidden dark:block w-4 h-4 text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+              <svg id="themeIconMoon" class="block dark:hidden w-4 h-4 text-slate-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+            </button>
+            <button type="button" id="mobileMenuInstallBtn" class="hidden mobile-nav-btn px-3 py-1.5 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-rose-900 font-semibold flex items-center gap-1.5 hover:bg-rose-50">
               <span>تثبيت التطبيق</span>
             </button>
-            <button type="button" id="mobileMenuLogoutBtn" class="hidden col-span-2 px-2.5 py-2 text-center text-xs sm:text-sm rounded-xl border border-rose-300 text-rose-700 font-bold flex items-center justify-center gap-1.5 hover:bg-rose-50">
+            <button type="button" id="mobileMenuLogoutBtn" class="hidden mobile-nav-btn px-3 py-1.5 text-center text-xs sm:text-sm rounded-xl border border-rose-300 text-rose-700 font-bold flex items-center justify-center gap-1.5 hover:bg-rose-50">
               <span>خروج</span>
             </button>
           </div>
@@ -824,10 +843,6 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
-        <button type="button" id="themeToggleBtn" title="تبديل المظهر (فاتح / سكني داكن)" aria-label="تبديل المظهر" class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-slate-300 text-slate-600 shrink-0">
-          <svg id="themeIconSun" class="hidden dark:block w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-          <svg id="themeIconMoon" class="block dark:hidden w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
-        </button>
         <button type="button" id="headerPwaInstallBtn" class="hidden inline-flex items-center gap-1.5 text-[10px] sm:text-xs px-2.5 py-1 rounded-full border border-rose-800 text-rose-900 shrink-0" title="تثبيت التطبيق على الجهاز">
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           <span class="hidden sm:inline">تثبيت التطبيق على الجهاز</span>
@@ -955,7 +970,7 @@
             <h3 id="statTotalBeneficiaries" class="text-2xl font-black text-slate-800 mt-1 num-en">0</h3>
             <span class="text-[11px] text-emerald-700 font-medium">سجلات نشطة</span>
           </div>
-          <div class="w-10 h-10 sm:w-11 sm:h-11 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center">
+          <div class="w-10 h-10 sm:w-11 sm:h-11 bg-emerald-50 text-emerald-600 kpi-icon-box rounded-xl flex items-center justify-center">
             <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
           </div>
         </div>
@@ -966,7 +981,7 @@
             <h3 id="statMonthAid" class="text-2xl font-black text-sky-700 mt-1 num-en">0</h3>
             <span id="statTotalAidSub" class="text-[11px] text-sky-600 font-medium">إجمالي الكل: <span class="num-en">0</span></span>
           </div>
-          <div class="w-10 h-10 sm:w-11 sm:h-11 bg-sky-50 text-sky-600 rounded-xl flex items-center justify-center">
+          <div class="w-10 h-10 sm:w-11 sm:h-11 bg-sky-50 text-sky-600 kpi-icon-box rounded-xl flex items-center justify-center">
             <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
           </div>
         </div>
@@ -977,7 +992,7 @@
             <h3 id="statTotalWorkshops" class="text-2xl font-black text-amber-700 mt-1 num-en">0</h3>
             <span class="text-[11px] text-amber-600 font-medium">برامج ودورات تدريبية</span>
           </div>
-          <div class="w-10 h-10 sm:w-11 sm:h-11 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center">
+          <div class="w-10 h-10 sm:w-11 sm:h-11 bg-amber-50 text-amber-600 kpi-icon-box rounded-xl flex items-center justify-center">
             <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
           </div>
         </div>
@@ -988,7 +1003,7 @@
             <h3 id="statTrainedBeneficiaries" class="text-2xl font-black text-indigo-700 mt-1 num-en">0</h3>
             <span class="text-[11px] text-indigo-600 font-medium">تمكين وبناء قدرات</span>
           </div>
-          <div class="w-10 h-10 sm:w-11 sm:h-11 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center">
+          <div class="w-10 h-10 sm:w-11 sm:h-11 bg-indigo-50 text-indigo-600 kpi-icon-box rounded-xl flex items-center justify-center">
             <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/></svg>
           </div>
         </div>
@@ -1201,50 +1216,59 @@
 
     <!-- TAB 2: BENEFICIARIES (DEFAULT TABLE) -->
     <section id="tab-beneficiaries" class="tab-content hidden space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-teal-500 shadow-sm">
-        <div>
-          <h2 class="text-base sm:text-lg text-slate-900">المسجلين</h2>
-          <p class="text-xs text-slate-500">عرض أول <span class="num-en font-bold">20</span> اسماً تلقائياً، والتبديل بين الجدول والبطاقات</p>
+      <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-teal-500 shadow-sm overflow-hidden">
+        <button type="button" data-toggle-drawer="benToolsDrawer" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
+          <div>
+            <h2 class="text-base sm:text-lg text-slate-900">المسجلين</h2>
+            <p class="hidden sm:block text-xs text-slate-500">عرض أول <span class="num-en font-bold">20</span> اسماً تلقائياً، والتبديل بين الجدول والبطاقات</p>
+          </div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 shrink-0">
+            <span>أدوات البحث والإضافة</span>
+            <svg class="drawer-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </span>
+        </button>
+        <div id="benToolsDrawer" class="section-tools-drawer hidden px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-action="open-beneficiary-modal" class="app-btn border border-teal-500 text-teal-700 hover:border-teal-600 shadow-sm">+ جديد</button>
+            <button type="button" data-action="open-bulk-import" data-mode="beneficiaries" class="admin-only app-btn border border-teal-300 text-teal-700" title="استيراد إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>إكسل</span></button>
+            <button type="button" id="exportBeneficiariesBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
+            <button type="button" id="benPrintBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
+          </div>
+          <div class="flex flex-col md:flex-row md:items-center gap-2.5 text-xs">
+            <div class="relative flex-1 min-w-0">
+              <input type="text" id="beneficiarySearchInput" placeholder="ابحث بالهوية، الاسم، الهاتف، العنوان، المرض..." class="app-input pl-4 pr-9">
+              <svg class="w-4 h-4 text-slate-400 absolute right-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            </div>
+            <select id="benFilterHealth" class="app-input md:w-40 shrink-0">
+              <option value="all">كل الحالات الصحية</option>
+              <option value="مرض مزمن">مرض مزمن</option>
+              <option value="إعاقة">ذوي إعاقة</option>
+              <option value="سليم">سليم</option>
+              <option value="custom">حالات خاصة / مخصصة</option>
+            </select>
+            <select id="benFilterEdu" class="app-input md:w-40 shrink-0">
+              <option value="all">كل المستويات التعليمية</option>
+              <option value="بكالوريوس">بكالوريوس / جامعي</option>
+              <option value="دبلوم">دبلوم</option>
+              <option value="ثانوي">ثانوي</option>
+              <option value="أساسي/إعدادي">أساسي/إعدادي</option>
+              <option value="أمي">أمي</option>
+              <option value="custom">مؤهلات مخصصة</option>
+            </select>
+            <select id="benFilterCreatedBy" class="admin-only app-input md:w-40 shrink-0">
+              <option value="all">كل المدخلين (الموظفين)</option>
+            </select>
+            <div class="flex items-center gap-1.5 md:w-44 shrink-0">
+              <input type="number" lang="en" id="benFilterFamilyMin" placeholder="الأسرة من" min="1" class="app-input text-center num-en">
+              <span class="text-slate-400 font-bold">-</span>
+              <input type="number" lang="en" id="benFilterFamilyMax" placeholder="إلى" min="1" class="app-input text-center num-en">
+            </div>
+            <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
+              <button type="button" id="benSearchBtn" class="app-btn flex-1 md:flex-initial min-h-[42px] border border-teal-500 text-teal-700 shrink-0">بحث</button>
+              <button type="button" id="resetBenFiltersBtn" class="app-btn flex-1 md:flex-initial min-h-[42px] border border-teal-400 text-teal-700 hover:border-teal-600 shrink-0">إعادة ضبط</button>
+            </div>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" data-action="open-beneficiary-modal" class="app-btn border border-teal-500 text-teal-700 hover:border-teal-600 shadow-sm">+ جديد</button>
-          <button type="button" data-action="open-bulk-import" data-mode="beneficiaries" class="admin-only app-btn border border-teal-300 text-teal-700" title="استيراد إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>إكسل</span></button>
-          <button type="button" id="exportBeneficiariesBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
-          <button type="button" id="benPrintBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
-        </div>
-      </div>
-
-      <div class="bg-white/90 p-3.5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center gap-2.5 text-xs">
-        <div class="relative flex-1 min-w-0">
-          <input type="text" id="beneficiarySearchInput" placeholder="ابحث بالهوية، الاسم، الهاتف، العنوان، المرض..." class="app-input pl-4 pr-9">
-          <svg class="w-4 h-4 text-slate-400 absolute right-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-        </div>
-        <select id="benFilterHealth" class="app-input md:w-40 shrink-0">
-          <option value="all">كل الحالات الصحية</option>
-          <option value="مرض مزمن">مرض مزمن</option>
-          <option value="إعاقة">ذوي إعاقة</option>
-          <option value="سليم">سليم</option>
-          <option value="custom">حالات خاصة / مخصصة</option>
-        </select>
-        <select id="benFilterEdu" class="app-input md:w-40 shrink-0">
-          <option value="all">كل المستويات التعليمية</option>
-          <option value="بكالوريوس">بكالوريوس / جامعي</option>
-          <option value="دبلوم">دبلوم</option>
-          <option value="ثانوي">ثانوي</option>
-          <option value="أساسي/إعدادي">أساسي/إعدادي</option>
-          <option value="أمي">أمي</option>
-          <option value="custom">مؤهلات مخصصة</option>
-        </select>
-        <select id="benFilterCreatedBy" class="admin-only app-input md:w-40 shrink-0">
-          <option value="all">كل المدخلين (الموظفين)</option>
-        </select>
-        <div class="flex items-center gap-1.5 md:w-44 shrink-0">
-          <input type="number" lang="en" id="benFilterFamilyMin" placeholder="الأسرة من" min="1" class="app-input text-center num-en">
-          <span class="text-slate-400 font-bold">-</span>
-          <input type="number" lang="en" id="benFilterFamilyMax" placeholder="إلى" min="1" class="app-input text-center num-en">
-        </div>
-        <button type="button" id="benSearchBtn" class="app-btn min-h-[42px] border border-teal-500 text-teal-700 shrink-0">بحث</button>
-        <button type="button" id="resetBenFiltersBtn" class="app-btn min-h-[42px] border border-teal-400 text-teal-700 hover:border-teal-600 shrink-0">إعادة ضبط</button>
       </div>
 
       <div id="benSelectionBar" class="hidden bg-teal-50/90 border border-teal-300 p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs animate-fadeIn">
@@ -1304,31 +1328,40 @@
 
     <!-- TAB 3: AID DISTRIBUTION (DEFAULT TABLE + SAME WORKFLOW AS WORKSHOPS) -->
     <section id="tab-aid" class="tab-content hidden space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-sky-500 shadow-sm">
-        <div>
-          <h2 class="text-base sm:text-lg font-black text-slate-900">سجل المساعدات</h2>
-          <p class="text-xs text-slate-500">توثيق المساعدات النقدية والعينية، وإدارة المستفيدين بنفس نسق التدريب</p>
+      <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-sky-500 shadow-sm overflow-hidden">
+        <button type="button" data-toggle-drawer="aidToolsDrawer" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
+          <div>
+            <h2 class="text-base sm:text-lg font-black text-slate-900">سجل المساعدات</h2>
+            <p class="hidden sm:block text-xs text-slate-500">توثيق المساعدات النقدية والعينية، وإدارة المستفيدين بنفس نسق التدريب</p>
+          </div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 shrink-0">
+            <span>أدوات البحث والإضافة</span>
+            <svg class="drawer-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </span>
+        </button>
+        <div id="aidToolsDrawer" class="section-tools-drawer hidden px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-action="open-aid-modal" class="app-btn border border-sky-500 text-sky-700 hover:border-sky-600 shadow-sm">+ تسجيل مساعدة</button>
+            <button type="button" id="exportAidListBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
+            <button type="button" id="printAidListBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div class="flex-1 min-w-0">
+              <input type="text" id="aidSearchInput" placeholder="ابحث بالهوية، اسم المستفيد، أو تفاصيل المساعدة..." class="app-input">
+            </div>
+            <div class="sm:w-52 shrink-0">
+              <select id="aidTypeFilter" class="app-input">
+                <option value="all">كل الأنواع (عينية ومادية)</option>
+                <option value="عينية">مساعدات عينية</option>
+                <option value="مادية">مساعدات نقدية / مادية</option>
+              </select>
+            </div>
+            <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
+              <button type="button" id="aidSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-sky-500 text-sky-700 shrink-0">بحث</button>
+              <button type="button" id="resetAidFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-sky-400 text-sky-700 hover:border-sky-600 shrink-0">إعادة ضبط</button>
+            </div>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" data-action="open-aid-modal" class="app-btn border border-sky-500 text-sky-700 hover:border-sky-600 shadow-sm">+ تسجيل مساعدة</button>
-          <button type="button" id="exportAidListBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
-          <button type="button" id="printAidListBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
-        </div>
-      </div>
-
-      <div class="bg-white/90 p-3.5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center gap-2.5">
-        <div class="flex-1 min-w-0">
-          <input type="text" id="aidSearchInput" placeholder="ابحث بالهوية، اسم المستفيد، أو تفاصيل المساعدة..." class="app-input">
-        </div>
-        <div class="sm:w-52 shrink-0">
-          <select id="aidTypeFilter" class="app-input">
-            <option value="all">كل الأنواع (عينية ومادية)</option>
-            <option value="عينية">مساعدات عينية</option>
-            <option value="مادية">مساعدات نقدية / مادية</option>
-          </select>
-        </div>
-        <button type="button" id="aidSearchBtn" class="app-btn min-h-[42px] border border-sky-500 text-sky-700 shrink-0">بحث</button>
-        <button type="button" id="resetAidFiltersBtn" class="app-btn min-h-[42px] border border-sky-400 text-sky-700 hover:border-sky-600 shrink-0">إعادة ضبط</button>
       </div>
 
       <div class="flex items-center justify-between gap-2 px-1">
@@ -1364,24 +1397,33 @@
 
     <!-- TAB 4: WORKSHOPS (DEFAULT TABLE) -->
     <section id="tab-workshops" class="tab-content hidden space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-amber-500 shadow-sm">
-        <div>
-          <h2 class="text-base sm:text-lg font-black text-slate-900">التدريب والتمكين المجتمعي</h2>
-          <p class="text-xs text-slate-500">توثيق التدريب، وإدارة المشاركين عبر بطاقة مخصصة مع استيراد وتصدير Excel</p>
+      <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-amber-500 shadow-sm overflow-hidden">
+        <button type="button" data-toggle-drawer="wsToolsDrawer" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
+          <div>
+            <h2 class="text-base sm:text-lg font-black text-slate-900">التدريب والتمكين المجتمعي</h2>
+            <p class="hidden sm:block text-xs text-slate-500">توثيق التدريب، وإدارة المشاركين عبر بطاقة مخصصة مع استيراد وتصدير Excel</p>
+          </div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 shrink-0">
+            <span>أدوات البحث والإضافة</span>
+            <svg class="drawer-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </span>
+        </button>
+        <div id="wsToolsDrawer" class="section-tools-drawer hidden px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-action="open-workshop-modal" class="app-btn border border-amber-500 text-amber-700 hover:border-amber-600 shadow-sm">+ إضافة تدريب</button>
+            <button type="button" id="exportWorkshopsListBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
+            <button type="button" id="printWorkshopsListBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div class="flex-1 min-w-0">
+              <input type="text" id="wsSearchInput" placeholder="ابحث باسم التدريب، المدرب، المكان، أو التاريخ..." class="app-input">
+            </div>
+            <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
+              <button type="button" id="wsSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-amber-500 text-amber-700 shrink-0">بحث</button>
+              <button type="button" id="resetWsFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-amber-400 text-amber-700 hover:border-amber-600 shrink-0">إعادة ضبط</button>
+            </div>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" data-action="open-workshop-modal" class="app-btn border border-amber-500 text-amber-700 hover:border-amber-600 shadow-sm">+ إضافة تدريب</button>
-          <button type="button" id="exportWorkshopsListBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
-          <button type="button" id="printWorkshopsListBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
-        </div>
-      </div>
-
-      <div class="bg-white/90 p-3.5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center gap-2.5">
-        <div class="flex-1 min-w-0">
-          <input type="text" id="wsSearchInput" placeholder="ابحث باسم التدريب، المدرب، المكان، أو التاريخ..." class="app-input">
-        </div>
-        <button type="button" id="wsSearchBtn" class="app-btn min-h-[42px] border border-amber-500 text-amber-700 shrink-0">بحث</button>
-        <button type="button" id="resetWsFiltersBtn" class="app-btn min-h-[42px] border border-amber-400 text-amber-700 hover:border-amber-600 shrink-0">إعادة ضبط</button>
       </div>
 
       <div class="flex items-center justify-between gap-2 px-1">
@@ -1417,32 +1459,41 @@
 
     <!-- TAB: NEEDY FAMILIES (ROSE THEME) -->
     <section id="tab-needy" class="tab-content hidden space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-500 shadow-sm">
-        <div>
-          <h2 class="text-base sm:text-lg text-slate-900">الحالات</h2>
-          <p class="text-xs text-slate-500">متابعة الأسر المصنفة حسب درجة الصعوبة، مع سحب البيانات تلقائياً من سجل المستفيدين أو استيراد إكسل</p>
+      <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-500 shadow-sm overflow-hidden">
+        <button type="button" data-toggle-drawer="needyToolsDrawer" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
+          <div>
+            <h2 class="text-base sm:text-lg text-slate-900">الحالات</h2>
+            <p class="hidden sm:block text-xs text-slate-500">متابعة الأسر المصنفة حسب درجة الصعوبة، مع سحب البيانات تلقائياً من سجل المستفيدين أو استيراد إكسل</p>
+          </div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 shrink-0">
+            <span>أدوات البحث والإضافة</span>
+            <svg class="drawer-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </span>
+        </button>
+        <div id="needyToolsDrawer" class="section-tools-drawer hidden px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="needyOpenPickerBtn" class="app-btn border border-rose-500 text-rose-700 hover:border-rose-600 shadow-sm">+ إضافة أسر</button>
+            <button type="button" id="needyExportExcelBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
+            <button type="button" id="needyPrintBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div class="flex-1 min-w-0">
+              <input type="text" id="needySearchInput" placeholder="ابحث بالاسم، رقم الهوية، الهاتف، العنوان، أو الوضع الصحي..." class="app-input">
+            </div>
+            <div class="sm:w-48 shrink-0">
+              <select id="needyDifficultyFilter" class="app-input">
+                <option value="all">كل درجات الصعوبة</option>
+                <option value="شديدة الصعوبة">شديدة الصعوبة</option>
+                <option value="متوسطة الصعوبة">متوسطة الصعوبة</option>
+                <option value="بسيطة / متابعة">بسيطة / متابعة</option>
+              </select>
+            </div>
+            <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
+              <button type="button" id="needySearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-rose-500 text-rose-700 shrink-0">بحث</button>
+              <button type="button" id="resetNeedyFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-rose-400 text-rose-700 hover:border-rose-600 shrink-0">إعادة ضبط</button>
+            </div>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" id="needyOpenPickerBtn" class="app-btn border border-rose-500 text-rose-700 hover:border-rose-600 shadow-sm">+ إضافة أسر</button>
-          <button type="button" id="needyExportExcelBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
-          <button type="button" id="needyPrintBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
-        </div>
-      </div>
-
-      <div class="bg-white/90 p-3.5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center gap-2.5">
-        <div class="flex-1 min-w-0">
-          <input type="text" id="needySearchInput" placeholder="ابحث بالاسم، رقم الهوية، الهاتف، العنوان، أو الوضع الصحي..." class="app-input">
-        </div>
-        <div class="sm:w-48 shrink-0">
-          <select id="needyDifficultyFilter" class="app-input">
-            <option value="all">كل درجات الصعوبة</option>
-            <option value="شديدة الصعوبة">شديدة الصعوبة</option>
-            <option value="متوسطة الصعوبة">متوسطة الصعوبة</option>
-            <option value="بسيطة / متابعة">بسيطة / متابعة</option>
-          </select>
-        </div>
-        <button type="button" id="needySearchBtn" class="app-btn min-h-[42px] border border-rose-500 text-rose-700 shrink-0">بحث</button>
-        <button type="button" id="resetNeedyFiltersBtn" class="app-btn min-h-[42px] border border-rose-400 text-rose-700 hover:border-rose-600 shrink-0">إعادة ضبط</button>
       </div>
 
       <div id="needySelectionBar" class="hidden bg-rose-50/90 border border-rose-300 p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs animate-fadeIn">
@@ -1493,32 +1544,41 @@
 
     <!-- TAB 5b: DONORS -->
     <section id="tab-donors" class="tab-content hidden space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-purple-600 shadow-sm">
-        <div>
-          <h2 class="text-base sm:text-lg text-slate-900">المانحين</h2>
-          <p class="text-xs text-slate-500">إدارة الجهات المانحة والمتبرعين وتوثيق مساهماتهم والمرفقات</p>
+      <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-purple-600 shadow-sm overflow-hidden">
+        <button type="button" data-toggle-drawer="donorToolsDrawer" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
+          <div>
+            <h2 class="text-base sm:text-lg text-slate-900">المانحين</h2>
+            <p class="hidden sm:block text-xs text-slate-500">إدارة الجهات المانحة والمتبرعين وتوثيق مساهماتهم والمرفقات</p>
+          </div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold text-purple-700 shrink-0">
+            <span>أدوات البحث والإضافة</span>
+            <svg class="drawer-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </span>
+        </button>
+        <div id="donorToolsDrawer" class="section-tools-drawer hidden px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="addDonorBtn" class="app-btn border border-purple-500 text-purple-700 hover:border-purple-600 shadow-sm">+ إضافة مانح</button>
+            <button type="button" id="exportDonorsBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
+            <button type="button" id="printDonorsBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div class="relative flex-1 min-w-0">
+              <input type="text" id="donorSearchInput" placeholder="ابحث باسم المانح أو الجهة أو الهاتف أو نوع الدعم..." class="app-input pr-9">
+              <svg class="w-4 h-4 text-slate-400 absolute right-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            </div>
+            <select id="donorTypeFilter" class="app-input sm:w-48 shrink-0">
+              <option value="all">جميع أنواع المانحين</option>
+              <option value="مؤسسة خيرية">مؤسسة خيرية</option>
+              <option value="جهة دولية">جهة دولية</option>
+              <option value="متبرع فرد">متبرع فرد</option>
+              <option value="شركة / قطاع خاص">شركة / قطاع خاص</option>
+            </select>
+            <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
+              <button type="button" id="donorSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-purple-500 text-purple-700 shrink-0">بحث</button>
+              <button type="button" id="resetDonorFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-purple-400 text-purple-700 hover:border-purple-600 shrink-0">إعادة ضبط</button>
+            </div>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" id="addDonorBtn" class="app-btn border border-purple-500 text-purple-700 hover:border-purple-600 shadow-sm">+ إضافة مانح</button>
-          <button type="button" id="exportDonorsBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
-          <button type="button" id="printDonorsBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
-        </div>
-      </div>
-
-      <div class="bg-white/90 backdrop-blur-sm p-3.5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center gap-2.5">
-        <div class="relative flex-1 min-w-0">
-          <input type="text" id="donorSearchInput" placeholder="ابحث باسم المانح أو الجهة أو الهاتف أو نوع الدعم..." class="app-input pr-9">
-          <svg class="w-4 h-4 text-slate-400 absolute right-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-        </div>
-        <select id="donorTypeFilter" class="app-input sm:w-48 shrink-0">
-          <option value="all">جميع أنواع المانحين</option>
-          <option value="مؤسسة خيرية">مؤسسة خيرية</option>
-          <option value="جهة دولية">جهة دولية</option>
-          <option value="متبرع فرد">متبرع فرد</option>
-          <option value="شركة / قطاع خاص">شركة / قطاع خاص</option>
-        </select>
-        <button type="button" id="donorSearchBtn" class="app-btn min-h-[42px] border border-purple-500 text-purple-700 shrink-0">بحث</button>
-        <button type="button" id="resetDonorFiltersBtn" class="app-btn min-h-[42px] border border-purple-400 text-purple-700 hover:border-purple-600 shrink-0">إعادة ضبط</button>
       </div>
 
       <div class="flex items-center justify-between gap-2 px-1">
@@ -1777,36 +1837,49 @@
 
     <!-- TAB: SELF REGISTRATIONS (STANDALONE) -->
     <section id="tab-self-registrations" class="tab-content hidden space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-emerald-500 shadow-sm">
-        <div>
-          <h2 class="text-base sm:text-lg font-bold text-slate-900">طلبات التسجيل الذاتي</h2>
-          <p class="text-xs text-slate-500">مراجعة وتدقيق طلبات التسجيل الواردة من بوابة التسجيل الذاتي وترحيلها لسجل المسجلين</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <div class="inline-flex items-center rounded-xl border border-slate-300 bg-white p-0.5 text-xs">
-            <button type="button" id="selfRegModeTableBtn" class="app-btn-sm btn-active-emerald">جدول</button>
-            <button type="button" id="selfRegModeCardBtn" class="app-btn-sm border border-transparent text-slate-600">بطاقات</button>
+      <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-emerald-500 shadow-sm overflow-hidden">
+        <button type="button" data-toggle-drawer="selfRegToolsDrawer" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">طلبات التسجيل الذاتي</h2>
+            <p class="hidden sm:block text-xs text-slate-500">مراجعة وتدقيق طلبات التسجيل الواردة من بوابة التسجيل الذاتي وترحيلها لسجل المسجلين</p>
           </div>
-          <button type="button" id="selfRegRefreshBtn" class="app-btn border border-slate-300 text-slate-700">تحديث</button>
-          <button type="button" id="exportSelfRegExcelBtn" class="app-btn border border-emerald-600 text-emerald-700 shadow-sm" title="تصدير Excel كامل">
-            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-            <span>تصدير Excel كامل</span>
-          </button>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 shrink-0">
+            <span>أدوات البحث والإضافة</span>
+            <svg class="drawer-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </span>
+        </button>
+        <div id="selfRegToolsDrawer" class="section-tools-drawer hidden px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="selfRegRefreshBtn" class="app-btn border border-slate-300 text-slate-700">تحديث</button>
+            <button type="button" id="exportSelfRegExcelBtn" class="app-btn border border-emerald-600 text-emerald-700 shadow-sm" title="تصدير Excel كامل">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              <span>تصدير Excel كامل</span>
+            </button>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div id="selfRegStatusPills" class="flex flex-wrap items-center gap-1.5 text-xs">
+              <button type="button" data-selfreg-status="pending" class="selfreg-pill app-btn-sm border border-amber-500 bg-amber-50 text-amber-800 font-bold">قيد الانتظار (<span id="selfRegCountPending" class="num-en">0</span>)</button>
+              <button type="button" data-selfreg-status="approved" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">مقبول (<span id="selfRegCountApproved" class="num-en">0</span>)</button>
+              <button type="button" data-selfreg-status="rejected" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">مرفوض (<span id="selfRegCountRejected" class="num-en">0</span>)</button>
+              <button type="button" data-selfreg-status="transferred" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">تم الترحيل للمسجلين (<span id="selfRegCountTransferred" class="num-en">0</span>)</button>
+              <button type="button" data-selfreg-status="all" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">الكل (<span id="selfRegCountAll" class="num-en">0</span>)</button>
+            </div>
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:w-auto flex-1 max-w-md">
+              <input type="text" id="selfRegSearchInput" placeholder="بحث بالاسم، الهوية، الهاتف، واتساب، الزوج/ة..." class="app-input text-xs flex-1">
+              <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
+                <button type="button" id="selfRegSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-emerald-500 text-emerald-700 shrink-0">بحث</button>
+                <button type="button" id="resetSelfRegFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-emerald-400 text-emerald-700 hover:border-emerald-600 shrink-0">إعادة ضبط</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="bg-white/90 backdrop-blur-sm p-3.5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div id="selfRegStatusPills" class="flex flex-wrap items-center gap-1.5 text-xs">
-            <button type="button" data-selfreg-status="pending" class="selfreg-pill app-btn-sm border border-amber-500 bg-amber-50 text-amber-800 font-bold">قيد الانتظار (<span id="selfRegCountPending" class="num-en">0</span>)</button>
-            <button type="button" data-selfreg-status="approved" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">مقبول (<span id="selfRegCountApproved" class="num-en">0</span>)</button>
-            <button type="button" data-selfreg-status="rejected" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">مرفوض (<span id="selfRegCountRejected" class="num-en">0</span>)</button>
-            <button type="button" data-selfreg-status="transferred" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">تم الترحيل للمسجلين (<span id="selfRegCountTransferred" class="num-en">0</span>)</button>
-            <button type="button" data-selfreg-status="all" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">الكل (<span id="selfRegCountAll" class="num-en">0</span>)</button>
-          </div>
-          <div class="w-full sm:w-72">
-            <input type="text" id="selfRegSearchInput" placeholder="بحث بالاسم، الهوية، الهاتف، واتساب، الزوج/ة..." class="app-input text-xs">
-          </div>
+      <div class="flex items-center justify-between gap-2 px-1">
+        <span class="text-xs font-bold text-slate-600">عرض البيانات</span>
+        <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button type="button" id="selfRegModeTableBtn" class="app-btn-sm btn-active-emerald">جدول</button>
+          <button type="button" id="selfRegModeCardBtn" class="app-btn-sm border border-transparent text-slate-600">بطاقات</button>
         </div>
       </div>
 
@@ -7898,6 +7971,19 @@
         });
 
         document.addEventListener('click', (e) => {
+          const drawerBtn = e.target.closest('[data-toggle-drawer]');
+          if (drawerBtn) {
+            const drawerId = drawerBtn.dataset.toggleDrawer;
+            const drawerEl = document.getElementById(drawerId);
+            if (drawerEl) {
+              const willOpen = drawerEl.classList.contains('hidden');
+              drawerEl.classList.toggle('hidden', !willOpen);
+              drawerBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+              const chev = drawerBtn.querySelector('.drawer-chevron');
+              if (chev) chev.classList.toggle('rotate-180', willOpen);
+            }
+            return;
+          }
           const menuTrigger = e.target.closest('[data-menu-actions]');
           if (menuTrigger) {
             e.stopPropagation();
@@ -9137,6 +9223,18 @@
           state.selfRegSearch = e.target.value || '';
           renderSelfRegistrationsView();
         });
+        document.getElementById('selfRegSearchBtn')?.addEventListener('click', () => {
+          state.selfRegSearch = document.getElementById('selfRegSearchInput')?.value || '';
+          renderSelfRegistrationsView();
+        });
+        document.getElementById('resetSelfRegFiltersBtn')?.addEventListener('click', () => {
+          const inp = document.getElementById('selfRegSearchInput');
+          if (inp) inp.value = '';
+          state.selfRegSearch = '';
+          state.selfRegStatusFilter = 'pending';
+          renderSelfRegistrationsView();
+          showToast('تمت إعادة ضبط البحث والتصفية');
+        });
         document.getElementById('selfRegModeTableBtn')?.addEventListener('click', () => setSelfRegViewMode('table'));
         document.getElementById('selfRegModeCardBtn')?.addEventListener('click', () => setSelfRegViewMode('cards'));
         document.getElementById('selfRegRefreshBtn')?.addEventListener('click', () => manualCloudSync(true));
@@ -9320,6 +9418,16 @@
 
       function applyResponsiveViewModes() {
         const mode = getResponsiveViewMode();
+        const isDesktop = mode === 'table';
+        document.querySelectorAll('.section-tools-drawer').forEach(drawer => {
+          drawer.classList.toggle('hidden', !isDesktop);
+          const btn = document.querySelector(`[data-toggle-drawer="${drawer.id}"]`);
+          if (btn) {
+            btn.setAttribute('aria-expanded', isDesktop ? 'true' : 'false');
+            const chev = btn.querySelector('.drawer-chevron');
+            if (chev) chev.classList.toggle('rotate-180', isDesktop);
+          }
+        });
         setBeneficiaryViewMode(mode);
         setAidViewMode(mode);
         setWorkshopViewMode(mode);
