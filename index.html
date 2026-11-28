@@ -345,14 +345,14 @@
     .overflow-x-auto { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
     /* إزالة التظليل عن الأزرار والنصوص مع إطار علوي فقط لجميع الأزرار */
-    button:not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn), .app-btn, .app-btn-sm {
+    button:not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn):not(#syncStatusIndicator), .app-btn, .app-btn-sm {
       background-color: transparent !important;
       box-shadow: none !important;
     }
     button:hover, .app-btn:hover, .app-btn-sm:hover {
       background-color: transparent !important;
     }
-    button:not(.rep-kpi-card):not(.nav-btn):not(.mobile-nav-btn):not([data-action="view-profile"]):not(.p-1):not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn),
+    button:not(.rep-kpi-card):not(.nav-btn):not(.mobile-nav-btn):not([data-action="view-profile"]):not(.p-1):not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn):not(#syncStatusIndicator),
     .app-btn,
     .app-btn-sm {
       border-left-width: 0 !important;
@@ -363,7 +363,7 @@
       border-radius: 0.625rem 0.625rem 0.25rem 0.25rem !important;
       transition: border-top-width 0.15s ease, opacity 0.15s ease, transform 0.15s ease !important;
     }
-    button:not(.rep-kpi-card):not(.nav-btn):not(.mobile-nav-btn):not([data-action="view-profile"]):not(.p-1):not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn):hover,
+    button:not(.rep-kpi-card):not(.nav-btn):not(.mobile-nav-btn):not([data-action="view-profile"]):not(.p-1):not(#currentScreenDropdownBtn):not(.custom-select-opt):not(#welcomeCopyLinkBtn):not(#syncStatusIndicator):hover,
     .app-btn:hover,
     .app-btn-sm:hover {
       border-top-width: 3px !important;
@@ -776,39 +776,43 @@
         <button type="button" id="headerIconBox" title="لوحة التحكم والنشاط السريع (JH)" aria-expanded="false" aria-controls="headerNavDropdown" class="bg-rose-50 text-rose-900 border border-rose-200/80 px-2.5 py-2 rounded-xl shrink-0 transition-colors cursor-pointer">
           <span class="font-extrabold text-sm sm:text-base tracking-tight num-en">JH</span>
         </button>
-        <div id="headerNavDropdown" class="hidden fixed top-14 right-2 sm:absolute sm:top-full sm:right-0 sm:mt-2 w-[21.5rem] sm:w-[24rem] max-w-[calc(100vw-1rem)] overflow-visible bg-white rounded-2xl border border-slate-200 border-t-4 border-t-rose-900 shadow-xl p-3 space-y-2 z-50 animate-fadeIn">
-          <div class="flex items-center justify-between px-1 pb-1.5 border-b border-slate-200">
-            <span class="text-sm font-extrabold text-slate-800">مركز التحكم والنشاط (JH)</span>
-            <span class="text-xs text-slate-400 num-en">Quick Control</span>
+        <div id="headerNavDropdown" class="hidden fixed top-14 right-2 sm:absolute sm:top-full sm:right-0 sm:mt-2 w-[20.5rem] sm:w-[22.5rem] max-w-[calc(100vw-1rem)] overflow-visible bg-white rounded-2xl border border-slate-200 border-t-4 border-t-rose-900 shadow-xl p-2.5 space-y-2 z-50 animate-fadeIn">
+          <div class="flex items-center justify-between px-1 pb-1 border-b border-slate-200">
+            <span class="text-xs font-extrabold text-slate-800">مركز التحكم والنشاط (JH)</span>
+            <span class="text-[11px] text-slate-400 num-en">Quick Control</span>
           </div>
           <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" data-tab="admin-actions" id="nav-mobile-admin-actions" class="admin-only mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+            <button type="button" data-tab="dashboard" id="nav-mobile-dashboard" class="col-span-2 mobile-nav-btn px-3 py-2 text-right text-sm rounded-xl border border-rose-200 bg-rose-50/60 text-rose-900 font-bold flex items-center gap-2 hover:bg-rose-50">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+              <span>لوحة التحكم</span>
+            </button>
+            <button type="button" data-tab="admin-actions" id="nav-mobile-admin-actions" class="admin-only mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
               <span>حركة اليوم</span>
             </button>
-            <button type="button" data-tab="reports" id="nav-mobile-reports" class="admin-only mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+            <button type="button" data-tab="reports" id="nav-mobile-reports" class="admin-only mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
               <span>التقارير</span>
             </button>
-            <button type="button" data-tab="audit" id="nav-mobile-audit" class="admin-only mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-rose-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+            <button type="button" data-tab="audit" id="nav-mobile-audit" class="admin-only mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-rose-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
               <span>سجل الرقابة</span>
             </button>
-            <button type="button" data-tab="users" id="nav-mobile-users" class="admin-only mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+            <button type="button" data-tab="users" id="nav-mobile-users" class="admin-only mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
               <span>المستخدمين</span>
             </button>
-            <button type="button" data-tab="sync" id="nav-mobile-sync" class="mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-rose-900 font-semibold flex items-center gap-2 hover:bg-slate-50">
+            <button type="button" data-tab="sync" id="nav-mobile-sync" class="mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-rose-900 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
               <span>البيانات والنسخ</span>
             </button>
-            <button type="button" data-tab="addons" id="nav-mobile-addons" class="admin-only mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+            <button type="button" data-tab="addons" id="nav-mobile-addons" class="admin-only mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
               <span>الملحقات والإضافات</span>
             </button>
-            <button type="button" data-tab="my-requests" id="nav-mobile-my-requests" class="employee-only hidden col-span-2 mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-sky-700 font-semibold flex items-center justify-between hover:bg-slate-50">
+            <button type="button" data-tab="my-requests" id="nav-mobile-my-requests" class="employee-only hidden col-span-2 mobile-nav-btn px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-sky-700 font-semibold flex items-center justify-between hover:bg-slate-50">
               <span>طلباتي المعلقة</span>
               <span id="mobileMenuMyPendingBadge" class="hidden px-2 py-0.5 rounded-full border border-sky-400 text-sky-800 text-xs num-en">0</span>
             </button>
-            <button type="button" id="mobileMenuInstallBtn" class="hidden px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-rose-900 font-semibold flex items-center gap-1.5 hover:bg-rose-50">
+            <button type="button" id="mobileMenuInstallBtn" class="hidden col-span-2 px-2.5 py-2 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-rose-900 font-semibold flex items-center gap-1.5 hover:bg-rose-50">
               <span>تثبيت التطبيق</span>
             </button>
-            <button type="button" id="mobileMenuLogoutBtn" class="hidden px-3 py-2.5 text-right text-sm rounded-xl border border-rose-200 text-rose-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
-              <span>تسجيل الخروج</span>
+            <button type="button" id="mobileMenuLogoutBtn" class="hidden col-span-2 px-2.5 py-2 text-center text-xs sm:text-sm rounded-xl border border-rose-300 text-rose-700 font-bold flex items-center justify-center gap-1.5 hover:bg-rose-50">
+              <span>خروج</span>
             </button>
           </div>
           <div id="mobileMenuInstallDivider" class="hidden"></div>
@@ -829,22 +833,17 @@
           <span class="hidden sm:inline">تثبيت التطبيق على الجهاز</span>
           <span class="sm:hidden">تثبيت</span>
         </button>
-        <button type="button" id="syncStatusIndicator" class="inline-flex items-center gap-1.5 text-[10px] sm:text-xs px-2 py-1 rounded-full border border-slate-300 text-slate-600 shrink-0" title="اضغط لمزامنة البيانات الآن" aria-live="polite">
-          <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span><span id="syncStatusText">جارٍ الاتصال</span>
+        <button type="button" id="syncStatusIndicator" class="inline-flex items-center justify-center p-1.5 rounded-full shrink-0" title="جارٍ الاتصال — اضغط للمزامنة الآن" aria-label="حالة المزامنة" aria-live="polite">
+          <span id="syncStatusDot" class="w-[10px] h-[10px] rounded-full bg-slate-400 inline-block"></span>
         </button>
         <div id="activeRoleBadge" class="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full text-slate-700 border border-slate-200 shrink-0">
           <span id="activeRoleText">مدير النظام</span>
         </div>
-        <button type="button" id="headerLogoutBtn" title="عودة لحساب الموظف المعياري" class="hidden inline-flex items-center px-2.5 py-1 rounded-full text-xs border border-rose-300 text-rose-700 shrink-0">خروج</button>
       </div>
     </div>
 
     <!-- Compact Top Navigation (Desktop & Mobile) -->
     <nav class="flex flex-wrap items-center max-w-7xl mx-auto px-3 sm:px-4 border-t border-slate-200/70 gap-1 sm:gap-2 relative">
-      <button type="button" data-tab="dashboard" id="nav-desktop-dashboard" class="nav-btn px-2.5 lg:px-3 py-2.5 text-base font-bold border-b-2 border-rose-900 text-rose-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-        <span>لوحة التحكم</span>
-      </button>
 
       <!-- Dropdown 1: الإدارة والبرامج -->
       <div class="relative">
@@ -3882,19 +3881,32 @@
       function mapBeneficiaryToDb(b) { return toCloudRow('beneficiaries', b); }
 
       function cloudStatus(text, tone = 'slate') {
-        const textEl = document.getElementById('syncStatusText'), dot = document.getElementById('syncStatusDot');
-        if (textEl) textEl.textContent = text;
-        if (dot) dot.className = `w-2 h-2 rounded-full ${tone === 'green' ? 'bg-emerald-500' : tone === 'amber' ? 'bg-amber-500' : tone === 'rose' ? 'bg-rose-500' : 'bg-slate-400'}`;
+        const indicator = document.getElementById('syncStatusIndicator');
+        const dot = document.getElementById('syncStatusDot');
+        if (indicator) {
+          indicator.title = `${text} — اضغط للمزامنة الآن`;
+          indicator.setAttribute('aria-label', text);
+        }
+        if (dot) {
+          const toneCls = tone === 'green'
+            ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.85)]'
+            : tone === 'amber'
+              ? 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.85)]'
+              : tone === 'rose'
+                ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)]'
+                : 'bg-slate-400';
+          dot.className = `w-[10px] h-[10px] rounded-full inline-block transition-colors ${toneCls}`;
+        }
         const info = document.getElementById('syncPanelInfoText');
         if (info) info.textContent = `مزامنة Supabase: ${text}`;
       }
       async function refreshCloudStatus() {
         let pending = 0;
         try { pending = (await idbQueueAll()).length; } catch (e) {}
-        if (!navigator.onLine || !cloudClient) cloudStatus('بدون نت', 'amber');
+        if (!navigator.onLine || !cloudClient) cloudStatus('غير متصل بالإنترنت', 'rose');
         else if (cloudSyncRunning) cloudStatus('جاري المزامنة', 'green');
         else if (pending) cloudStatus(`معلق (${pending})`, 'amber');
-        else cloudStatus('متصل', 'green');
+        else cloudStatus('متصل ومتزامن', 'green');
       }
 
       async function processSyncQueue() {
@@ -4097,7 +4109,7 @@
       }
 
       async function manualCloudSync(showMessage = true) {
-        if (!navigator.onLine || !cloudClient) { cloudStatus('بدون نت', 'amber'); if (showMessage) showToast('لا يوجد اتصال بالإنترنت؛ ستبقى البيانات محفوظة محلياً', false); return false; }
+        if (!navigator.onLine || !cloudClient) { cloudStatus('غير متصل بالإنترنت', 'rose'); if (showMessage) showToast('لا يوجد اتصال بالإنترنت؛ ستبقى البيانات محفوظة محلياً', false); return false; }
         cloudStatus('جاري المزامنة', 'green');
         const ok = await syncFromCloud();
         if (showMessage) showToast(ok ? 'اكتملت مزامنة البيانات مع السحابة' : 'تعذرت المزامنة؛ بقيت التغييرات محفوظة في قائمة الانتظار', ok);
@@ -4372,7 +4384,7 @@
           el.classList.toggle('hidden', isAdmin);
         });
         const isSpecialAccount = !!(state.currentUser && (state.currentUser.role === 'admin' || (state.currentUser.id !== 'USR-EMP-1' && state.currentUser.username !== 'employee')));
-        document.getElementById('headerLogoutBtn')?.classList.toggle('hidden', !isSpecialAccount);
+        // headerLogoutBtn moved into JH dropdown
         document.getElementById('mobileMenuLogoutBtn')?.classList.toggle('hidden', !isSpecialAccount);
         document.body.classList.add('pb-24', 'md:pb-6');
         updatePendingBadges();
@@ -8313,7 +8325,7 @@
         document.getElementById('loginBackToEmployeeBtn').addEventListener('click', () => {
           document.getElementById('loginScreen').classList.add('hidden');
         });
-        document.getElementById('headerLogoutBtn').addEventListener('click', handleLogout);
+        document.getElementById('headerLogoutBtn')?.addEventListener('click', handleLogout);
         document.getElementById('mobileMenuLogoutBtn').addEventListener('click', handleLogout);
         document.getElementById('approvalsStatusFilter').addEventListener('change', renderApprovalsView);
         document.getElementById('adminActionsTimeFilter').addEventListener('change', () => { state.adminActionsCurrentPage = 1; renderAdminActionsReportView(); });
