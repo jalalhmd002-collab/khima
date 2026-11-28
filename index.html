@@ -5,11 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>التمكين المجتمعي - أبو حازم</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script async src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" onload="window.dispatchEvent(new Event('tamkeen-qr-loaded'))"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    :root, html, body, select, input, textarea { color-scheme: light !important; }
+    :root { --qatar-maroon: #8a1538; --qatar-maroon-dark: #5f1029; --qatar-tint: #f8edf1; color-scheme: light !important; }
+    html, body, select, input, textarea { color-scheme: light !important; }
     html, body { overscroll-behavior-y: none; }
     body { touch-action: pan-x pan-y; }
     * { font-family: 'Cairo', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
@@ -50,8 +52,13 @@
     textarea.app-input { min-height: 76px; padding-top: 0.6rem; padding-bottom: 0.6rem; }
     .app-input:focus {
       background-color: #ffffff;
-      border-color: #059669;
-      box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.15);
+      border-color: var(--qatar-maroon);
+      box-shadow: 0 0 0 2px rgba(138, 21, 56, 0.14);
+    }
+    #backupCardsGrid { grid-template-columns: minmax(0, 1fr); }
+    #backupCardsGrid > .backup-action-card { grid-column: auto !important; width: 100%; min-width: 0; }
+    @media (min-width: 640px) {
+      #backupCardsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .app-input[readonly] { background-color: #e2e8f0; color: #475569; cursor: not-allowed; }
     .app-label { display: block; font-weight: 400; color: #334155; font-size: 0.75rem; margin-bottom: 0.35rem; }
@@ -65,11 +72,6 @@
       min-height: 32px; padding: 0.35rem 0.75rem; border-radius: 0.625rem; font-size: 0.75rem; font-weight: 400;
       display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem;
       transition: all 0.15s ease-in-out; white-space: nowrap; cursor: pointer;
-    }
-
-    @media (min-width: 768px) {
-      #tab-sync .admin-only.grid > div:nth-child(1), #tab-sync .admin-only.grid > div:nth-child(4) { grid-column: 2; }
-      #tab-sync .admin-only.grid > div:nth-child(2), #tab-sync .admin-only.grid > div:nth-child(3) { grid-column: 1; }
     }
 
     @media print {
@@ -167,7 +169,8 @@
     }
 
     /* خلفية الصفحة وإبراز البطاقات */
-    body { background-color: #f1f5f9 !important; }
+    body { background-color: #fcf8f9 !important; }
+    #loginScreen { background-color: #fcf8f9 !important; }
     main .rounded-2xl.shadow-sm,
     #beneficiariesCardContainer > div,
     #aidCardsContainer > div,
@@ -210,10 +213,10 @@
 <body class="bg-[#f1f5f9] text-slate-800 antialiased min-h-screen flex flex-col pb-6">
 
   <!-- Login Screen -->
-  <div id="loginScreen" class="fixed inset-0 z-[100] bg-[#f1f5f9] flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 shadow-xl w-full max-w-md p-6 space-y-5 animate-fadeIn">
+  <div id="loginScreen" class="hidden fixed inset-0 z-[100] bg-[#f1f5f9] flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-rose-900 shadow-xl w-full max-w-md p-6 space-y-5 animate-fadeIn">
       <div class="text-center space-y-1.5">
-        <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 text-rose-900 border border-rose-200 flex items-center justify-center">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
         </div>
         <h1 class="text-lg text-slate-900">منصة التمكين المجتمعي</h1>
@@ -230,25 +233,25 @@
           <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="••••••••" class="app-input num-en">
         </div>
         <div id="loginErrorMsg" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs"></div>
-        <button type="submit" id="loginSubmitBtn" class="app-btn w-full border border-emerald-600 text-emerald-700 hover:border-emerald-700">دخول إلى المنصة</button>
+        <button type="submit" id="loginSubmitBtn" class="app-btn w-full border border-rose-900 text-rose-900 hover:border-rose-900">دخول إلى المنصة</button>
       </form>
 
       <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-500">
         <span id="loginNetBadge" class="num-en">نظام مستقل بالكامل</span>
-        <button type="button" id="loginBackToEmployeeBtn" class="text-emerald-700 hover:underline">العودة لحساب الموظف</button>
+        <button type="button" id="loginBackToEmployeeBtn" class="text-rose-900 hover:underline">العودة لحساب الموظف</button>
       </div>
     </div>
   </div>
 
   <!-- Translucent Modern Header -->
-  <header id="appHeader" class="bg-white/85 backdrop-blur-md text-slate-800 border-b border-slate-200/80 border-t-4 border-t-emerald-600 shadow-sm sticky top-0 z-30 transition-colors duration-200">
+  <header id="appHeader" class="bg-white/90 backdrop-blur-md text-slate-800 border-b border-slate-200/80 border-t-4 border-t-rose-900 shadow-sm sticky top-0 z-30 transition-colors duration-200">
     <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
       <div class="relative flex items-center gap-2.5 min-w-0">
-        <button type="button" id="headerIconBox" title="قائمة التنقل والأقسام" aria-expanded="false" aria-controls="headerNavDropdown" class="bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-2.5 py-2 rounded-xl shrink-0 transition-colors cursor-pointer">
+        <button type="button" id="headerIconBox" title="قائمة التنقل والأقسام" aria-expanded="false" aria-controls="headerNavDropdown" class="bg-rose-50 text-rose-900 border border-rose-200/80 px-2.5 py-2 rounded-xl shrink-0 transition-colors cursor-pointer">
           <span class="font-extrabold text-sm sm:text-base tracking-tight num-en">JH</span>
         </button>
-        <div id="headerNavDropdown" class="hidden fixed top-14 right-3 sm:absolute sm:top-full sm:right-0 sm:mt-2 w-72 max-w-[calc(100vw-1.5rem)] max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 shadow-xl py-3 px-2 space-y-1 z-50 animate-fadeIn">
-          <button type="button" data-tab="dashboard" id="nav-mobile-dashboard" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-emerald-700 font-bold flex items-center gap-2.5 hover:bg-slate-50">
+        <div id="headerNavDropdown" class="hidden fixed top-14 right-3 sm:absolute sm:top-full sm:right-0 sm:mt-2 w-72 max-w-[calc(100vw-1.5rem)] max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 border-t-4 border-t-rose-900 shadow-xl py-3 px-2 space-y-1 z-50 animate-fadeIn">
+          <button type="button" data-tab="dashboard" id="nav-mobile-dashboard" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-900 font-bold flex items-center gap-2.5 hover:bg-slate-50">
             <span>الرئيسية</span>
           </button>
           <button type="button" data-tab="beneficiaries" id="nav-mobile-beneficiaries" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-slate-600 flex items-center gap-2.5 hover:bg-slate-50">
@@ -290,14 +293,14 @@
           <button type="button" data-tab="users" id="nav-mobile-users" class="admin-only mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-indigo-700 flex items-center gap-2.5 hover:bg-slate-50">
             <span>المستخدمين</span>
           </button>
-          <button type="button" data-tab="sync" id="nav-mobile-sync" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-violet-700 flex items-center gap-2.5 hover:bg-slate-50">
+      <button type="button" data-tab="sync" id="nav-mobile-sync" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-900 flex items-center gap-2.5 hover:bg-slate-50">
             <span>البيانات</span>
           </button>
           <button type="button" data-tab="addons" id="nav-mobile-addons" class="admin-only mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-indigo-700 flex items-center gap-2.5 hover:bg-slate-50">
             <span>الملحقات والإضافات</span>
           </button>
           <div class="admin-only my-1 border-t border-slate-200"></div>
-          <button type="button" id="mobileMenuLogoutBtn" class="admin-only w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-700 flex items-center gap-2.5 hover:bg-slate-50">
+          <button type="button" id="mobileMenuLogoutBtn" class="hidden w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-700 flex items-center gap-2.5 hover:bg-slate-50">
             <span>تسجيل الخروج</span>
           </button>
         </div>
@@ -308,17 +311,19 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
-
+        <button type="button" id="syncStatusIndicator" class="inline-flex items-center gap-1.5 text-[10px] sm:text-xs px-2 py-1 rounded-full border border-slate-300 text-slate-600 shrink-0" title="اضغط لمزامنة البيانات الآن" aria-live="polite">
+          <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span><span id="syncStatusText">جارٍ الاتصال</span>
+        </button>
         <div id="activeRoleBadge" class="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full text-slate-700 border border-slate-200 shrink-0">
           <span id="activeRoleText">مدير النظام</span>
         </div>
-        <button type="button" id="headerLogoutBtn" title="تسجيل الخروج" class="admin-only hidden inline-flex items-center px-2.5 py-1 rounded-full text-xs border border-rose-300 text-rose-700 shrink-0">خروج</button>
+        <button type="button" id="headerLogoutBtn" title="عودة لحساب الموظف المعياري" class="hidden inline-flex items-center px-2.5 py-1 rounded-full text-xs border border-rose-300 text-rose-700 shrink-0">خروج</button>
       </div>
     </div>
 
     <!-- Desktop Navigation Only -->
     <nav class="hidden md:flex max-w-7xl mx-auto px-4 border-t border-slate-200/70 overflow-x-auto no-scrollbar gap-1">
-      <button type="button" data-tab="dashboard" id="nav-desktop-dashboard" class="nav-btn px-2.5 lg:px-3 py-2.5 text-xs lg:text-sm font-bold border-b-2 border-emerald-600 text-emerald-700 flex items-center gap-1.5 whitespace-nowrap shrink-0">
+      <button type="button" data-tab="dashboard" id="nav-desktop-dashboard" class="nav-btn px-2.5 lg:px-3 py-2.5 text-xs lg:text-sm font-bold border-b-2 border-rose-900 text-rose-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
         <span>لوحة التحكم</span>
       </button>
@@ -994,107 +999,53 @@
       <div id="noDonorsMsg" class="hidden p-8 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">لا يوجد مانحون مسجلون بعد.</div>
     </section>
 
-    <!-- TAB: BACKUP & OFFLINE FILE EXCHANGE -->
+    <!-- TAB: SUPABASE SYNC & BACKUP -->
     <section id="tab-sync" class="tab-content hidden space-y-4">
-      <div class="bg-white/90 backdrop-blur-sm p-4 sm:p-5 rounded-2xl border border-slate-200/80 border-t-4 border-t-violet-500 shadow-sm space-y-5">
-        <div>
-          <h2 id="backupTitleSecretTrigger" class="text-base sm:text-lg text-slate-900 select-none cursor-default" title="">تصدير واستيراد الملفات والنسخ الاحتياطي (بدون إنترنت)</h2>
-          <p class="text-xs text-slate-500">تبادل ملفات الطلبات وتحديثات القاعدة مع الموظفين عبر الواتساب أو البلوتوث، وحفظ النسخ الاحتياطية الأساسية</p>
-        </div>
-
-        <div class="employee-only hidden grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-3">
-            <div>
-              <h4 class="text-xs sm:text-sm text-slate-900" title="تصدير ملف الطلبات للمدير"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>ملف الطلبات (.json)</span></h4>
-              <p class="text-[11px] text-slate-500">تصدير طلباتك المعلقة فقط لإرسالها إلى المدير عبر الواتساب أو البلوتوث</p>
-            </div>
-            <button type="button" data-action="emp-export-requests" class="app-btn w-full border border-amber-500 text-amber-700" title="تصدير ملف الطلبات للمدير"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>ملف الطلبات (.json)</span></button>
+      <div class="bg-white/95 backdrop-blur-sm p-4 sm:p-6 rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-900 shadow-sm space-y-5 sm:space-y-6">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-rose-50 border border-rose-100 text-rose-900 flex items-center justify-center shrink-0" aria-hidden="true">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 16V4m0 0L7 9m5-5l5 5M5 14v4a2 2 0 002 2h10a2 2 0 002-2v-4"/></svg>
           </div>
-          <div class="p-4 rounded-xl border border-sky-200 bg-sky-50/40 space-y-3">
-            <div>
-              <h4 class="text-xs sm:text-sm text-slate-900" title="استيراد تحديث القاعدة من المدير"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>تحديث القاعدة (.json)</span></h4>
-              <p class="text-[11px] text-slate-500">تحديث السجل الرسمي من ملف المدير مع الحفاظ على طلباتك التي لم تُراجع بعد</p>
-            </div>
-            <button type="button" data-action="emp-import-db" class="app-btn w-full border border-sky-500 text-sky-700" title="استيراد تحديث القاعدة من المدير"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>تحديث القاعدة (.json)</span></button>
+          <div>
+            <h2 id="backupTitleSecretTrigger" class="text-base sm:text-lg font-bold text-slate-900 select-none cursor-default">النسخ الاحتياطي والمزامنة السحابية</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">نسخة احتياطية كاملة ومزامنة مباشرة وآمنة مع قاعدة Supabase.</p>
           </div>
         </div>
-
-        <div class="admin-only grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-3">
-            <div>
-              <h4 class="text-xs sm:text-sm text-slate-900" title="استيراد ملف طلبات موظف"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>طلبات موظف (.json)</span></h4>
-              <p class="text-[11px] text-slate-500">دمج طلبات الموظف المعلقة في شاشة "الطلبات" دون تكرار لمراجعتها والموافقة عليها</p>
-            </div>
-            <input type="file" id="mgrImportEmpReqFile" accept=".json" class="hidden">
-            <button type="button" data-action="mgr-import-emp-requests" class="app-btn w-full border border-amber-500 text-amber-700" title="استيراد ملف طلبات موظف"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>طلبات موظف (.json)</span></button>
+        <div id="backupCardsGrid" class="admin-only grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 items-stretch">
+          <div class="backup-action-card min-h-[180px] h-full p-4 sm:p-5 rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50/80 to-white flex flex-col justify-between gap-5">
+            <div><h4 class="text-sm font-bold text-slate-900">تصدير النسخة الاحتياطية الكاملة (.json)</h4><p class="text-[11px] leading-5 text-slate-500 mt-1">حفظ نسخة من البيانات المحلية المتزامنة، بما فيها السجلات والطلبات والإعدادات.</p></div>
+            <button type="button" id="exportBackupBtn" class="app-btn w-full min-h-[42px] border border-rose-800 bg-white text-rose-900 hover:bg-rose-50">تنزيل نسخة احتياطية كاملة</button>
           </div>
-
-          <div class="p-4 rounded-xl border border-sky-200 bg-sky-50/40 space-y-3">
-            <div>
-              <h4 class="text-xs sm:text-sm text-slate-900" title="تصدير نسخة للموظفين"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>نسخة للموظفين (.json)</span></h4>
-              <p class="text-[11px] text-slate-500">تصدير نسخة محدثة من قاعدة البيانات الرسمية لإرسالها للموظفين</p>
-            </div>
-            <button type="button" data-action="mgr-export-for-employees" class="app-btn w-full border border-sky-500 text-sky-700" title="تصدير نسخة للموظفين"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>نسخة للموظفين (.json)</span></button>
-          </div>
-
-          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
-            <div>
-              <h4 class="text-xs sm:text-sm text-slate-900" title="تصدير نسخة احتياطية أساسية"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>نسخة احتياطية (.json)</span></h4>
-              <p class="text-[11px] text-slate-500">حفظ كامل قاعدة بيانات المدير (السجلات، الطلبات، المستخدمين، وسجل الرقابة)</p>
-            </div>
-            <button type="button" id="exportBackupBtn" class="app-btn w-full border border-violet-500 text-violet-700" title="تصدير نسخة احتياطية أساسية"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>نسخة احتياطية (.json)</span></button>
-          </div>
-
-          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
-            <div>
-              <h4 class="text-xs sm:text-sm text-slate-900" title="استيراد نسخة احتياطية أساسية"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>نسخة احتياطية (.json)</span></h4>
-              <p class="text-[11px] text-slate-500">استرجاع ودمج كامل قاعدة بيانات المدير من ملف نسخة احتياطية</p>
-            </div>
+          <div class="backup-action-card min-h-[180px] h-full p-4 sm:p-5 rounded-2xl border border-rose-200 bg-gradient-to-br from-white to-rose-50/70 flex flex-col justify-between gap-5">
+            <div><h4 class="text-sm font-bold text-slate-900">استيراد ودمج نسخة احتياطية (.json)</h4><p class="text-[11px] leading-5 text-slate-500 mt-1">دمج السجلات المستوردة محلياً ثم رفع التغييرات إلى قاعدة Supabase.</p></div>
             <input type="file" id="importJsonFile" accept=".json" class="hidden">
-            <button type="button" id="importBackupBtn" class="app-btn w-full border border-emerald-500 text-emerald-700" title="استيراد نسخة احتياطية أساسية"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>نسخة احتياطية (.json)</span></button>
+            <button type="button" id="importBackupBtn" class="app-btn w-full min-h-[42px] border border-rose-300 bg-white text-rose-900 hover:bg-rose-50">اختيار نسخة واستيرادها</button>
           </div>
         </div>
-
-        <div class="border-t border-slate-200 pt-4">
-          <p id="syncPanelInfoText" class="text-[11px] text-slate-500 num-en">التخزين المحلي النشط: IndexedDB + LocalStorage (حفظ تلقائي فوري بدون إنترنت)</p>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 sm:px-4 py-3">
+          <p id="syncPanelInfoText" class="text-xs text-slate-600" aria-live="polite">مزامنة Supabase: جاري الاتصال</p>
+          <button type="button" id="manualCloudSyncBtn" class="app-btn min-h-[40px] border border-rose-800 bg-white text-rose-900 hover:bg-rose-50">مزامنة الآن</button>
         </div>
       </div>
     </section>
 
     <div id="clearDatabaseWarning" class="hidden fixed inset-0 z-[10020] modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="clearDatabaseTitle">
-      <div class="w-full max-w-md bg-white rounded-2xl border border-rose-200 border-t-4 border-t-rose-600 shadow-2xl p-5 space-y-4 animate-fadeIn">
+      <div class="w-full max-w-lg bg-white rounded-2xl border border-rose-200 border-t-4 border-t-rose-600 shadow-2xl p-5 space-y-4 animate-fadeIn">
         <div class="flex items-start gap-3">
           <div class="w-11 h-11 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center shrink-0">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
           </div>
-          <div>
-            <h2 id="clearDatabaseTitle" class="text-base text-rose-800">تحذير: حذف جميع البيانات</h2>
-            <p class="text-xs text-slate-600 mt-1">سيتم حذف جميع السجلات والطلبات وسجل الرقابة والبيانات المحفوظة محلياً نهائياً. لا يمكن التراجع عن هذا الإجراء.</p>
-          </div>
+          <div><h2 id="clearDatabaseTitle" class="text-base text-rose-800">تنظيف البيانات وقاعدة البرنامج</h2><p class="text-xs text-slate-600 mt-1">اختر الإجراء المطلوب. حذف بيانات السحابة لا يمكن التراجع عنه.</p></div>
         </div>
-        <p class="text-xs text-slate-500">بعد التنظيف ستُعاد تهيئة حسابات الدخول الافتراضية فقط.</p>
-        <div class="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end pt-1">
-          <button type="button" id="cancelClearDatabaseBtn" class="app-btn border border-slate-300 text-slate-700">إلغاء الأمر</button>
-          <button type="button" id="confirmClearDatabaseBtn" class="app-btn border border-rose-600 text-rose-700">موافقة وتأكيد الحذف</button>
+        <div class="grid grid-cols-1 gap-2">
+          <button type="button" id="clearLocalCacheBtn" class="text-right p-3 rounded-xl border border-amber-300 bg-amber-50/60 text-amber-900">
+            <span class="block text-sm">مسح الكاش المحلي فقط</span><span class="block text-[11px] text-amber-800 mt-1">يمسح IndexedDB وLocalStorage من هذا المتصفح فقط، ولا يحذف شيئاً من Supabase.</span>
+          </button>
+          <button type="button" id="clearCloudDatabaseBtn" class="text-right p-3 rounded-xl border border-rose-300 bg-rose-50/60 text-rose-900">
+            <span class="block text-sm">نسخة احتياطية ثم حذف بيانات السحابة والبرنامج</span><span class="block text-[11px] text-rose-800 mt-1">يتطلب اتصالاً بالإنترنت وصلاحية المدير. سيُنزل نسخة كاملة أولاً، ثم تُحذف بيانات الجداول ويُحتفظ بحساب admin وemployee الأساسيين.</span>
+          </button>
         </div>
-      </div>
-    </div>
-
-    <div id="exitConfirmModal" class="hidden fixed inset-0 z-[10030] modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="exitConfirmTitle">
-      <div class="w-full max-w-sm bg-white rounded-2xl border border-amber-200 border-t-4 border-t-emerald-600 shadow-2xl p-5 space-y-4 animate-fadeIn">
-        <div class="flex items-start gap-3">
-          <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H9m4 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-          </div>
-          <div>
-            <h2 id="exitConfirmTitle" class="text-base text-slate-900">تأكيد الخروج</h2>
-            <p class="text-xs text-slate-600 mt-1">هل تريد الخروج من البرنامج؟ يمكنك الإلغاء للعودة ومتابعة العمل.</p>
-          </div>
-        </div>
-        <div class="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end pt-1">
-          <button type="button" id="cancelExitBtn" class="app-btn border border-slate-300 text-slate-700">إلغاء</button>
-          <button type="button" id="confirmExitBtn" class="app-btn border border-emerald-600 text-emerald-700">موافق، خروج</button>
-        </div>
+        <div class="flex justify-end pt-1"><button type="button" id="cancelClearDatabaseBtn" class="app-btn border border-slate-300 text-slate-700">إلغاء</button></div>
       </div>
     </div>
 
@@ -1308,7 +1259,6 @@
           <h2 class="text-base sm:text-lg text-slate-900">طلباتي المعلقة</h2>
           <p class="text-xs text-slate-500">متابعة حالة طلبات الإضافة والتعديل التي أرسلتها للإدارة</p>
         </div>
-        <input type="file" id="empImportDbFileInput" accept=".json" class="hidden">
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" id="openEmpNoteModalBtn" class="app-btn border border-violet-500 text-violet-700">+ ملاحظة للإدارة</button>
           <select id="myReqStatusFilter" class="app-input sm:w-44 text-xs">
@@ -1418,6 +1368,19 @@
   </nav>
 
   <!-- MODALS -->
+
+  <div id="exitConfirmModal" class="fixed inset-0 z-[9999] flex items-center justify-center p-4 hidden modal-backdrop" data-modal="exitConfirmModal">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200 border-t-4 border-t-amber-500">
+      <div class="p-5 text-center space-y-2">
+        <h3 class="text-base font-bold text-slate-900">تأكيد الخروج</h3>
+        <p class="text-sm text-slate-600">هل تريد مغادرة البرنامج؟</p>
+      </div>
+      <div class="bg-slate-50 px-4 py-3 border-t border-slate-200 flex items-center justify-end gap-2">
+        <button type="button" id="cancelExitBtn" class="app-btn border border-slate-300 text-slate-700">إلغاء</button>
+        <button type="button" id="confirmExitBtn" class="app-btn border border-rose-500 text-rose-700">تأكيد الخروج</button>
+      </div>
+    </div>
+  </div>
 
   <!-- 1. Confirmation Modal -->
   <div id="confirmDeleteModal" class="fixed inset-0 z-[9999] flex items-center justify-center p-4 hidden modal-backdrop" data-modal="confirmDeleteModal">
@@ -2387,23 +2350,23 @@
 
   <!-- 24. Welcome & Site QR Modal -->
   <div id="welcomeModal" class="fixed inset-0 z-[9998] flex items-center justify-center p-4 hidden modal-backdrop" data-modal="welcomeModal">
-    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn border border-slate-200 border-t-4 border-t-emerald-600">
-      <div class="bg-slate-50/90 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-        <h3 class="text-base text-slate-900">أهلاً بكم في منصة التمكين المجتمعي</h3>
-        <button type="button" data-close-modal="welcomeModal" class="text-slate-400 hover:text-slate-700 p-1">
+    <div class="bg-[#fff9fb] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn border border-rose-200 border-t-4 border-t-rose-900">
+      <div class="bg-rose-900 px-5 py-3.5 border-b border-rose-950 flex items-center justify-between">
+        <h3 class="text-base text-white">أهلاً بكم في منصة التمكين المجتمعي</h3>
+        <button type="button" data-close-modal="welcomeModal" class="text-white/80 hover:text-white p-1">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="p-5 space-y-4 text-center text-xs">
         <p id="welcomeMessageText" class="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap"></p>
-        <div class="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 flex flex-col items-center justify-center gap-2.5">
-          <span class="text-xs text-emerald-900">امسح الباركود لفتح رابط الموقع الإلكتروني</span>
-          <div id="welcomeQrContainer" class="p-2.5 bg-white rounded-xl border border-slate-200 shadow-xs inline-flex items-center justify-center min-h-[156px] min-w-[156px]"></div>
-          <span id="welcomeSiteUrlLink" class="text-[11px] text-slate-600 break-all num-en select-all"></span>
+        <div class="p-4 rounded-2xl border border-rose-200 bg-rose-50/70 flex flex-col items-center justify-center gap-2.5">
+          <span class="text-xs text-rose-950">امسح الباركود لفتح رابط الموقع الإلكتروني</span>
+          <div id="welcomeQrContainer" class="p-2.5 bg-white rounded-xl border border-rose-200 shadow-xs inline-flex items-center justify-center min-h-[156px] min-w-[156px]"></div>
+          <span id="welcomeSiteUrlLink" class="text-[11px] text-rose-900 break-all num-en select-all"></span>
         </div>
       </div>
-      <div class="bg-slate-50 px-4 py-3 border-t border-slate-200 flex items-center justify-end">
-        <button type="button" data-close-modal="welcomeModal" class="app-btn border border-emerald-500 text-emerald-700">إغلاق</button>
+      <div class="bg-white px-4 py-3 border-t border-rose-100 flex items-center justify-end">
+        <button type="button" data-close-modal="welcomeModal" class="app-btn border border-rose-800 text-rose-900">إغلاق</button>
       </div>
     </div>
   </div>
@@ -2435,21 +2398,18 @@
         'العنوان', 'الوضع الصحي', 'ملاحظات'
       ];
 
+      const QATAR_TAB_THEME = {
+        headerBorder: 'border-t-rose-900',
+        iconBg: 'bg-rose-50 text-rose-900 border-rose-200/80',
+        desktopActive: 'border-rose-900 text-rose-900',
+        mobileText: 'text-rose-900'
+      };
       const TAB_THEMES = {
-        dashboard: { headerBorder: 'border-t-emerald-600', iconBg: 'bg-emerald-50 text-emerald-700 border-emerald-200/80', desktopActive: 'border-emerald-600 text-emerald-700', mobileText: 'text-emerald-700' },
-        beneficiaries: { headerBorder: 'border-t-teal-600', iconBg: 'bg-teal-50 text-teal-700 border-teal-200/80', desktopActive: 'border-teal-600 text-teal-700', mobileText: 'text-teal-700' },
-        aid: { headerBorder: 'border-t-sky-600', iconBg: 'bg-sky-50 text-sky-700 border-sky-200/80', desktopActive: 'border-sky-600 text-sky-700', mobileText: 'text-sky-700' },
-        needy: { headerBorder: 'border-t-rose-600', iconBg: 'bg-rose-50 text-rose-700 border-rose-200/80', desktopActive: 'border-rose-600 text-rose-700', mobileText: 'text-rose-700' },
-        donors: { headerBorder: 'border-t-purple-600', iconBg: 'bg-purple-50 text-purple-700 border-purple-200/80', desktopActive: 'border-purple-600 text-purple-700', mobileText: 'text-purple-700' },
-        workshops: { headerBorder: 'border-t-amber-600', iconBg: 'bg-amber-50 text-amber-700 border-amber-200/80', desktopActive: 'border-amber-600 text-amber-700', mobileText: 'text-amber-700' },
-        addons: { headerBorder: 'border-t-indigo-600', iconBg: 'bg-indigo-50 text-indigo-700 border-indigo-200/80', desktopActive: 'border-indigo-600 text-indigo-700', mobileText: 'text-indigo-700' },
-        sync: { headerBorder: 'border-t-violet-600', iconBg: 'bg-violet-50 text-violet-700 border-violet-200/80', desktopActive: 'border-violet-600 text-violet-700', mobileText: 'text-violet-700' },
-        approvals: { headerBorder: 'border-t-amber-600', iconBg: 'bg-amber-50 text-amber-700 border-amber-200/80', desktopActive: 'border-amber-600 text-amber-700', mobileText: 'text-amber-700' },
-        'admin-actions': { headerBorder: 'border-t-indigo-600', iconBg: 'bg-indigo-50 text-indigo-700 border-indigo-200/80', desktopActive: 'border-indigo-600 text-indigo-700', mobileText: 'text-indigo-700' },
-        reports: { headerBorder: 'border-t-indigo-600', iconBg: 'bg-indigo-50 text-indigo-700 border-indigo-200/80', desktopActive: 'border-indigo-600 text-indigo-700', mobileText: 'text-indigo-700' },
-        'my-requests': { headerBorder: 'border-t-sky-600', iconBg: 'bg-sky-50 text-sky-700 border-sky-200/80', desktopActive: 'border-sky-600 text-sky-700', mobileText: 'text-sky-700' },
-        users: { headerBorder: 'border-t-indigo-600', iconBg: 'bg-indigo-50 text-indigo-700 border-indigo-200/80', desktopActive: 'border-indigo-600 text-indigo-700', mobileText: 'text-indigo-700' },
-        audit: { headerBorder: 'border-t-rose-600', iconBg: 'bg-rose-50 text-rose-700 border-rose-200/80', desktopActive: 'border-rose-600 text-rose-700', mobileText: 'text-rose-700' }
+        dashboard: QATAR_TAB_THEME, beneficiaries: QATAR_TAB_THEME, aid: QATAR_TAB_THEME,
+        needy: QATAR_TAB_THEME, donors: QATAR_TAB_THEME, workshops: QATAR_TAB_THEME,
+        addons: QATAR_TAB_THEME, sync: QATAR_TAB_THEME, approvals: QATAR_TAB_THEME,
+        'admin-actions': QATAR_TAB_THEME, reports: QATAR_TAB_THEME, 'my-requests': QATAR_TAB_THEME,
+        users: QATAR_TAB_THEME, audit: QATAR_TAB_THEME
       };
 
       const STANDARD_EDUS = ['بكالوريوس', 'دبلوم', 'ثانوي', 'أساسي/إعدادي', 'ابتدائي', 'أمي', 'دراسات عليا'];
@@ -2529,6 +2489,7 @@
         aidSelectedIds: new Set(),
         pickerTarget: 'workshop', // 'workshop' | 'aid'
         pickerTempSet: new Set(),
+        pickerInitialSelected: new Set(),
         toastTimer: null
       };
 
@@ -2651,10 +2612,9 @@
       }
 
       function updateSyncIndicatorUI() {
-        const info = document.getElementById('syncPanelInfoText');
         const loginNet = document.getElementById('loginNetBadge');
-        if (loginNet) loginNet.textContent = 'نظام مستقل بالكامل (100% Offline-First)';
-        if (info) info.textContent = 'التخزين المحلي النشط: IndexedDB + LocalStorage (حفظ تلقائي فوري بدون إنترنت)';
+        if (loginNet) loginNet.textContent = navigator.onLine ? 'مزامنة سحابية عند توفر الاتصال' : 'بدون إنترنت - حفظ محلي';
+        refreshCloudStatus();
       }
 
       function nowDateTimeEn() {
@@ -2677,7 +2637,7 @@
       }
 
       const IDB_NAME = 'TamkeenCommunityOfflineDB_v1';
-      const IDB_VERSION = 1;
+      const IDB_VERSION = 2;
       let idbInstance = null;
 
       function openOfflineDB() {
@@ -2689,6 +2649,7 @@
               const db = e.target.result;
               if (!db.objectStoreNames.contains('app_data')) db.createObjectStore('app_data', { keyPath: 'key' });
               if (!db.objectStoreNames.contains('auth_session')) db.createObjectStore('auth_session', { keyPath: 'key' });
+              if (!db.objectStoreNames.contains('sync_queue')) db.createObjectStore('sync_queue', { keyPath: 'id' });
             };
             req.onsuccess = (e) => { idbInstance = e.target.result; resolve(idbInstance); };
             req.onerror = (e) => reject(e.target.error);
@@ -2725,6 +2686,44 @@
         } catch (e) {
           return false;
         }
+      }
+
+      async function idbQueueAll() {
+        const db = await openOfflineDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction('sync_queue', 'readonly');
+          const req = tx.objectStore('sync_queue').getAll();
+          req.onsuccess = () => resolve((req.result || []).sort((a, b) => (a.queuedAt || 0) - (b.queuedAt || 0)));
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function idbEnqueue(table, operation, pk, pkValue, record = null) {
+        const db = await openOfflineDB();
+        const value = String(pkValue ?? '');
+        const id = `${table}::${pk}::${value}`;
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction('sync_queue', 'readwrite');
+          const store = tx.objectStore('sync_queue');
+          const getAll = store.getAll();
+          getAll.onsuccess = () => {
+            (getAll.result || []).filter(item => item.table === table && item.pk === pk && String(item.pkValue) === value).forEach(item => store.delete(item.id));
+            store.put({ id, table, operation, pk, pkValue, record, queuedAt: Date.now() });
+          };
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error || new Error('تعذر حفظ المزامنة المعلقة'));
+          tx.onabort = () => reject(tx.error || new Error('أُلغيت إضافة المزامنة'));
+        });
+      }
+
+      async function idbDequeue(id) {
+        const db = await openOfflineDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction('sync_queue', 'readwrite');
+          tx.objectStore('sync_queue').delete(id);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+        });
       }
 
       async function saveStateToIndexedDB() {
@@ -2784,7 +2783,7 @@
             }
           ];
           await idbSet('app_data', 'usersList', state.usersList);
-        } else if (!state.usersList.some(u => u.role === 'employee' && u.isActive !== false)) {
+        } else if (!state.usersList.some(u => u.id === 'USR-EMP-1' || u.username === 'employee')) {
           const defaultHash = await hashPassword('123456');
           state.usersList.push({
             id: 'USR-EMP-1',
@@ -2797,10 +2796,16 @@
           });
           await idbSet('app_data', 'usersList', state.usersList);
         }
+        if (!state.usersList.some(u => u.id === 'USR-ADMIN-1' || u.username === 'admin')) {
+          const defaultHash = await hashPassword('123456');
+          state.usersList.push({ id: 'USR-ADMIN-1', username: 'admin', passwordHash: defaultHash, fullName: 'مدير النظام', role: 'admin', isActive: true, createdAt: nowDateTimeEn() });
+          await idbSet('app_data', 'usersList', state.usersList);
+        }
       }
 
       function persistAll() {
         saveStateToIndexedDB();
+        if (cloudSyncInitialized && cloudStateBaseline) queueStateDiff().catch(error => console.warn('Unable to queue local changes:', error));
         return true;
       }
 
@@ -2821,47 +2826,360 @@
         persistAll();
       }
 
-      function syncRecordToCloud() {}
-      async function batchUpsertToCloud() { return { ok: true, count: 0 }; }
-      function deleteRecordFromCloud() {}
-      function mapBeneficiaryToDb(b) { return b; }
+      const SUPABASE_URL = 'https://gpkxanlxqzeczqfsjuee.supabase.co';
+      const SUPABASE_ANON_KEY = 'sb_publishable_XBPTuhX4qA_o2GcC16S06g_jKZqF0EJ';
+      const SUPABASE_TABLES = ['app_users', 'beneficiaries', 'aid_records', 'workshops', 'needy_families', 'donors', 'aid_templates', 'trainers', 'app_settings', 'pending_requests', 'audit_logs'];
+      const CLOUD_TABLES = {
+        app_users: { stateKey: 'usersList', pk: 'id', columns: 'id,username,password_hash,full_name,role,is_active,created_at' },
+        beneficiaries: { stateKey: 'beneficiaries', pk: 'national_id', columns: 'national_id,full_name,phone,dob,marital_status,family_count,education,address,health_status,notes,created_by,created_by_name,created_at,updated_by,updated_by_name,updated_at' },
+        aid_records: { stateKey: 'aidRecords', pk: 'id', columns: 'id,national_id,beneficiary_name,beneficiary_phone,type,date,aid_name,template_id,description,amount,staff,donor_id,notes' },
+        workshops: { stateKey: 'workshops', pk: 'id', columns: 'id,title,trainer,date,location,donor_id,attendee_count,attendee_ids' },
+        needy_families: { stateKey: 'needyFamilies', pk: 'national_id', columns: 'national_id,difficulty_level,added_date' },
+        donors: { stateKey: 'donors', pk: 'id', columns: 'id,name,type,phone,address,notes' },
+        aid_templates: { stateKey: 'aidTemplates', pk: 'id', columns: 'id,name,date,type,amount,notes' },
+        trainers: { stateKey: 'trainers', pk: 'id', columns: 'id,name,specialty,phone,notes' },
+        pending_requests: { stateKey: 'pendingRequests', pk: 'id', columns: 'id,request_type,national_id,old_data,new_data,submitted_by_id,submitted_by_name,submitted_at,status,reviewed_by_name,reviewed_at,review_note' },
+        audit_logs: { stateKey: 'auditLogs', pk: 'id', columns: 'id,action_type,entity_type,entity_id,summary,actor_id,actor_name,actor_role,created_at' },
+        app_settings: { stateKey: 'customLookups', pk: 'key', columns: 'key,value' }
+      };
+      const cloudClient = (window.supabase && typeof window.supabase.createClient === 'function')
+        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+      let cloudSyncRunning = null;
+      let cloudRealtimeChannel = null;
+      let cloudRealtimeTimer = null;
+      let cloudTablesChanged = new Set();
+      let cloudSyncInitialized = false;
+      let cloudSyncInterval = null;
+      let cloudStateBaseline = null;
+
+      function cloudPick(obj, ...keys) {
+        for (const key of keys) if (obj && obj[key] !== undefined) return obj[key];
+        return undefined;
+      }
+      function toCloudRow(table, obj) {
+        if (!obj) return null;
+        if (table === 'app_settings') return { key: 'custom_lookups', value: obj.value || obj };
+        if (table === 'app_users') return { id: obj.id, username: obj.username, password_hash: cloudPick(obj, 'passwordHash', 'password_hash'), full_name: cloudPick(obj, 'fullName', 'full_name'), role: obj.role, is_active: cloudPick(obj, 'isActive', 'is_active') !== false, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
+        if (table === 'beneficiaries') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), full_name: cloudPick(obj, 'fullName', 'full_name'), phone: obj.phone || '', dob: obj.dob || '', marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '', family_count: cloudPick(obj, 'familyCount', 'family_count') ?? null, education: obj.education || '', address: obj.address || '', health_status: cloudPick(obj, 'healthStatus', 'health_status') || '', notes: obj.notes || '', created_by: cloudPick(obj, 'createdBy', 'created_by') || null, created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null, updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
+        if (table === 'aid_records') return { id: obj.id, national_id: cloudPick(obj, 'nationalId', 'national_id'), beneficiary_name: cloudPick(obj, 'beneficiaryName', 'beneficiary_name') || '', beneficiary_phone: cloudPick(obj, 'beneficiaryPhone', 'beneficiary_phone') || '', type: obj.type || '', date: obj.date || '', aid_name: cloudPick(obj, 'aidName', 'aid_name') || '', template_id: cloudPick(obj, 'templateId', 'template_id') || null, description: obj.description || '', amount: obj.amount || '', staff: obj.staff || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, notes: obj.notes || '' };
+        if (table === 'workshops') return { id: obj.id, title: obj.title || '', trainer: obj.trainer || '', date: obj.date || '', location: obj.location || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, attendee_count: cloudPick(obj, 'attendeeCount', 'attendee_count') || 0, attendee_ids: cloudPick(obj, 'attendeeIds', 'attendee_ids') || [] };
+        if (table === 'needy_families') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), difficulty_level: cloudPick(obj, 'difficultyLevel', 'difficulty_level') || '', added_date: cloudPick(obj, 'addedDate', 'added_date') || todayISO() };
+        if (table === 'donors') return { id: obj.id, name: obj.name || '', type: obj.type || '', phone: obj.phone || '', address: obj.address || '', notes: obj.notes || '' };
+        if (table === 'aid_templates') return { id: obj.id, name: obj.name || '', date: obj.date || '', type: obj.type || '', amount: obj.amount || '', notes: obj.notes || '' };
+        if (table === 'trainers') return { id: obj.id, name: obj.name || '', specialty: obj.specialty || '', phone: obj.phone || '', notes: obj.notes || '' };
+        if (table === 'pending_requests') return { id: obj.id, request_type: cloudPick(obj, 'requestType', 'request_type'), national_id: cloudPick(obj, 'nationalId', 'national_id') || '', old_data: cloudPick(obj, 'oldData', 'old_data') ?? null, new_data: cloudPick(obj, 'newData', 'new_data') ?? null, submitted_by_id: cloudPick(obj, 'submittedById', 'submitted_by_id') || '', submitted_by_name: cloudPick(obj, 'submittedByName', 'submitted_by_name') || '', submitted_at: cloudPick(obj, 'submittedAt', 'submitted_at') || nowDateTimeEn(), status: obj.status || 'pending', reviewed_by_name: cloudPick(obj, 'reviewedByName', 'reviewed_by_name') || '', reviewed_at: cloudPick(obj, 'reviewedAt', 'reviewed_at') || '', review_note: cloudPick(obj, 'reviewNote', 'review_note') || '' };
+        if (table === 'audit_logs') return { id: obj.id, action_type: cloudPick(obj, 'actionType', 'action_type'), entity_type: cloudPick(obj, 'entityType', 'entity_type'), entity_id: String(cloudPick(obj, 'entityId', 'entity_id') || ''), summary: obj.summary || '', actor_id: cloudPick(obj, 'actorId', 'actor_id') || '', actor_name: cloudPick(obj, 'actorName', 'actor_name') || '', actor_role: cloudPick(obj, 'actorRole', 'actor_role') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
+        return obj;
+      }
+      function fromCloudRow(table, row) {
+        if (table === 'app_settings') return row && row.value && typeof row.value === 'object' ? row.value : {};
+        if (table === 'app_users') return { id: row.id, username: row.username, passwordHash: row.password_hash, fullName: row.full_name, role: row.role, isActive: row.is_active !== false, createdAt: row.created_at || '' };
+        if (table === 'beneficiaries') return { nationalId: row.national_id, fullName: row.full_name || '', phone: row.phone || '', dob: row.dob || '', maritalStatus: row.marital_status || '', familyCount: row.family_count ?? '', education: row.education || '', address: row.address || '', healthStatus: row.health_status || '', notes: row.notes || '', createdBy: row.created_by || '', createdByName: row.created_by_name || '', createdAt: row.created_at || '', updatedBy: row.updated_by || '', updatedByName: row.updated_by_name || '', updatedAt: row.updated_at || '' };
+        if (table === 'aid_records') return { id: row.id, nationalId: row.national_id, beneficiaryName: row.beneficiary_name || '', beneficiaryPhone: row.beneficiary_phone || '', type: row.type || '', date: row.date || '', aidName: row.aid_name || '', templateId: row.template_id || '', description: row.description || '', amount: row.amount || '', staff: row.staff || '', donorId: row.donor_id || '', notes: row.notes || '' };
+        if (table === 'workshops') return { id: row.id, title: row.title || '', trainer: row.trainer || '', date: row.date || '', location: row.location || '', donorId: row.donor_id || '', attendeeCount: row.attendee_count || 0, attendeeIds: Array.isArray(row.attendee_ids) ? row.attendee_ids : [] };
+        if (table === 'needy_families') return { nationalId: row.national_id, difficultyLevel: row.difficulty_level || '', addedDate: row.added_date || '' };
+        if (table === 'donors') return { id: row.id, name: row.name || '', type: row.type || '', phone: row.phone || '', address: row.address || '', notes: row.notes || '' };
+        if (table === 'aid_templates') return { id: row.id, name: row.name || '', date: row.date || '', type: row.type || '', amount: row.amount || '', notes: row.notes || '' };
+        if (table === 'trainers') return { id: row.id, name: row.name || '', specialty: row.specialty || '', phone: row.phone || '', notes: row.notes || '' };
+        if (table === 'pending_requests') return { id: row.id, requestType: row.request_type, nationalId: row.national_id || '', oldData: row.old_data, newData: row.new_data, submittedById: row.submitted_by_id || '', submittedByName: row.submitted_by_name || '', submittedAt: row.submitted_at || '', status: row.status || 'pending', reviewedByName: row.reviewed_by_name || '', reviewedAt: row.reviewed_at || '', reviewNote: row.review_note || '' };
+        if (table === 'audit_logs') return { id: row.id, actionType: row.action_type || '', entityType: row.entity_type || '', entityId: row.entity_id || '', summary: row.summary || '', actorId: row.actor_id || '', actorName: row.actor_name || '', actorRole: row.actor_role || '', createdAt: row.created_at || '' };
+        return row;
+      }
+      function mapBeneficiaryToDb(b) { return toCloudRow('beneficiaries', b); }
+
+      function cloudStatus(text, tone = 'slate') {
+        const textEl = document.getElementById('syncStatusText'), dot = document.getElementById('syncStatusDot');
+        if (textEl) textEl.textContent = text;
+        if (dot) dot.className = `w-2 h-2 rounded-full ${tone === 'green' ? 'bg-emerald-500' : tone === 'amber' ? 'bg-amber-500' : tone === 'rose' ? 'bg-rose-500' : 'bg-slate-400'}`;
+        const info = document.getElementById('syncPanelInfoText');
+        if (info) info.textContent = `مزامنة Supabase: ${text}`;
+      }
+      async function refreshCloudStatus() {
+        let pending = 0;
+        try { pending = (await idbQueueAll()).length; } catch (e) {}
+        if (!navigator.onLine || !cloudClient) cloudStatus('بدون نت', 'amber');
+        else if (cloudSyncRunning) cloudStatus('جاري المزامنة', 'green');
+        else if (pending) cloudStatus(`معلق (${pending})`, 'amber');
+        else cloudStatus('متصل', 'green');
+      }
+
+      async function processSyncQueue() {
+        if (!cloudClient || !navigator.onLine) { await refreshCloudStatus(); return false; }
+        if (cloudSyncRunning) return cloudSyncRunning;
+        cloudSyncRunning = (async () => {
+          cloudStatus('جاري المزامنة', 'green');
+          try {
+            const queue = await idbQueueAll();
+            for (const item of queue) {
+              let result;
+              if (item.operation === 'delete') result = await cloudClient.from(item.table).delete().eq(item.pk, item.pkValue);
+              else result = await cloudClient.from(item.table).upsert([toCloudRow(item.table, item.record)], { onConflict: item.pk });
+              if (result.error) throw result.error;
+              await idbDequeue(item.id);
+            }
+            return true;
+          } catch (error) {
+            console.warn('Supabase queue sync failed:', error);
+            cloudStatus('معلق', 'rose');
+            return false;
+          } finally {
+            cloudSyncRunning = null;
+            await refreshCloudStatus();
+          }
+        })();
+        return cloudSyncRunning;
+      }
+
+      async function syncRecordToCloud(table, record, pk) {
+        if (!CLOUD_TABLES[table] || !record) return false;
+        const key = pk || CLOUD_TABLES[table].pk;
+        const row = toCloudRow(table, record);
+        const value = row && row[key];
+        if (value === undefined || value === null || value === '') return false;
+        try {
+          await idbEnqueue(table, 'upsert', key, value, record);
+          refreshCloudStatus();
+          if (navigator.onLine && cloudClient) processSyncQueue();
+          return true;
+        } catch (error) { console.warn('Unable to enqueue cloud upsert:', error); return false; }
+      }
+      async function batchUpsertToCloud(table, records, pk) {
+        const list = Array.isArray(records) ? records : [];
+        const key = pk || (CLOUD_TABLES[table] && CLOUD_TABLES[table].pk);
+        if (!key || !CLOUD_TABLES[table]) return { ok: false, count: 0 };
+        try {
+          if (!navigator.onLine || !cloudClient) {
+            for (const record of list) {
+              const row = toCloudRow(table, record), value = row && row[key];
+              if (value !== undefined && value !== null && value !== '') await idbEnqueue(table, 'upsert', key, value, record);
+            }
+            refreshCloudStatus();
+            return { ok: false, count: 0 };
+          }
+          if (!(await processSyncQueue())) {
+            for (const record of list) {
+              const row = toCloudRow(table, record), value = row && row[key];
+              if (value !== undefined && value !== null && value !== '') await idbEnqueue(table, 'upsert', key, value, record);
+            }
+            return { ok: false, count: 0 };
+          }
+          let uploaded = 0;
+          for (let i = 0; i < list.length; i += 100) {
+            const chunk = list.slice(i, i + 100);
+            const rows = chunk.map(record => toCloudRow(table, record)).filter(row => row && row[key] !== undefined && row[key] !== null && row[key] !== '');
+            if (!rows.length) continue;
+            const result = await cloudClient.from(table).upsert(rows, { onConflict: key });
+            if (result.error) {
+              for (const record of list.slice(i)) {
+                const row = toCloudRow(table, record), value = row && row[key];
+                if (value !== undefined && value !== null && value !== '') await idbEnqueue(table, 'upsert', key, value, record);
+              }
+              refreshCloudStatus();
+              return { ok: false, count: uploaded };
+            }
+            uploaded += rows.length;
+          }
+          refreshCloudStatus();
+          return { ok: true, count: uploaded };
+        } catch (error) { console.warn('Batch cloud upsert failed:', error); return { ok: false, count: 0 }; }
+      }
+      async function deleteRecordFromCloud(table, pk, value) {
+        if (!CLOUD_TABLES[table] || value === undefined || value === null) return false;
+        try {
+          await idbEnqueue(table, 'delete', pk || CLOUD_TABLES[table].pk, value, null);
+          if (navigator.onLine && cloudClient) processSyncQueue();
+          refreshCloudStatus();
+          return true;
+        } catch (error) { console.warn('Unable to enqueue cloud delete:', error); return false; }
+      }
+
+      function cloudStateRows() {
+        const rows = {
+          app_users: state.usersList || [], beneficiaries: state.beneficiaries || [], aid_records: state.aidRecords || [], workshops: state.workshops || [], needy_families: state.needyFamilies || [], donors: state.donors || [], aid_templates: state.aidTemplates || [], trainers: state.trainers || [], pending_requests: state.pendingRequests || [], audit_logs: state.auditLogs || [], app_settings: [{ key: 'custom_lookups', value: state.customLookups || {} }]
+        };
+        return JSON.parse(JSON.stringify(rows));
+      }
+      function cloudPkFor(table, row) { return CLOUD_TABLES[table].pk === 'key' ? 'custom_lookups' : cloudPick(row, CLOUD_TABLES[table].pk, ({ national_id: 'nationalId', id: 'id' })[CLOUD_TABLES[table].pk]); }
+      async function queueStateDiff() {
+        if (!cloudStateBaseline) return;
+        const current = cloudStateRows();
+        for (const table of SUPABASE_TABLES) {
+          const oldRows = cloudStateBaseline[table] || [], newRows = current[table] || [];
+          const oldMap = new Map(oldRows.map(row => [String(cloudPkFor(table, row)), row]));
+          const newMap = new Map(newRows.map(row => [String(cloudPkFor(table, row)), row]));
+          for (const [key, row] of newMap) {
+            if (!oldMap.has(key) || JSON.stringify(oldMap.get(key)) !== JSON.stringify(row)) await idbEnqueue(table, 'upsert', CLOUD_TABLES[table].pk, cloudPkFor(table, row), row);
+          }
+          for (const [key] of oldMap) if (!newMap.has(key)) await idbEnqueue(table, 'delete', CLOUD_TABLES[table].pk, key, null);
+        }
+        cloudStateBaseline = current;
+        if (navigator.onLine && cloudClient) processSyncQueue();
+        refreshCloudStatus();
+      }
+
+      async function syncFromCloud(onlyTables = SUPABASE_TABLES) {
+        if (!cloudClient || !navigator.onLine) return false;
+        const queueOk = await processSyncQueue();
+        if (!queueOk) return false;
+        let remoteAppUserIds = null;
+        let remoteSettingsExists = null;
+        const staged = {};
+        for (const table of onlyTables) {
+          const spec = CLOUD_TABLES[table];
+          if (!spec) continue;
+          try {
+            let response = table === 'app_settings'
+              ? await cloudClient.from(table).select(spec.columns).eq('key', 'custom_lookups')
+              : await cloudClient.from(table).select(spec.columns);
+            if (response.error) response = table === 'app_settings'
+              ? await cloudClient.from(table).select('*').eq('key', 'custom_lookups')
+              : await cloudClient.from(table).select('*');
+            if (response.error) throw response.error;
+            if (table === 'app_users') remoteAppUserIds = new Set((response.data || []).map(row => String(row.id)));
+            if (table === 'app_settings') remoteSettingsExists = (response.data || []).some(row => row.key === 'custom_lookups');
+            const rows = (response.data || []).map(row => fromCloudRow(table, row));
+            staged[table] = rows;
+          } catch (error) {
+            console.warn(`Supabase download failed for ${table}:`, error);
+            cloudStatus('مزامنة غير مكتملة', 'rose');
+            return false;
+          }
+        }
+        for (const [table, rows] of Object.entries(staged)) {
+          const spec = CLOUD_TABLES[table];
+          if (table === 'app_settings') state.customLookups = rows.length ? { ...JSON.parse(JSON.stringify(DEFAULT_LOOKUPS)), ...rows[0] } : JSON.parse(JSON.stringify(DEFAULT_LOOKUPS));
+          else if (table === 'app_users') {
+            const cachedDefaults = state.usersList.filter(u => u.id === 'USR-ADMIN-1' || u.id === 'USR-EMP-1' || u.username === 'admin' || u.username === 'employee');
+            state.usersList = rows;
+            for (const cached of cachedDefaults) {
+              if (!state.usersList.some(u => u.id === cached.id || u.username === cached.username)) state.usersList.push(cached);
+            }
+          } else state[spec.stateKey] = rows;
+        }
+        const standardAccounts = state.usersList.filter(u => u.id === 'USR-ADMIN-1' || u.id === 'USR-EMP-1' || u.username === 'admin' || u.username === 'employee');
+        let queuedDefaultAccount = false;
+        for (const account of standardAccounts) {
+          if (account.id && account.username && remoteAppUserIds && !remoteAppUserIds.has(String(account.id))) {
+            await idbEnqueue('app_users', 'upsert', 'id', account.id, account);
+            queuedDefaultAccount = true;
+          }
+        }
+        if (remoteSettingsExists === false && onlyTables.includes('app_settings')) {
+          await idbEnqueue('app_settings', 'upsert', 'key', 'custom_lookups', { key: 'custom_lookups', value: state.customLookups });
+          queuedDefaultAccount = true;
+        }
+        if (queuedDefaultAccount) {
+          const defaultsUploaded = await processSyncQueue();
+          if (!defaultsUploaded) return false;
+        }
+        await saveStateToIndexedDB();
+        cloudStateBaseline = cloudStateRows();
+        if (state.currentUser && onlyTables.includes('app_users')) {
+          const latestUser = state.usersList.find(user => user.id === state.currentUser.id);
+          if (!latestUser || latestUser.isActive === false) {
+            await completeUserLogin(getDefaultEmployeeUser());
+          } else {
+            state.currentUser = latestUser;
+            state.role = latestUser.role === 'admin' ? 'admin' : 'employee';
+            await idbSet('auth_session', 'current_user', latestUser);
+            updateRoleUI();
+          }
+        }
+        if (onlyTables.includes('app_settings') && !document.getElementById('welcomeModal')?.classList.contains('hidden')) {
+          const msgEl = document.getElementById('welcomeMessageText');
+          if (msgEl) msgEl.textContent = state.customLookups?.welcomeMessage || WELCOME_CONFIG.message;
+        }
+        refreshAllViews();
+        await refreshCloudStatus();
+        return true;
+      }
+
+      async function manualCloudSync(showMessage = true) {
+        if (!navigator.onLine || !cloudClient) { cloudStatus('بدون نت', 'amber'); if (showMessage) showToast('لا يوجد اتصال بالإنترنت؛ ستبقى البيانات محفوظة محلياً', false); return false; }
+        cloudStatus('جاري المزامنة', 'green');
+        const ok = await syncFromCloud();
+        if (showMessage) showToast(ok ? 'اكتملت مزامنة البيانات مع السحابة' : 'تعذرت المزامنة؛ بقيت التغييرات محفوظة في قائمة الانتظار', ok);
+        return ok;
+      }
+
+      function startCloudRealtime() {
+        if (!cloudClient || cloudRealtimeChannel) return;
+        cloudRealtimeChannel = cloudClient.channel('tamkeen-realtime');
+        SUPABASE_TABLES.forEach(table => cloudRealtimeChannel.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+          cloudTablesChanged.add(table);
+          if (cloudRealtimeTimer) clearTimeout(cloudRealtimeTimer);
+          cloudRealtimeTimer = setTimeout(async () => {
+            const changed = Array.from(cloudTablesChanged); cloudTablesChanged.clear();
+            if (changed.length && navigator.onLine && !document.hidden) {
+              const ok = await syncFromCloud(changed);
+              if (ok && state.currentUser) refreshAllViews();
+            }
+          }, 300);
+        }));
+        cloudRealtimeChannel.subscribe(status => { if (status === 'SUBSCRIBED') refreshCloudStatus(); });
+      }
+
+      async function initializeCloudSync() {
+        if (cloudSyncInitialized) return;
+        cloudSyncInitialized = true;
+        if (cloudClient && navigator.onLine) {
+          const ok = await syncFromCloud();
+          if (!ok && !cloudStateBaseline) cloudStateBaseline = cloudStateRows();
+          startCloudRealtime();
+        } else cloudStateBaseline = cloudStateRows();
+        if (!cloudSyncInterval) cloudSyncInterval = setInterval(() => {
+          if (!document.hidden && navigator.onLine && cloudClient) manualCloudSync(false);
+        }, 45000);
+        window.addEventListener('online', async () => { await processSyncQueue(); await syncFromCloud(); startCloudRealtime(); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine && cloudClient) manualCloudSync(false); });
+        window.addEventListener('offline', refreshCloudStatus);
+        document.getElementById('syncStatusIndicator')?.addEventListener('click', manualCloudSync);
+        refreshCloudStatus();
+      }
 
       // ---------- Modals ----------
 
       const WELCOME_CONFIG = {
         message: 'مرحباً بكم في منصة التمكين المجتمعي لإدارة المساعدات والتدريب والحالات الميدانية.',
-        siteUrl: 'https://jalalhmd002-collab.github.io/khima/'
+        siteUrl: 'https://jalalhmd002-collab.github.io/tamkeen/'
       };
 
       let welcomeAutoCloseTimer = null;
 
+      function renderWelcomeQr() {
+        const qrEl = document.getElementById('welcomeQrContainer');
+        if (!qrEl) return;
+        qrEl.innerHTML = '';
+        if (typeof window.QRCode === 'undefined') {
+          qrEl.innerHTML = '<span class="text-xs text-slate-500">جارٍ تجهيز الباركود...</span>';
+          return;
+        }
+        try {
+          new window.QRCode(qrEl, {
+            text: WELCOME_CONFIG.siteUrl,
+            width: 144,
+            height: 144,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: window.QRCode.CorrectLevel.M
+          });
+        } catch (error) {
+          qrEl.innerHTML = '<span class="text-xs text-slate-500">تعذر توليد الباركود</span>';
+        }
+      }
+
+      window.addEventListener('tamkeen-qr-loaded', () => {
+        if (!document.getElementById('welcomeModal')?.classList.contains('hidden')) renderWelcomeQr();
+      });
+
       function openWelcomeModal() {
         if (welcomeAutoCloseTimer) { clearTimeout(welcomeAutoCloseTimer); welcomeAutoCloseTimer = null; }
         const msgEl = document.getElementById('welcomeMessageText');
-        const qrEl = document.getElementById('welcomeQrContainer');
         const urlEl = document.getElementById('welcomeSiteUrlLink');
         if (msgEl) msgEl.textContent = (state.customLookups && state.customLookups.welcomeMessage) ? state.customLookups.welcomeMessage : WELCOME_CONFIG.message;
         const targetUrl = WELCOME_CONFIG.siteUrl || window.location.href;
         if (urlEl) { urlEl.textContent = targetUrl; }
-        if (qrEl) {
-          qrEl.innerHTML = '';
-          if (typeof window.QRCode !== 'undefined') {
-            try {
-              new window.QRCode(qrEl, {
-                text: targetUrl,
-                width: 144,
-                height: 144,
-                colorDark: '#0f172a',
-                colorLight: '#ffffff',
-                correctLevel: window.QRCode.CorrectLevel.M
-              });
-            } catch (e) {
-              qrEl.innerHTML = '<span class="text-xs text-slate-500">تعذر توليد الباركود</span>';
-            }
-          } else {
-            qrEl.innerHTML = '<span class="text-xs text-slate-500">الباركود متاح عند توفر الاتصال</span>';
-          }
-        }
+        renderWelcomeQr();
         openModal('welcomeModal');
         welcomeAutoCloseTimer = setTimeout(() => {
           welcomeAutoCloseTimer = null;
@@ -2961,7 +3279,7 @@
         }
         document.querySelectorAll('.emp-bottom-nav-btn').forEach(btn => {
           Object.values(TAB_THEMES).forEach(t => btn.classList.remove(t.mobileText));
-          btn.classList.remove('border-emerald-600', 'border-teal-600', 'border-sky-600', 'border-amber-600', 'border-rose-600', 'border-purple-600', 'border-violet-600');
+          btn.classList.remove('border-emerald-600', 'border-teal-600', 'border-sky-600', 'border-amber-600', 'border-rose-600', 'border-rose-900', 'border-purple-600', 'border-violet-600');
           btn.classList.add('border-transparent', 'text-slate-600');
         });
         const activeEmpBottom = document.getElementById(`nav-emp-bottom-${tabId}`);
@@ -3026,6 +3344,9 @@
         document.querySelectorAll('.employee-only').forEach(el => {
           el.classList.toggle('hidden', isAdmin);
         });
+        const isSpecialAccount = !!(state.currentUser && (state.currentUser.role === 'admin' || (state.currentUser.id !== 'USR-EMP-1' && state.currentUser.username !== 'employee')));
+        document.getElementById('headerLogoutBtn')?.classList.toggle('hidden', !isSpecialAccount);
+        document.getElementById('mobileMenuLogoutBtn')?.classList.toggle('hidden', !isSpecialAccount);
         document.body.classList.add('pb-24', 'md:pb-6');
         updatePendingBadges();
       }
@@ -3069,7 +3390,17 @@
         const password = document.getElementById('loginPassword').value;
         const pwdHash = await hashPassword(password);
 
-        const localUser = state.usersList.find(u => u.username === username);
+        let user = null;
+        let cloudLookupFailed = false;
+        if (cloudClient && navigator.onLine) {
+          try {
+            let cloudResult = await cloudClient.from('app_users').select(CLOUD_TABLES.app_users.columns).eq('username', username).maybeSingle();
+            if (cloudResult.error) cloudResult = await cloudClient.from('app_users').select('*').eq('username', username).maybeSingle();
+            if (cloudResult.error) cloudLookupFailed = true;
+            else if (cloudResult.data) user = fromCloudRow('app_users', cloudResult.data);
+          } catch (error) { cloudLookupFailed = true; }
+        } else cloudLookupFailed = true;
+        const localUser = user || (cloudLookupFailed ? state.usersList.find(u => u.username === username) : null);
         if (!localUser) {
           errEl.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة.';
           errEl.classList.remove('hidden');
@@ -3084,6 +3415,10 @@
           errEl.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة.';
           errEl.classList.remove('hidden');
           return;
+        }
+        if (user) {
+          const idx = state.usersList.findIndex(u => u.id === user.id);
+          if (idx >= 0) state.usersList[idx] = user; else state.usersList.push(user);
         }
         await completeUserLogin(localUser);
       }
@@ -3102,7 +3437,7 @@
       }
 
       function getDefaultEmployeeUser() {
-        return state.usersList.find(u => u.role === 'employee' && u.isActive !== false) || {
+        return state.usersList.find(u => (u.id === 'USR-EMP-1' || u.username === 'employee') && u.isActive !== false) || {
           id: 'USR-EMP-1',
           username: 'employee',
           fullName: 'الموظف',
@@ -4887,6 +5222,7 @@
         if (target === 'workshop') state.pickerTempSet = new Set(state.wsSelectedIds);
         else if (target === 'aid') state.pickerTempSet = new Set(state.aidSelectedIds);
         else state.pickerTempSet = new Set();
+        state.pickerInitialSelected = new Set(state.pickerTempSet);
 
         const card = document.getElementById('namesPickerCard');
         card.classList.remove('border-t-amber-600', 'border-t-sky-600', 'border-t-rose-600');
@@ -4908,6 +5244,10 @@
         return state.beneficiaries.filter(b => {
           if (existingNeedyIds && existingNeedyIds.has(b.nationalId)) return false;
           return !q || normAr(b.fullName).includes(q) || normAr(b.nationalId).includes(q) || (b.phone && normAr(b.phone).includes(q));
+        }).sort((a, b) => {
+          const aInit = state.pickerInitialSelected && state.pickerInitialSelected.has(a.nationalId) ? 1 : 0;
+          const bInit = state.pickerInitialSelected && state.pickerInitialSelected.has(b.nationalId) ? 1 : 0;
+          return bInit - aInit;
         });
       }
 
@@ -6440,129 +6780,6 @@
         });
         document.getElementById('headerLogoutBtn').addEventListener('click', handleLogout);
         document.getElementById('mobileMenuLogoutBtn').addEventListener('click', handleLogout);
-        // Offline JSON Exchange Handlers (Employee & Manager)
-        document.addEventListener('click', (e) => {
-          const act = e.target.closest('[data-action]');
-          if (!act) return;
-          const action = act.dataset.action;
-          if (action === 'emp-export-requests') {
-            const myId = state.currentUser ? state.currentUser.id : '';
-            const myPending = state.pendingRequests.filter(r => r.submittedById === myId && r.status === 'pending');
-            if (!myPending.length) {
-              showToast('لا توجد طلبات معلقة خاصة بك لتصديرها حالياً', false);
-              return;
-            }
-            const payload = {
-              fileType: 'tamkeen_employee_requests',
-              version: '1.0',
-              exportedAt: nowDateTimeEn(),
-              employeeId: myId,
-              employeeName: state.currentUser ? state.currentUser.fullName : '',
-              requests: myPending
-            };
-            const uname = (state.currentUser && state.currentUser.username) ? state.currentUser.username : 'employee';
-            triggerDownload(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }), `طلبات_${uname}_${todayISO()}.json`);
-            showToast(`تم تصدير (${toEnDigits(String(myPending.length))}) طلب معلق للمدير`);
-          } else if (action === 'emp-import-db') {
-            const inp = document.getElementById('empImportDbFileInput');
-            if (inp) inp.click();
-          } else if (action === 'mgr-import-emp-requests') {
-            const inp = document.getElementById('mgrImportEmpReqFile');
-            if (inp) inp.click();
-          } else if (action === 'mgr-export-for-employees') {
-            const payload = {
-              fileType: 'tamkeen_manager_db_update',
-              version: '1.0',
-              exportedAt: nowDateTimeEn(),
-              exportedBy: state.currentUser ? state.currentUser.fullName : 'مدير النظام',
-              beneficiaries: state.beneficiaries,
-              aidRecords: state.aidRecords,
-              workshops: state.workshops,
-              needyFamilies: state.needyFamilies,
-              donors: state.donors,
-              aidTemplates: state.aidTemplates,
-              trainers: state.trainers,
-              customLookups: state.customLookups,
-              usersList: state.usersList,
-              reviewedRequests: state.pendingRequests.filter(r => r.status !== 'pending')
-            };
-            triggerDownload(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }), `تحديث_القاعدة_للموظفين_${todayISO()}.json`);
-            showToast('تم تصدير نسخة القاعدة المحدثة للموظفين');
-          }
-        });
-
-        const empImportInp = document.getElementById('empImportDbFileInput');
-        if (empImportInp) {
-          empImportInp.addEventListener('change', (e) => {
-            const file = e.target.files[0]; if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (evt) => {
-              try {
-                const data = JSON.parse(evt.target.result);
-                if (!Array.isArray(data.beneficiaries)) { showToast('تنسيق ملف تحديث القاعدة غير صالح', false); return; }
-                const myId = state.currentUser ? state.currentUser.id : '';
-                const myUnreviewed = state.pendingRequests.filter(r => r.submittedById === myId && r.status === 'pending');
-
-                state.beneficiaries = data.beneficiaries || [];
-                state.aidRecords = Array.isArray(data.aidRecords) ? data.aidRecords : [];
-                state.workshops = Array.isArray(data.workshops) ? data.workshops : [];
-                state.needyFamilies = Array.isArray(data.needyFamilies) ? data.needyFamilies : [];
-                state.donors = Array.isArray(data.donors) ? data.donors : [];
-                state.aidTemplates = Array.isArray(data.aidTemplates) ? data.aidTemplates : [];
-                state.trainers = Array.isArray(data.trainers) ? data.trainers : [];
-                if (data.customLookups && typeof data.customLookups === 'object') state.customLookups = data.customLookups;
-                if (Array.isArray(data.usersList) && data.usersList.length) state.usersList = data.usersList;
-
-                const reviewedList = Array.isArray(data.reviewedRequests) ? data.reviewedRequests : [];
-                const reviewedMap = new Map(reviewedList.map(r => [r.id, r]));
-                const preservedPending = myUnreviewed.filter(r => !reviewedMap.has(r.id));
-                const myReviewed = reviewedList.filter(r => r.submittedById === myId);
-                state.pendingRequests = [...preservedPending, ...myReviewed];
-
-                persistAll();
-                syncAllDynamicDropdowns();
-                refreshAllViews();
-                showToast(`تم تحديث القاعدة بنجاح مع الحفاظ على (${toEnDigits(String(preservedPending.length))}) طلب غير مراجع`);
-              } catch (err) {
-                showToast('حدث خطأ أثناء قراءة ملف التحديث', false);
-              } finally { e.target.value = ''; }
-            };
-            reader.readAsText(file);
-          });
-        }
-
-        const mgrImportEmpInp = document.getElementById('mgrImportEmpReqFile');
-        if (mgrImportEmpInp) {
-          mgrImportEmpInp.addEventListener('change', (e) => {
-            const file = e.target.files[0]; if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (evt) => {
-              try {
-                const data = JSON.parse(evt.target.result);
-                const incoming = Array.isArray(data.requests) ? data.requests : (Array.isArray(data.pendingRequests) ? data.pendingRequests : null);
-                if (!incoming) { showToast('الملف لا يحتوي على طلبات موظفين صالحة', false); return; }
-                const existingIds = new Set(state.pendingRequests.map(r => r.id));
-                let addedCount = 0;
-                incoming.forEach(r => {
-                  if (r && r.id && !existingIds.has(r.id)) {
-                    state.pendingRequests.unshift(r);
-                    existingIds.add(r.id);
-                    addedCount++;
-                  }
-                });
-                persistAll();
-                updatePendingBadges();
-                renderApprovalsView();
-                showToast(`تم دمج (${toEnDigits(String(addedCount))}) طلب جديد في شاشة الطلبات بدون تكرار`);
-              } catch (err) {
-                showToast('تعذر قراءة ملف طلبات الموظف', false);
-              } finally { e.target.value = ''; }
-            };
-            reader.readAsText(file);
-          });
-        }
-
-
         document.getElementById('approvalsStatusFilter').addEventListener('change', renderApprovalsView);
         document.getElementById('adminActionsTimeFilter').addEventListener('change', () => { state.adminActionsCurrentPage = 1; renderAdminActionsReportView(); });
         document.getElementById('adminActionsSearchBtn').addEventListener('click', () => { state.adminActionsCurrentPage = 1; renderAdminActionsReportView(); });
@@ -7405,34 +7622,59 @@
           }
         });
         document.getElementById('cancelClearDatabaseBtn').addEventListener('click', closeClearDatabaseWarning);
-        clearDatabaseWarning.addEventListener('click', (event) => {
-          if (event.target === clearDatabaseWarning) closeClearDatabaseWarning();
+        clearDatabaseWarning.addEventListener('click', event => { if (event.target === clearDatabaseWarning) closeClearDatabaseWarning(); });
+        document.getElementById('manualCloudSyncBtn').addEventListener('click', () => manualCloudSync(true));
+
+        async function clearLocalCacheAndReload() {
+          const db = await openOfflineDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(['app_data', 'sync_queue', 'auth_session'], 'readwrite');
+            ['app_data', 'sync_queue', 'auth_session'].forEach(name => tx.objectStore(name).clear());
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error || new Error('تعذر مسح الكاش المحلي'));
+            tx.onabort = () => reject(tx.error || new Error('أُلغيت عملية مسح الكاش المحلي'));
+          });
+          localStorage.clear();
+          window.location.reload();
+        }
+        document.getElementById('clearLocalCacheBtn').addEventListener('click', async event => {
+          const button = event.currentTarget;
+          if (!state.currentUser || state.currentUser.role !== 'admin') { showToast('هذا الإجراء متاح لمدير النظام فقط', false); return; }
+          button.disabled = true; button.textContent = 'جارٍ مسح الكاش المحلي...';
+          try { await clearLocalCacheAndReload(); }
+          catch (error) { button.disabled = false; button.textContent = 'مسح الكاش المحلي فقط'; showToast('تعذر مسح الكاش المحلي', false); }
         });
-        document.getElementById('confirmClearDatabaseBtn').addEventListener('click', async (event) => {
-          const confirmBtn = event.currentTarget;
-          if (!state.currentUser || state.currentUser.role !== 'admin') {
-            closeClearDatabaseWarning();
-            showToast('هذا الإجراء متاح لمدير النظام فقط', false);
-            return;
-          }
-          confirmBtn.disabled = true;
-          confirmBtn.textContent = 'جارٍ تنظيف القاعدة...';
+        document.getElementById('clearCloudDatabaseBtn').addEventListener('click', async event => {
+          const button = event.currentTarget;
+          if (!state.currentUser || state.currentUser.role !== 'admin') { showToast('هذا الإجراء متاح لمدير النظام فقط', false); return; }
+          if (!navigator.onLine || !cloudClient) { showToast('يتطلب حذف قاعدة السحابة اتصالاً بالإنترنت', false); return; }
+          button.disabled = true; button.textContent = 'جارٍ تجهيز النسخة الاحتياطية...';
           try {
-            const db = await openOfflineDB();
-            await new Promise((resolve, reject) => {
-              const tx = db.transaction(['app_data', 'auth_session'], 'readwrite');
-              tx.objectStore('app_data').clear();
-              tx.objectStore('auth_session').clear();
-              tx.oncomplete = resolve;
-              tx.onerror = () => reject(tx.error || new Error('تعذر تنظيف قاعدة البيانات'));
-              tx.onabort = () => reject(tx.error || new Error('أُلغيت عملية تنظيف قاعدة البيانات'));
-            });
-            Object.keys(localStorage).filter(key => key.startsWith(LS_PREFIX)).forEach(key => localStorage.removeItem(key));
-            window.location.reload();
+            const synced = await syncFromCloud();
+            if (!synced) throw new Error('تعذرت مزامنة البيانات قبل النسخ الاحتياطي');
+            exportBackup();
+            button.textContent = 'تم تنزيل النسخة؛ جارٍ حذف البيانات السحابية...';
+            for (const table of SUPABASE_TABLES.filter(name => name !== 'app_users')) {
+              const pk = CLOUD_TABLES[table].pk;
+              const result = await cloudClient.from(table).delete().not(pk, 'is', null);
+              if (result.error) throw result.error;
+            }
+            let users = await cloudClient.from('app_users').select('id,username');
+            if (users.error) users = await cloudClient.from('app_users').select('*');
+            if (users.error) throw users.error;
+            for (const user of (users.data || [])) {
+              const isDefault = user.username === 'admin' || user.username === 'employee' || user.id === 'USR-ADMIN-1' || user.id === 'USR-EMP-1';
+              if (!isDefault) {
+                const removed = await cloudClient.from('app_users').delete().eq('id', user.id);
+                if (removed.error) throw removed.error;
+              }
+            }
+            await clearLocalCacheAndReload();
           } catch (error) {
-            confirmBtn.disabled = false;
-            confirmBtn.textContent = 'موافقة وتأكيد الحذف';
-            showToast('تعذر تنظيف قاعدة البيانات؛ لم يكتمل الحذف', false);
+            console.error('Cloud database cleanup failed:', error);
+            button.disabled = false;
+            button.innerHTML = '<span class="block text-sm">نسخة احتياطية ثم حذف بيانات السحابة والبرنامج</span><span class="block text-[11px] text-rose-800 mt-1">يتطلب اتصالاً بالإنترنت وصلاحية المدير. سيُنزل نسخة كاملة أولاً، ثم تُحذف بيانات الجداول ويُحتفظ بحساب admin وemployee الأساسيين.</span>';
+            showToast('تعذر إكمال حذف قاعدة السحابة؛ تحقق من صلاحيات Supabase واتصال الإنترنت', false);
           }
         });
 
@@ -7494,18 +7736,18 @@
 
 
         updateSyncIndicatorUI();
-
         const savedSession = await idbGet('auth_session', 'current_user');
+        let startupUser = getDefaultEmployeeUser();
         if (savedSession && savedSession.id && ['admin', 'employee'].includes(savedSession.role)) {
           const latestUser = state.usersList.find(u => u.id === savedSession.id);
           if (latestUser ? latestUser.isActive !== false : savedSession.isActive !== false) {
-            await completeUserLogin(latestUser || savedSession);
-            openWelcomeModal();
-            return;
+            startupUser = latestUser || savedSession;
           }
         }
-        await completeUserLogin(getDefaultEmployeeUser());
         openWelcomeModal();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        await completeUserLogin(startupUser);
+        requestAnimationFrame(() => { initializeCloudSync().catch(error => console.warn('Background cloud initialization failed:', error)); });
       });
     })();
   </script>
