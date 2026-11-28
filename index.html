@@ -225,9 +225,10 @@
       color-scheme: dark;
     }
 
+    html { font-size: 17px; }
     html, body, select, input, textarea { color-scheme: inherit; }
     html, body { overscroll-behavior-y: none; }
-    body { touch-action: pan-x pan-y; }
+    body { touch-action: pan-x pan-y; font-size: 1rem; }
     * { font-family: 'Cairo', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
     .num-en, input[type="number" lang="en"], input[type="date" lang="en"], input[type="tel" lang="en"] {
       font-family: 'Inter', 'Cairo', sans-serif;
@@ -252,18 +253,18 @@
 
     .app-input {
       width: 100%;
-      min-height: 42px;
-      padding: 0.5rem 0.85rem;
+      min-height: 46px;
+      padding: 0.55rem 0.9rem;
       background-color: var(--surface);
       border: 1px solid var(--border);
       border-radius: 0.75rem;
-      font-size: 0.8125rem;
-      line-height: 1.4;
+      font-size: 0.94rem;
+      line-height: 1.45;
       color: var(--text-primary);
       transition: all 0.15s ease-in-out;
       outline: none;
     }
-    textarea.app-input { min-height: 76px; padding-top: 0.6rem; padding-bottom: 0.6rem; }
+    textarea.app-input { min-height: 80px; padding-top: 0.65rem; padding-bottom: 0.65rem; }
     .app-input:focus {
       background-color: var(--panel);
       border-color: var(--qatar-maroon);
@@ -279,18 +280,20 @@
       #backupCardsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .app-input[readonly] { background-color: var(--surface-alt); color: var(--text-muted); cursor: not-allowed; }
-    .app-label { display: block; font-weight: 400; color: var(--text-secondary); font-size: 0.75rem; margin-bottom: 0.35rem; }
+    .app-label { display: block; font-weight: 600; color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 0.35rem; }
     .app-btn {
-      min-height: 40px; padding: 0.5rem 1rem; border-radius: 0.75rem; font-size: 0.75rem; font-weight: 400;
-      display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
+      min-height: 44px; padding: 0.55rem 1.05rem; border-radius: 0.75rem; font-size: 0.9rem; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
       transition: all 0.15s ease-in-out; white-space: nowrap; cursor: pointer;
     }
     .app-btn:active { transform: scale(0.97); }
     .app-btn-sm {
-      min-height: 32px; padding: 0.35rem 0.75rem; border-radius: 0.625rem; font-size: 0.75rem; font-weight: 400;
-      display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem;
+      min-height: 36px; padding: 0.4rem 0.85rem; border-radius: 0.625rem; font-size: 0.85rem; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;
       transition: all 0.15s ease-in-out; white-space: nowrap; cursor: pointer;
     }
+    table th, table td { font-size: 15.5px; line-height: 1.5; }
+    nav .nav-btn, #headerNavDropdown .mobile-nav-btn, #navDropdownServicesMenu button, #navDropdownRequestsMenu button, #employeeBottomNav .emp-bottom-nav-btn { font-size: 0.96rem; }
 
     @media print {
       @page { size: A4 portrait; margin: 10mm; }
@@ -448,6 +451,8 @@
       border-top-color: #3f4656 !important;
     }
     html.dark #headerNavDropdown,
+    html.dark #navDropdownServicesMenu,
+    html.dark #navDropdownRequestsMenu,
     html.dark #globalActionMenu,
     html.dark .modal-backdrop > div,
     html.dark #loginScreen > div,
@@ -464,6 +469,7 @@
     html.dark #workshopsGrid > div,
     html.dark #needyCardsContainer > div,
     html.dark #donorsCardsContainer > div,
+    html.dark #selfRegCardsContainer > div,
     html.dark #repInteractiveCardsList > div,
     html.dark #repInteractiveCards > button,
     html.dark #beneficiariesTableWrapper,
@@ -471,12 +477,14 @@
     html.dark #workshopsTableWrapper,
     html.dark #needyTableWrapper,
     html.dark #donorsTableWrapper,
+    html.dark #selfRegTableWrapper,
     html.dark #repTableModeContainer,
     html.dark #noBeneficiariesMsg,
     html.dark #noAidMsg,
     html.dark #noWorkshopsMsg,
     html.dark #noNeedyMsg,
     html.dark #noDonorsMsg,
+    html.dark #noSelfRegMsg,
     html.dark #noApprovalsMsg,
     html.dark #noAdminActionsMsg,
     html.dark #noMyRequestsMsg,
@@ -623,6 +631,72 @@
     html.dark #welcomeModal > div > div:first-child {
       background-color: #6b112c !important;
     }
+    @keyframes curtainSlideDown {
+      from { opacity: 0; transform: translateY(-18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    #selfRegEditModal {
+      top: 0; left: 0; right: 0; bottom: 0; width: 100%;
+      background-color: var(--bg);
+      overflow-y: auto;
+      padding: 0;
+    }
+    #selfRegEditModal .selfreg-curtain-sheet {
+      width: 100%;
+      min-height: 100vh;
+      background-color: var(--panel);
+      color: var(--text-primary);
+      animation: curtainSlideDown 0.2s ease-out forwards;
+    }
+    #selfRegEditModal .selfreg-curtain-header,
+    #selfRegEditModal .selfreg-curtain-footer {
+      background-color: var(--surface-alt);
+      border-color: var(--border);
+      color: var(--text-primary);
+    }
+    #selfRegEditModal .selfreg-section-card {
+      background-color: var(--surface-alt);
+      border-color: var(--border);
+      color: var(--text-primary);
+    }
+    #selfRegEditModal .selfreg-member-row,
+    #selfRegEditModal .selfreg-radio-box,
+    #selfRegEditModal #selfRegNoMembersHint {
+      background-color: var(--panel);
+      border-color: var(--border);
+      color: var(--text-primary);
+    }
+    #selfRegEditModal .app-input {
+      background-color: var(--surface);
+      border-color: var(--border);
+      color: var(--text-primary);
+    }
+    html.dark #selfRegEditModal {
+      background-color: #1a1e24 !important;
+    }
+    html.dark #selfRegEditModal .selfreg-curtain-sheet {
+      background-color: #1f242d !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark #selfRegEditModal .selfreg-curtain-header,
+    html.dark #selfRegEditModal .selfreg-curtain-footer,
+    html.dark #selfRegEditModal .selfreg-section-card {
+      background-color: #2a303c !important;
+      border-color: #3f4656 !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark #selfRegEditModal .selfreg-member-row,
+    html.dark #selfRegEditModal .selfreg-radio-box,
+    html.dark #selfRegEditModal #selfRegNoMembersHint {
+      background-color: #1f242d !important;
+      border-color: #3f4656 !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark #selfRegEditModal .app-input {
+      background-color: #323846 !important;
+      border-color: #4b5563 !important;
+      color: #f1f5f9 !important;
+    }
   </style>
   <script>
     (function initTamkeenTheme() {
@@ -692,67 +766,45 @@
   <header id="appHeader" class="bg-white/90 backdrop-blur-md text-slate-800 border-b border-slate-200/80 border-t-4 border-t-rose-900 shadow-sm sticky top-0 z-30 transition-colors duration-200">
     <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
       <div class="relative flex items-center gap-2.5 min-w-0">
-        <button type="button" id="headerIconBox" title="قائمة التنقل والأقسام" aria-expanded="false" aria-controls="headerNavDropdown" class="bg-rose-50 text-rose-900 border border-rose-200/80 px-2.5 py-2 rounded-xl shrink-0 transition-colors cursor-pointer">
+        <button type="button" id="headerIconBox" title="لوحة التحكم والنشاط السريع (JH)" aria-expanded="false" aria-controls="headerNavDropdown" class="bg-rose-50 text-rose-900 border border-rose-200/80 px-2.5 py-2 rounded-xl shrink-0 transition-colors cursor-pointer">
           <span class="font-extrabold text-sm sm:text-base tracking-tight num-en">JH</span>
         </button>
-        <div id="headerNavDropdown" class="hidden fixed top-14 right-3 sm:absolute sm:top-full sm:right-0 sm:mt-2 w-72 max-w-[calc(100vw-1.5rem)] max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 border-t-4 border-t-rose-900 shadow-xl py-3 px-2 space-y-1 z-50 animate-fadeIn">
-          <button type="button" data-tab="dashboard" id="nav-mobile-dashboard" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-900 font-bold flex items-center gap-2.5 hover:bg-slate-50">
-            <span>الرئيسية</span>
-          </button>
-          <button type="button" data-tab="beneficiaries" id="nav-mobile-beneficiaries" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-slate-600 flex items-center gap-2.5 hover:bg-slate-50">
-            <span>المسجلين</span>
-          </button>
-          <button type="button" data-tab="aid" id="nav-mobile-aid" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-slate-600 flex items-center gap-2.5 hover:bg-slate-50">
-            <span>المساعدات</span>
-          </button>
-          <button type="button" data-tab="workshops" id="nav-mobile-workshops" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-slate-600 flex items-center gap-2.5 hover:bg-slate-50">
-            <span>التدريب</span>
-          </button>
-          <button type="button" data-tab="needy" id="nav-mobile-needy" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-slate-600 flex items-center gap-2.5 hover:bg-slate-50">
-            <span>الحالات</span>
-          </button>
-          <button type="button" data-tab="donors" id="nav-mobile-donors" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-slate-600 flex items-center gap-2.5 hover:bg-slate-50">
-            <span>المانحين</span>
-          </button>
-          <div class="my-1 border-t border-slate-200"></div>
-          <button type="button" data-tab="approvals" id="nav-mobile-approvals" class="admin-only mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-amber-700 flex items-center justify-between hover:bg-slate-50">
-            <span>الطلبات</span>
-            <span id="mobileMenuPendingBadge" class="hidden px-2 py-0.5 rounded-full border border-amber-400 text-amber-800 text-[10px] num-en">0</span>
-          </button>
-          <button type="button" data-tab="admin-actions" id="nav-mobile-admin-actions" class="admin-only mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-indigo-700 flex items-center gap-2 hover:bg-slate-50">
-            <span>حركات اليوم</span>
-          </button>
-          <button type="button" data-tab="reports" id="nav-mobile-reports" class="admin-only mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-indigo-700 flex items-center gap-2 hover:bg-slate-50">
-            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-            <span>التقارير</span>
-          </button>
-          <button type="button" data-tab="my-requests" id="nav-mobile-my-requests" class="employee-only hidden mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-sky-700 flex items-center justify-between hover:bg-slate-50">
-            <span>طلباتي المعلقة</span>
-            <span id="mobileMenuMyPendingBadge" class="hidden px-2 py-0.5 rounded-full border border-sky-400 text-sky-800 text-[10px] num-en">0</span>
-          </button>
-          <button type="button" data-tab="audit" id="nav-mobile-audit" class="admin-only mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-700 flex items-center gap-2.5 hover:bg-slate-50">
-            <span>سجل الرقابة (Audit Log)</span>
-          </button>
-          <div class="admin-only my-1 border-t border-slate-200"></div>
-          <div class="admin-only px-4 py-1 text-[11px] text-slate-400">إعدادات الإدارة</div>
-          <button type="button" data-tab="users" id="nav-mobile-users" class="admin-only mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-indigo-700 flex items-center gap-2.5 hover:bg-slate-50">
-            <span>المستخدمين</span>
-          </button>
-          <button type="button" data-tab="sync" id="nav-mobile-sync" class="mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-900 flex items-center gap-2.5 hover:bg-slate-50">
-            <span>البيانات</span>
-          </button>
-          <button type="button" data-tab="addons" id="nav-mobile-addons" class="admin-only mobile-nav-btn w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-indigo-700 flex items-center gap-2.5 hover:bg-slate-50">
-            <span>الملحقات والإضافات</span>
-          </button>
-          <div id="mobileMenuInstallDivider" class="hidden my-1 border-t border-slate-200"></div>
-          <button type="button" id="mobileMenuInstallBtn" class="hidden w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-900 flex items-center gap-2.5 hover:bg-rose-50">
-            <svg class="w-4 h-4 shrink-0 text-rose-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-            <span>تثبيت التطبيق على الجهاز</span>
-          </button>
-          <div class="admin-only my-1 border-t border-slate-200"></div>
-          <button type="button" id="mobileMenuLogoutBtn" class="hidden w-full px-4 py-3.5 text-right text-sm min-h-[46px] rounded-xl text-rose-700 flex items-center gap-2.5 hover:bg-slate-50">
-            <span>تسجيل الخروج</span>
-          </button>
+        <div id="headerNavDropdown" class="hidden fixed top-14 right-2 sm:absolute sm:top-full sm:right-0 sm:mt-2 w-[21.5rem] sm:w-[24rem] max-w-[calc(100vw-1rem)] overflow-visible bg-white rounded-2xl border border-slate-200 border-t-4 border-t-rose-900 shadow-xl p-3 space-y-2 z-50 animate-fadeIn">
+          <div class="flex items-center justify-between px-1 pb-1.5 border-b border-slate-200">
+            <span class="text-sm font-extrabold text-slate-800">مركز التحكم والنشاط (JH)</span>
+            <span class="text-xs text-slate-400 num-en">Quick Control</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" data-tab="admin-actions" id="nav-mobile-admin-actions" class="admin-only mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+              <span>حركة اليوم</span>
+            </button>
+            <button type="button" data-tab="reports" id="nav-mobile-reports" class="admin-only mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+              <span>التقارير</span>
+            </button>
+            <button type="button" data-tab="audit" id="nav-mobile-audit" class="admin-only mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-rose-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+              <span>سجل الرقابة</span>
+            </button>
+            <button type="button" data-tab="users" id="nav-mobile-users" class="admin-only mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+              <span>المستخدمين</span>
+            </button>
+            <button type="button" data-tab="sync" id="nav-mobile-sync" class="mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-rose-900 font-semibold flex items-center gap-2 hover:bg-slate-50">
+              <span>البيانات والنسخ</span>
+            </button>
+            <button type="button" data-tab="addons" id="nav-mobile-addons" class="admin-only mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+              <span>الملحقات والإضافات</span>
+            </button>
+            <button type="button" data-tab="my-requests" id="nav-mobile-my-requests" class="employee-only hidden col-span-2 mobile-nav-btn px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-sky-700 font-semibold flex items-center justify-between hover:bg-slate-50">
+              <span>طلباتي المعلقة</span>
+              <span id="mobileMenuMyPendingBadge" class="hidden px-2 py-0.5 rounded-full border border-sky-400 text-sky-800 text-xs num-en">0</span>
+            </button>
+            <button type="button" id="mobileMenuInstallBtn" class="hidden px-3 py-2.5 text-right text-sm rounded-xl border border-slate-200/80 text-rose-900 font-semibold flex items-center gap-1.5 hover:bg-rose-50">
+              <span>تثبيت التطبيق</span>
+            </button>
+            <button type="button" id="mobileMenuLogoutBtn" class="hidden px-3 py-2.5 text-right text-sm rounded-xl border border-rose-200 text-rose-700 font-semibold flex items-center gap-1.5 hover:bg-slate-50">
+              <span>تسجيل الخروج</span>
+            </button>
+          </div>
+          <div id="mobileMenuInstallDivider" class="hidden"></div>
         </div>
         <div class="truncate">
           <h1 id="headerBrandTitle" class="font-extrabold text-sm sm:text-lg leading-tight text-slate-900 truncate select-none">منصة التمكين المجتمعي</h1>
@@ -780,49 +832,60 @@
       </div>
     </div>
 
-    <!-- Desktop Navigation Only -->
-    <nav class="hidden md:flex max-w-7xl mx-auto px-4 border-t border-slate-200/70 overflow-x-auto no-scrollbar gap-1">
-      <button type="button" data-tab="dashboard" id="nav-desktop-dashboard" class="nav-btn px-2.5 lg:px-3 py-2.5 text-xs lg:text-sm font-bold border-b-2 border-rose-900 text-rose-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
+    <!-- Compact Top Navigation (Desktop & Mobile) -->
+    <nav class="flex flex-wrap items-center max-w-7xl mx-auto px-3 sm:px-4 border-t border-slate-200/70 gap-1 sm:gap-2 relative">
+      <button type="button" data-tab="dashboard" id="nav-desktop-dashboard" class="nav-btn px-2.5 lg:px-3 py-2.5 text-base font-bold border-b-2 border-rose-900 text-rose-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
         <span>لوحة التحكم</span>
       </button>
-      <button type="button" data-tab="beneficiaries" id="nav-desktop-beneficiaries" class="nav-btn px-2.5 lg:px-3 py-2.5 text-xs lg:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-        <span>المسجلين</span>
-      </button>
-      <button type="button" data-tab="aid" id="nav-desktop-aid" class="nav-btn px-2.5 lg:px-3 py-2.5 text-xs lg:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-        <span>المساعدات</span>
-      </button>
-      <button type="button" data-tab="workshops" id="nav-desktop-workshops" class="nav-btn px-2.5 lg:px-3 py-2.5 text-xs lg:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-        <span>التدريب</span>
-      </button>
-      <button type="button" data-tab="needy" id="nav-desktop-needy" class="nav-btn px-2.5 lg:px-3 py-2.5 text-xs lg:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
-        <span>الحالات</span>
-      </button>
-      <button type="button" data-tab="donors" id="nav-desktop-donors" class="nav-btn px-2.5 lg:px-3 py-2.5 text-xs lg:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-        <span>المانحين</span>
-      </button>
-      <button type="button" data-tab="approvals" id="nav-desktop-approvals" class="admin-only nav-btn px-3 py-2.5 text-xs lg:text-sm font-medium border-b-2 border-transparent text-amber-700 hover:text-amber-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-        <span>الطلبات</span>
-        <span id="desktopPendingBadge" class="hidden px-1.5 py-0.5 rounded-full border border-amber-400 text-amber-800 text-[10px] num-en">0</span>
-      </button>
-      <button type="button" data-tab="admin-actions" id="nav-desktop-admin-actions" class="admin-only nav-btn px-3 py-2.5 text-xs lg:text-sm font-medium border-b-2 border-transparent text-indigo-700 hover:text-indigo-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-        <span>حركات اليوم</span>
-      </button>
-      <button type="button" data-tab="reports" id="nav-desktop-reports" class="admin-only nav-btn px-3 py-2.5 text-xs lg:text-sm font-medium border-b-2 border-transparent text-indigo-700 hover:text-indigo-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-        <span>التقارير</span>
-      </button>
-      <button type="button" data-tab="audit" id="nav-desktop-audit" class="admin-only nav-btn px-3 py-2.5 text-xs lg:text-sm font-medium border-b-2 border-transparent text-rose-700 hover:text-rose-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
-        <span>سجل الرقابة</span>
-      </button>
-      <button type="button" data-tab="my-requests" id="nav-desktop-my-requests" class="employee-only hidden nav-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-sky-700 hover:text-sky-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
+
+      <!-- Dropdown 1: الإدارة والبرامج -->
+      <div class="relative">
+        <button type="button" id="navDropdownServicesBtn" aria-expanded="false" aria-controls="navDropdownServicesMenu" class="nav-dropdown-trigger px-2.5 lg:px-3 py-2.5 text-base font-medium border-b-2 border-transparent text-slate-700 hover:text-slate-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
+          <span>الإدارة والبرامج</span>
+          <svg class="w-4 h-4 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+        <div id="navDropdownServicesMenu" class="hidden absolute top-full right-0 mt-1 w-56 bg-white rounded-2xl border border-slate-200 border-t-4 border-t-rose-900 shadow-xl py-2 px-1.5 space-y-1 z-50 animate-fadeIn">
+          <button type="button" data-tab="beneficiaries" id="nav-desktop-beneficiaries" class="w-full px-3.5 py-2.5 text-right text-base rounded-xl text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+            <span>المسجلين</span>
+          </button>
+          <button type="button" data-tab="aid" id="nav-desktop-aid" class="w-full px-3.5 py-2.5 text-right text-base rounded-xl text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+            <span>المساعدات</span>
+          </button>
+          <button type="button" data-tab="workshops" id="nav-desktop-workshops" class="w-full px-3.5 py-2.5 text-right text-base rounded-xl text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+            <span>التدريب</span>
+          </button>
+          <button type="button" data-tab="needy" id="nav-desktop-needy" class="w-full px-3.5 py-2.5 text-right text-base rounded-xl text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+            <span>الحالات</span>
+          </button>
+          <button type="button" data-tab="donors" id="nav-desktop-donors" class="w-full px-3.5 py-2.5 text-right text-base rounded-xl text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+            <span>المانحين</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Dropdown 2: الطلبات والتسجيل -->
+      <div class="relative">
+        <button type="button" id="navDropdownRequestsBtn" aria-expanded="false" aria-controls="navDropdownRequestsMenu" class="nav-dropdown-trigger px-2.5 lg:px-3 py-2.5 text-base font-medium border-b-2 border-transparent text-slate-700 hover:text-slate-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
+          <span>الطلبات والتسجيل</span>
+          <span id="combinedRequestsBadge" class="hidden px-1.5 py-0.5 rounded-full border border-emerald-500 bg-emerald-50 text-emerald-800 text-xs font-bold num-en">0</span>
+          <svg class="w-4 h-4 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+        <div id="navDropdownRequestsMenu" class="hidden absolute top-full right-0 mt-1 w-60 bg-white rounded-2xl border border-slate-200 border-t-4 border-t-emerald-600 shadow-xl py-2 px-1.5 space-y-1 z-50 animate-fadeIn">
+          <button type="button" data-tab="approvals" id="nav-desktop-approvals" class="admin-only w-full px-3.5 py-2.5 text-right text-base rounded-xl text-amber-700 hover:bg-slate-50 flex items-center justify-between gap-2">
+            <span>الطلبات</span>
+            <span id="desktopPendingBadge" class="hidden px-2 py-0.5 rounded-full border border-amber-400 text-amber-800 text-xs font-bold num-en">0</span>
+          </button>
+          <button type="button" data-tab="self-registrations" id="nav-desktop-self-registrations" class="w-full px-3.5 py-2.5 text-right text-base rounded-xl text-emerald-700 hover:bg-slate-50 flex items-center justify-between gap-2">
+            <span>طلبات التسجيل</span>
+            <span id="desktopSelfRegBadge" class="hidden px-2 py-0.5 rounded-full border border-emerald-500 text-emerald-700 text-xs font-bold num-en">0</span>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" data-tab="my-requests" id="nav-desktop-my-requests" class="employee-only hidden nav-btn px-3 py-2.5 text-base font-medium border-b-2 border-transparent text-sky-700 hover:text-sky-900 flex items-center gap-1.5 whitespace-nowrap shrink-0">
         <span>طلباتي المعلقة</span>
-        <span id="desktopMyPendingBadge" class="hidden px-1.5 py-0.5 rounded-full border border-sky-400 text-sky-800 text-[10px] num-en">0</span>
+        <span id="desktopMyPendingBadge" class="hidden px-1.5 py-0.5 rounded-full border border-sky-400 text-sky-800 text-xs num-en">0</span>
       </button>
     </nav>
   </header>
@@ -965,12 +1028,12 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div class="space-y-1.5">
               <label class="app-label mb-0">من تاريخ:</label>
-              <input type="date" lang="en" id="repDateFrom" class="app-input text-xs num-en">
+              <input type="hidden" id="repDateFrom" class="split-date-input" data-year-min="2015" data-year-max="2030">
             </div>
 
             <div class="space-y-1.5">
               <label class="app-label mb-0">إلى تاريخ:</label>
-              <input type="date" lang="en" id="repDateTo" class="app-input text-xs num-en">
+              <input type="hidden" id="repDateTo" class="split-date-input" data-year-min="2015" data-year-max="2030">
             </div>
 
             <div class="space-y-1.5">
@@ -1706,6 +1769,61 @@
       </div>
     </section>
 
+    <!-- TAB: SELF REGISTRATIONS (STANDALONE) -->
+    <section id="tab-self-registrations" class="tab-content hidden space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-emerald-500 shadow-sm">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">طلبات التسجيل الذاتي</h2>
+          <p class="text-xs text-slate-500">مراجعة وتدقيق طلبات التسجيل الواردة من بوابة التسجيل الذاتي وترحيلها لسجل المسجلين</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <div class="inline-flex items-center rounded-xl border border-slate-300 bg-white p-0.5 text-xs">
+            <button type="button" id="selfRegModeTableBtn" class="app-btn-sm btn-active-emerald">جدول</button>
+            <button type="button" id="selfRegModeCardBtn" class="app-btn-sm border border-transparent text-slate-600">بطاقات</button>
+          </div>
+          <button type="button" id="selfRegRefreshBtn" class="app-btn border border-slate-300 text-slate-700">تحديث</button>
+          <button type="button" id="exportSelfRegExcelBtn" class="app-btn border border-emerald-600 text-emerald-700 shadow-sm" title="تصدير Excel كامل">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            <span>تصدير Excel كامل</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white/90 backdrop-blur-sm p-3.5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div id="selfRegStatusPills" class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button type="button" data-selfreg-status="pending" class="selfreg-pill app-btn-sm border border-amber-500 bg-amber-50 text-amber-800 font-bold">قيد الانتظار (<span id="selfRegCountPending" class="num-en">0</span>)</button>
+            <button type="button" data-selfreg-status="approved" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">مقبول (<span id="selfRegCountApproved" class="num-en">0</span>)</button>
+            <button type="button" data-selfreg-status="rejected" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">مرفوض (<span id="selfRegCountRejected" class="num-en">0</span>)</button>
+            <button type="button" data-selfreg-status="transferred" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">تم الترحيل للمسجلين (<span id="selfRegCountTransferred" class="num-en">0</span>)</button>
+            <button type="button" data-selfreg-status="all" class="selfreg-pill app-btn-sm border border-slate-300 text-slate-700">الكل (<span id="selfRegCountAll" class="num-en">0</span>)</button>
+          </div>
+          <div class="w-full sm:w-72">
+            <input type="text" id="selfRegSearchInput" placeholder="بحث بالاسم، الهوية، الهاتف، واتساب، الزوج/ة..." class="app-input text-xs">
+          </div>
+        </div>
+      </div>
+
+      <div id="selfRegTableWrapper" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-right whitespace-nowrap">
+            <thead class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
+              <tr>
+                <th class="p-3.5">الاسم الكامل</th>
+                <th class="p-3.5">رقم الهوية</th>
+                <th class="p-3.5">تاريخ الميلاد</th>
+                <th class="p-3.5">رقم الهاتف</th>
+                <th class="p-3.5 text-center">الإجراءات</th>
+              </tr>
+            </thead>
+            <tbody id="selfRegTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+      <div id="selfRegCardsContainer" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      <div id="noSelfRegMsg" class="hidden p-10 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">لا توجد طلبات تسجيل ذاتي مطابقة للبحث أو الفلتر المحدد.</div>
+    </section>
+
     <!-- TAB: ADMIN TODAY ACTIONS (STANDALONE) -->
     <section id="tab-admin-actions" class="tab-content hidden space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-indigo-500 shadow-sm">
@@ -1923,7 +2041,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
             <div><label class="app-label">نوع المساعدة:</label><select id="bulkAidType" class="app-input"><option value="عينية">مساعدة عينية</option><option value="مادية">مساعدة مادية</option></select></div>
             <div><label class="app-label">وصف المساعدة:</label><input type="text" id="bulkAidDesc" value="طرد غذائي متكامل" class="app-input"></div>
-            <div><label class="app-label">تاريخ التوزيع:</label><input type="date" lang="en" id="bulkAidDate" class="app-input num-en"></div>
+            <div><label class="app-label">تاريخ التوزيع:</label><input type="hidden" id="bulkAidDate" class="split-date-input" data-year-min="2015" data-year-max="2030"></div>
             <div><label class="app-label">الموظف المسلم:</label><input type="text" id="bulkAidStaff" value="لجنة التوزيع" class="app-input"></div>
           </div>
         </div>
@@ -1982,16 +2100,11 @@
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div><label class="app-label">رقم الهاتف الجوال</label><input type="tel" lang="en" id="benPhone" placeholder="059xxxxxxx" class="app-input num-en"></div>
-          <div><label class="app-label">تاريخ الميلاد</label><input type="date" lang="en" id="benDob" class="app-input num-en"></div>
+          <div><label class="app-label">تاريخ الميلاد</label><input type="hidden" id="benDob" class="split-date-input" data-year-min="1920"></div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div><label class="app-label">الحالة الاجتماعية</label><select id="benMaritalStatus" class="app-input"><option value="">-- غير محدد --</option><option value="متزوج">متزوج / رب أسرة</option><option value="أعزب">أعزب</option><option value="أرمل">أرمل / أرملة</option><option value="مطلق">مطلق / مطلقة</option><option value="مهجور">مهجور / أسرة منفصلة</option></select></div>
           <div><label class="app-label">أفراد الأسرة</label><input type="number" lang="en" id="benFamilyCount" min="1" max="30" placeholder="غير محدد" class="app-input num-en"></div>
-          <div>
-            <label class="app-label">المستوى التعليمي</label>
-            <select id="benEducation" class="app-input"><option value="">-- غير محدد --</option><option value="بكالوريوس">بكالوريوس / جامعي</option><option value="دبلوم">دبلوم متوسط / مهني</option><option value="ثانوي">ثانوي عام</option><option value="أساسي/إعدادي">أساسي / إعدادي</option><option value="ابتدائي">ابتدائي</option><option value="أمي">أمي</option><option value="دراسات عليا">ماجستير / دكتوراه</option><option value="custom">أخرى (كتابة يدوية)</option></select>
-            <input type="text" id="benEducationCustom" placeholder="اكتب المؤهل العلمي..." class="hidden mt-1.5 app-input bg-amber-50 border-amber-300">
-          </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div><label class="app-label">العنوان بالتفصيل</label><input type="text" id="benAddress" placeholder="المنطقة، الحي، المعلم..." class="app-input"></div>
@@ -2052,7 +2165,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label class="app-label">تاريخ التسليم *</label>
-            <input type="date" lang="en" id="aidDate" required class="app-input num-en">
+            <input type="hidden" id="aidDate" class="split-date-input" data-required="true" data-year-min="2015" data-year-max="2030">
           </div>
           <div>
             <label class="app-label">نوع المساعدة *</label>
@@ -2151,7 +2264,7 @@
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div><label class="app-label">تاريخ التنفيذ *</label><input type="date" lang="en" id="wsDate" required class="app-input num-en"></div>
+          <div><label class="app-label">تاريخ التنفيذ *</label><input type="hidden" id="wsDate" class="split-date-input" data-required="true" data-year-min="2015" data-year-max="2030"></div>
           <div><label class="app-label">مكان الانعقاد</label><input type="text" id="wsLocation" list="wsLocationsDatalist" placeholder="قاعة الجمعية" class="app-input"></div>
           <div><label class="app-label">عدد الحضور</label><input type="number" lang="en" id="wsAttendeeCount" min="0" readonly value="0" class="app-input num-en font-extrabold"></div>
         </div>
@@ -2375,7 +2488,7 @@
         <input type="hidden" id="tplEditId" value="new">
         <div><label class="app-label">اسم المساعدة *</label><input type="text" id="tplName" required placeholder="مثلاً: طرد غذائي شهري..." class="app-input"></div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div><label class="app-label">تاريخ الاعتماد *</label><input type="date" lang="en" id="tplDate" required class="app-input num-en"></div>
+          <div><label class="app-label">تاريخ الاعتماد *</label><input type="hidden" id="tplDate" class="split-date-input" data-required="true" data-year-min="2015" data-year-max="2030"></div>
           <div><label class="app-label">النوع *</label><select id="tplType" class="app-input"><option value="عينية">مساعدة عينية</option><option value="مادية">مساعدة مادية</option></select></div>
           <div><label class="app-label">القيمة / الكمية</label><input type="text" id="tplAmount" placeholder="مثلاً: 500 شيكل" class="app-input"></div>
         </div>
@@ -2764,7 +2877,7 @@
             <div><label class="app-label">اسم المدرب / الجهة *</label><input type="text" id="trNomTrainer" list="wsTrainersDatalist" placeholder="أ. أحمد خليل" class="app-input"></div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label class="app-label">تاريخ التنفيذ *</label><input type="date" lang="en" id="trNomDate" class="app-input num-en"></div>
+            <div><label class="app-label">تاريخ التنفيذ *</label><input type="hidden" id="trNomDate" class="split-date-input" data-year-min="2015" data-year-max="2030"></div>
             <div><label class="app-label">مكان الانعقاد</label><input type="text" id="trNomLocation" list="wsLocationsDatalist" placeholder="قاعة الجمعية" class="app-input"></div>
           </div>
           <div><label class="app-label">الجهة المانحة / المتبرع (اختياري)</label><input type="text" id="trNomDonorId" list="donorsDatalist" placeholder="اختر المانح أو اكتب اسمه يدوياً..." class="app-input"></div>
@@ -2842,6 +2955,198 @@
     </div>
   </div>
 
+  <!-- 23. Self-Registration Family Members Modal -->
+  <div id="selfRegFamilyModal" class="fixed inset-0 z-[70] flex items-center justify-center p-3 hidden modal-backdrop" data-modal="selfRegFamilyModal">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-fadeIn border border-slate-200 border-t-4 border-t-emerald-600">
+      <div class="bg-slate-50/90 text-slate-900 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 id="selfRegFamilyTitle" class="font-bold text-base">أفراد الأسرة والأبناء</h3>
+          <p id="selfRegFamilySubtitle" class="text-xs text-slate-500 mt-0.5">-</p>
+        </div>
+        <button type="button" data-close-modal="selfRegFamilyModal" class="text-slate-400 hover:text-slate-700 p-1">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs text-right">
+        <div id="selfRegSpouseBox" class="hidden p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+          <div class="font-bold text-slate-800">بيانات الزوج / الزوجة:</div>
+          <div id="selfRegSpouseDetails" class="text-slate-600 leading-relaxed">-</div>
+        </div>
+        <div id="selfRegFamilyList" class="space-y-2"></div>
+      </div>
+      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end">
+        <button type="button" data-close-modal="selfRegFamilyModal" class="app-btn border border-slate-300 text-slate-700">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 24. Self-Registration Full-Page Top Curtain Modal -->
+  <div id="selfRegEditModal" class="fixed inset-0 z-[70] hidden modal-backdrop" data-modal="selfRegEditModal">
+    <div class="selfreg-curtain-sheet w-full min-h-screen flex flex-col border-t-4 border-t-emerald-600">
+      <div class="selfreg-curtain-header px-4 sm:px-8 py-4 border-b">
+        <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
+          <div>
+            <h3 class="font-extrabold text-lg sm:text-xl flex flex-wrap items-center gap-2">
+              <span>بطاقة ملف الأسرة وطلب التسجيل</span>
+              <span id="selfRegCardTypeBadge" class="hidden px-2.5 py-0.5 rounded-full border border-indigo-400 bg-indigo-50 text-indigo-800 text-xs font-bold">طلب تعديل</span>
+              <span id="selfRegCardStatusBadge" class="px-2.5 py-0.5 rounded-full border text-xs font-bold">قيد الانتظار</span>
+            </h3>
+            <p class="text-sm text-slate-500 mt-0.5">مراجعة وتعديل كافة بيانات الأسرة والأبناء واتخاذ القرار مباشرة</p>
+          </div>
+          <button type="button" data-close-modal="selfRegEditModal" aria-label="إغلاق" class="text-slate-500 hover:text-rose-600 p-2 rounded-xl border border-slate-300 transition">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <form id="selfRegEditForm" class="max-w-5xl mx-auto w-full p-4 sm:p-8 space-y-6 text-right flex-1">
+        <input type="hidden" id="selfRegEditId" value="">
+        <input type="hidden" id="selfRegEditStatus" value="pending">
+
+        <!-- Section 1: Head of Family -->
+        <div class="selfreg-section-card p-4 sm:p-6 rounded-2xl border space-y-4">
+          <div class="flex items-center gap-2 border-b border-slate-200 pb-2.5">
+            <span class="w-7 h-7 rounded-lg bg-emerald-600 text-white font-bold text-sm flex items-center justify-center num-en">1</span>
+            <h4 class="font-extrabold text-base sm:text-lg">القسم الأول: بيانات رب الأسرة</h4>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="app-label">رقم الهوية (9 أرقام) *</label>
+              <input type="text" id="selfRegEditNationalId" required inputmode="numeric" maxlength="15" pattern="[0-9]{5,15}" class="app-input font-bold num-en text-base">
+            </div>
+            <div>
+              <label class="app-label">الاسم الكامل *</label>
+              <input type="text" id="selfRegEditFullName" required class="app-input text-base font-semibold">
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+            <div>
+              <label class="app-label">تاريخ الميلاد</label>
+              <input type="hidden" id="selfRegEditDob" class="split-date-input" data-year-min="1930" data-year-max="2026">
+            </div>
+            <div>
+              <label class="app-label">رقم الهاتف</label>
+              <input type="tel" lang="en" id="selfRegEditPhone" class="app-input num-en text-base">
+            </div>
+            <div>
+              <label class="app-label">رقم الواتساب</label>
+              <div class="flex items-center gap-2">
+                <input type="tel" lang="en" id="selfRegEditWhatsapp" class="app-input num-en text-base flex-1">
+                <a id="selfRegWhatsappLink" href="#" target="_blank" rel="noopener noreferrer" title="مراسلة عبر واتساب" class="hidden app-btn px-3 border border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 shrink-0 text-sm">واتساب</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 2: Spouse -->
+        <div class="selfreg-section-card p-4 sm:p-6 rounded-2xl border space-y-4">
+          <div class="flex items-center gap-2 border-b border-slate-200 pb-2.5">
+            <span class="w-7 h-7 rounded-lg bg-sky-600 text-white font-bold text-sm flex items-center justify-center num-en">2</span>
+            <h4 class="font-extrabold text-base sm:text-lg">القسم الثاني: الحالة الاجتماعية وبيانات الزوج / الزوجة</h4>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="app-label">الحالة الاجتماعية</label>
+              <select id="selfRegEditMaritalStatus" class="app-input text-base">
+                <option value="">-- اختر الحالة الاجتماعية --</option>
+                <option value="متزوج/متزوجة">متزوج/متزوجة</option>
+                <option value="أعزب/عزباء">أعزب/عزباء</option>
+                <option value="أرمل/أرملة">أرمل/أرملة</option>
+                <option value="مطلق/مطلقة">مطلق/مطلقة</option>
+                <option value="مهجور/ة">مهجور/ة</option>
+              </select>
+            </div>
+            <div>
+              <label class="app-label">هاتف الزوج / الزوجة (اختياري)</label>
+              <input type="tel" lang="en" id="selfRegEditSpousePhone" class="app-input num-en text-base">
+            </div>
+          </div>
+          <div id="selfRegEditSpouseSection" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-200/80">
+            <div>
+              <label class="app-label">اسم الزوج / الزوجة</label>
+              <input type="text" id="selfRegEditSpouseName" class="app-input text-base">
+            </div>
+            <div>
+              <label class="app-label">رقم هوية الزوج / الزوجة (9 أرقام)</label>
+              <input type="text" id="selfRegEditSpouseNationalId" inputmode="numeric" maxlength="15" class="app-input num-en text-base">
+            </div>
+            <div>
+              <label class="app-label">تاريخ ميلاد الزوج / الزوجة</label>
+              <input type="hidden" id="selfRegEditSpouseDob" class="split-date-input" data-year-min="1930" data-year-max="2026">
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 3: Family Members & Children -->
+        <div class="selfreg-section-card p-4 sm:p-6 rounded-2xl border space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-lg bg-amber-600 text-white font-bold text-sm flex items-center justify-center num-en">3</span>
+              <h4 class="font-extrabold text-base sm:text-lg">القسم الثالث: أفراد الأسرة والأبناء</h4>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="flex items-center gap-2">
+                <label class="app-label mb-0 whitespace-nowrap">إجمالي أفراد الأسرة:</label>
+                <input type="number" lang="en" id="selfRegEditFamilyCount" min="1" max="30" class="app-input num-en w-24 text-center font-bold">
+              </div>
+              <button type="button" id="selfRegAddMemberBtn" class="app-btn-sm border border-emerald-600 text-emerald-700 font-bold">+ إضافة فرد</button>
+            </div>
+          </div>
+          <div id="selfRegEditFamilyMembersList" class="space-y-3"></div>
+          <div id="selfRegNoMembersHint" class="hidden p-4 text-center text-slate-400 rounded-xl border border-dashed text-sm">لا يوجد أفراد مسجلون حالياً. اضغط «+ إضافة فرد» لإضافة عضو جديد.</div>
+        </div>
+
+        <!-- Section 4: Health & Address -->
+        <div class="selfreg-section-card p-4 sm:p-6 rounded-2xl border space-y-4">
+          <div class="flex items-center gap-2 border-b border-slate-200 pb-2.5">
+            <span class="w-7 h-7 rounded-lg bg-rose-700 text-white font-bold text-sm flex items-center justify-center num-en">4</span>
+            <h4 class="font-extrabold text-base sm:text-lg">القسم الرابع: الوضع الصحي والعنوان</h4>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="app-label">الوضع الصحي</label>
+              <div class="selfreg-radio-box flex items-center gap-4 min-h-[46px] px-3 rounded-xl border">
+                <label class="inline-flex items-center gap-2 cursor-pointer text-base">
+                  <input type="radio" name="selfRegHealthRadio" value="سليم" class="w-4 h-4 accent-emerald-600">
+                  <span>سليم</span>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer text-base">
+                  <input type="radio" name="selfRegHealthRadio" value="مريض / ذو إعاقة" class="w-4 h-4 accent-rose-600">
+                  <span>مريض / ذو إعاقة</span>
+                </label>
+              </div>
+            </div>
+            <div>
+              <label class="app-label">العنوان بالتفصيل</label>
+              <input type="text" id="selfRegEditAddress" class="app-input text-base">
+            </div>
+          </div>
+          <div id="selfRegEditHealthDetailsWrap" class="hidden">
+            <label class="app-label">تفاصيل الحالة الصحية / الإعاقة</label>
+            <input type="text" id="selfRegEditHealthDetails" placeholder="اذكر تفاصيل المرض المزمن أو نوع الإعاقة..." class="app-input text-base">
+          </div>
+          <div>
+            <label class="app-label">ملاحظات إضافية</label>
+            <textarea id="selfRegEditNotes" rows="3" class="app-input text-base"></textarea>
+          </div>
+        </div>
+      </form>
+
+      <!-- One-Click Action Footer -->
+      <div class="selfreg-curtain-footer px-4 sm:px-8 py-4 border-t">
+        <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+          <button type="button" data-close-modal="selfRegEditModal" class="app-btn border border-slate-300 text-slate-700">إغلاق</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="selfRegModalRejectBtn" class="app-btn border border-rose-500 text-rose-700">رفض الطلب</button>
+            <button type="submit" form="selfRegEditForm" class="app-btn border border-slate-500 text-slate-800">حفظ التعديلات</button>
+            <button type="button" id="selfRegSaveApproveBtn" class="app-btn border border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm">حفظ وقبول الطلب</button>
+            <button type="button" id="selfRegModalTransferBtn" class="app-btn border border-sky-600 bg-sky-600 text-white hover:bg-sky-700 shadow-sm">ترحيل للمسجلين</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 10. Toast -->
   <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[10001] hidden bg-white text-slate-900 border border-slate-200 border-t-4 border-t-emerald-600 text-xs px-4 py-2.5 rounded-2xl shadow-xl transition duration-300 flex items-center gap-2">
     <span id="toastIcon">✓</span>
@@ -2879,6 +3184,7 @@
         dashboard: QATAR_TAB_THEME, beneficiaries: QATAR_TAB_THEME, aid: QATAR_TAB_THEME,
         needy: QATAR_TAB_THEME, donors: QATAR_TAB_THEME, workshops: QATAR_TAB_THEME,
         addons: QATAR_TAB_THEME, sync: QATAR_TAB_THEME, approvals: QATAR_TAB_THEME,
+        'self-registrations': QATAR_TAB_THEME,
         'admin-actions': QATAR_TAB_THEME, reports: QATAR_TAB_THEME, 'my-requests': QATAR_TAB_THEME,
         users: QATAR_TAB_THEME, audit: QATAR_TAB_THEME
       };
@@ -2907,6 +3213,10 @@
         beneficiaries: [],
         aidRecords: [],
         pendingRequests: [],
+        selfRegistrations: [],
+        selfRegStatusFilter: 'pending',
+        selfRegSearch: '',
+        selfRegViewMode: 'table',
         auditLogs: [],
         usersList: [],
         currentUser: null,
@@ -3286,6 +3596,7 @@
           ['donors', state.donors],
           ['customLookups', state.customLookups],
           ['pendingRequests', state.pendingRequests],
+          ['selfRegistrations', state.selfRegistrations],
           ['auditLogs', state.auditLogs],
           ['usersList', state.usersList]
         ];
@@ -3294,9 +3605,9 @@
       }
 
       async function loadStateFromIndexedDB() {
-        const keys = ['beneficiaries', 'aidRecords', 'workshops', 'aidTemplates', 'trainers', 'needyFamilies', 'donors', 'customLookups', 'pendingRequests', 'auditLogs', 'usersList'];
+        const keys = ['beneficiaries', 'aidRecords', 'workshops', 'aidTemplates', 'trainers', 'needyFamilies', 'donors', 'customLookups', 'pendingRequests', 'selfRegistrations', 'auditLogs', 'usersList'];
         const vals = await Promise.all(keys.map(k => idbGet('app_data', k)));
-        const [ben, aid, ws, tpl, trn, needy, dnr, lkp, reqs, logs, usrs] = vals;
+        const [ben, aid, ws, tpl, trn, needy, dnr, lkp, reqs, selfRegs, logs, usrs] = vals;
         state.beneficiaries = Array.isArray(ben) ? ben : [];
         state.aidRecords = Array.isArray(aid) ? aid : [];
         state.workshops = Array.isArray(ws) ? ws : [];
@@ -3306,6 +3617,7 @@
         state.donors = Array.isArray(dnr) ? dnr : [];
         state.customLookups = lkp && typeof lkp === 'object' ? lkp : JSON.parse(JSON.stringify(DEFAULT_LOOKUPS));
         state.pendingRequests = Array.isArray(reqs) ? reqs : [];
+        state.selfRegistrations = Array.isArray(selfRegs) ? selfRegs : [];
         state.auditLogs = Array.isArray(logs) ? logs : [];
         state.usersList = Array.isArray(usrs) ? usrs : [];
 
@@ -3377,7 +3689,7 @@
 
       const SUPABASE_URL = 'https://gpkxanlxqzeczqfsjuee.supabase.co';
       const SUPABASE_ANON_KEY = 'sb_publishable_XBPTuhX4qA_o2GcC16S06g_jKZqF0EJ';
-      const SUPABASE_TABLES = ['app_users', 'beneficiaries', 'aid_records', 'workshops', 'needy_families', 'donors', 'aid_templates', 'trainers', 'app_settings', 'pending_requests', 'audit_logs'];
+      const SUPABASE_TABLES = ['app_users', 'beneficiaries', 'aid_records', 'workshops', 'needy_families', 'donors', 'aid_templates', 'trainers', 'app_settings', 'pending_requests', 'self_registrations', 'audit_logs'];
       const CLOUD_TABLES = {
         app_users: { stateKey: 'usersList', pk: 'id', columns: 'id,username,password_hash,full_name,role,is_active,created_at' },
         beneficiaries: { stateKey: 'beneficiaries', pk: 'national_id', columns: 'national_id,full_name,phone,dob,marital_status,family_count,education,address,health_status,notes,created_by,created_by_name,created_at,updated_by,updated_by_name,updated_at' },
@@ -3388,6 +3700,7 @@
         aid_templates: { stateKey: 'aidTemplates', pk: 'id', columns: 'id,name,date,type,amount,notes' },
         trainers: { stateKey: 'trainers', pk: 'id', columns: 'id,name,specialty,phone,notes' },
         pending_requests: { stateKey: 'pendingRequests', pk: 'id', columns: 'id,request_type,national_id,old_data,new_data,submitted_by_id,submitted_by_name,submitted_at,status,reviewed_by_name,reviewed_at,review_note' },
+        self_registrations: { stateKey: 'selfRegistrations', pk: 'id', columns: '*' },
         audit_logs: { stateKey: 'auditLogs', pk: 'id', columns: 'id,action_type,entity_type,entity_id,summary,actor_id,actor_name,actor_role,created_at' },
         app_settings: { stateKey: 'customLookups', pk: 'key', columns: 'key,value' }
       };
@@ -3405,18 +3718,62 @@
         for (const key of keys) if (obj && obj[key] !== undefined) return obj[key];
         return undefined;
       }
+      function toIntOrNull(val) {
+        if (val === '' || val === null || val === undefined) return null;
+        const n = parseInt(toEnDigits(String(val)).trim(), 10);
+        return Number.isFinite(n) ? n : null;
+      }
       function toCloudRow(table, obj) {
         if (!obj) return null;
         if (table === 'app_settings') return { key: 'custom_lookups', value: obj.value || obj };
         if (table === 'app_users') return { id: obj.id, username: obj.username, password_hash: cloudPick(obj, 'passwordHash', 'password_hash'), full_name: cloudPick(obj, 'fullName', 'full_name'), role: obj.role, is_active: cloudPick(obj, 'isActive', 'is_active') !== false, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
-        if (table === 'beneficiaries') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), full_name: cloudPick(obj, 'fullName', 'full_name'), phone: obj.phone || '', dob: obj.dob || '', marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '', family_count: cloudPick(obj, 'familyCount', 'family_count') ?? null, education: obj.education || '', address: obj.address || '', health_status: cloudPick(obj, 'healthStatus', 'health_status') || '', notes: obj.notes || '', created_by: cloudPick(obj, 'createdBy', 'created_by') || null, created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null, updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
+        if (table === 'beneficiaries') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), full_name: cloudPick(obj, 'fullName', 'full_name'), phone: obj.phone || '', dob: obj.dob || '', marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '', family_count: toIntOrNull(cloudPick(obj, 'familyCount', 'family_count')), education: obj.education || '', address: obj.address || '', health_status: cloudPick(obj, 'healthStatus', 'health_status') || '', notes: obj.notes || '', created_by: cloudPick(obj, 'createdBy', 'created_by') || null, created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null, updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
         if (table === 'aid_records') return { id: obj.id, national_id: cloudPick(obj, 'nationalId', 'national_id'), beneficiary_name: cloudPick(obj, 'beneficiaryName', 'beneficiary_name') || '', beneficiary_phone: cloudPick(obj, 'beneficiaryPhone', 'beneficiary_phone') || '', type: obj.type || '', date: obj.date || '', aid_name: cloudPick(obj, 'aidName', 'aid_name') || '', template_id: cloudPick(obj, 'templateId', 'template_id') || null, description: obj.description || '', amount: obj.amount || '', staff: obj.staff || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, notes: obj.notes || '' };
-        if (table === 'workshops') return { id: obj.id, title: obj.title || '', trainer: obj.trainer || '', date: obj.date || '', location: obj.location || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, attendee_count: cloudPick(obj, 'attendeeCount', 'attendee_count') || 0, attendee_ids: cloudPick(obj, 'attendeeIds', 'attendee_ids') || [] };
+        if (table === 'workshops') return { id: obj.id, title: obj.title || '', trainer: obj.trainer || '', date: obj.date || '', location: obj.location || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, attendee_count: toIntOrNull(cloudPick(obj, 'attendeeCount', 'attendee_count')) ?? 0, attendee_ids: cloudPick(obj, 'attendeeIds', 'attendee_ids') || [] };
         if (table === 'needy_families') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), difficulty_level: cloudPick(obj, 'difficultyLevel', 'difficulty_level') || '', added_date: cloudPick(obj, 'addedDate', 'added_date') || todayISO() };
         if (table === 'donors') return { id: obj.id, name: obj.name || '', type: obj.type || '', phone: obj.phone || '', address: obj.address || '', notes: obj.notes || '' };
         if (table === 'aid_templates') return { id: obj.id, name: obj.name || '', date: obj.date || '', type: obj.type || '', amount: obj.amount || '', notes: obj.notes || '' };
         if (table === 'trainers') return { id: obj.id, name: obj.name || '', specialty: obj.specialty || '', phone: obj.phone || '', notes: obj.notes || '' };
         if (table === 'pending_requests') return { id: obj.id, request_type: cloudPick(obj, 'requestType', 'request_type'), national_id: cloudPick(obj, 'nationalId', 'national_id') || '', old_data: cloudPick(obj, 'oldData', 'old_data') ?? null, new_data: cloudPick(obj, 'newData', 'new_data') ?? null, submitted_by_id: cloudPick(obj, 'submittedById', 'submitted_by_id') || '', submitted_by_name: cloudPick(obj, 'submittedByName', 'submitted_by_name') || '', submitted_at: cloudPick(obj, 'submittedAt', 'submitted_at') || nowDateTimeEn(), status: obj.status || 'pending', reviewed_by_name: cloudPick(obj, 'reviewedByName', 'reviewed_by_name') || '', reviewed_at: cloudPick(obj, 'reviewedAt', 'reviewed_at') || '', review_note: cloudPick(obj, 'reviewNote', 'review_note') || '' };
+        if (table === 'self_registrations') {
+          const base = {
+            id: (obj.id === '' || obj.id === undefined) ? null : obj.id,
+            national_id: cloudPick(obj, 'nationalId', 'national_id') || '',
+            full_name: cloudPick(obj, 'fullName', 'full_name') || '',
+            phone: obj.phone || '',
+            whatsapp: obj.whatsapp || '',
+            dob: obj.dob || '',
+            marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '',
+            family_count: toIntOrNull(cloudPick(obj, 'familyCount', 'family_count')),
+            family_size: toIntOrNull(cloudPick(obj, 'familyCount', 'family_count', 'family_size')),
+            address: obj.address || '',
+            health_status: cloudPick(obj, 'healthStatus', 'health_status') || '',
+            health_details: cloudPick(obj, 'healthDetails', 'health_details') || '',
+            notes: obj.notes || '',
+            spouse_name: cloudPick(obj, 'spouseName', 'spouse_name') || '',
+            spouse_national_id: cloudPick(obj, 'spouseNationalId', 'spouse_national_id', 'spouse_id') || '',
+            spouse_id: cloudPick(obj, 'spouseNationalId', 'spouse_national_id', 'spouse_id') || '',
+            spouse_dob: cloudPick(obj, 'spouseDob', 'spouse_dob') || '',
+            spouse_phone: cloudPick(obj, 'spousePhone', 'spouse_phone') || '',
+            family_members: cloudPick(obj, 'familyMembers', 'family_members') || [],
+            request_type: cloudPick(obj, 'requestType', 'request_type') || 'new',
+            status: obj.status || 'pending'
+          };
+          if (Array.isArray(obj._rawKeys) && obj._rawKeys.length) {
+            const filtered = {};
+            obj._rawKeys.forEach(k => {
+              if (base[k] !== undefined) filtered[k] = base[k];
+              else if (obj._raw && obj._raw[k] !== undefined) filtered[k] = obj._raw[k];
+            });
+            ['family_count', 'family_size'].forEach(k => {
+              if (k in filtered) filtered[k] = toIntOrNull(filtered[k]);
+            });
+            if (base.id !== undefined && base.id !== null) filtered.id = base.id;
+            if (base.status !== undefined) filtered.status = base.status;
+            return filtered;
+          }
+          return base;
+        }
         if (table === 'audit_logs') return { id: obj.id, action_type: cloudPick(obj, 'actionType', 'action_type'), entity_type: cloudPick(obj, 'entityType', 'entity_type'), entity_id: String(cloudPick(obj, 'entityId', 'entity_id') || ''), summary: obj.summary || '', actor_id: cloudPick(obj, 'actorId', 'actor_id') || '', actor_name: cloudPick(obj, 'actorName', 'actor_name') || '', actor_role: cloudPick(obj, 'actorRole', 'actor_role') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
         return obj;
       }
@@ -3431,6 +3788,37 @@
         if (table === 'aid_templates') return { id: row.id, name: row.name || '', date: row.date || '', type: row.type || '', amount: row.amount || '', notes: row.notes || '' };
         if (table === 'trainers') return { id: row.id, name: row.name || '', specialty: row.specialty || '', phone: row.phone || '', notes: row.notes || '' };
         if (table === 'pending_requests') return { id: row.id, requestType: row.request_type, nationalId: row.national_id || '', oldData: row.old_data, newData: row.new_data, submittedById: row.submitted_by_id || '', submittedByName: row.submitted_by_name || '', submittedAt: row.submitted_at || '', status: row.status || 'pending', reviewedByName: row.reviewed_by_name || '', reviewedAt: row.reviewed_at || '', reviewNote: row.review_note || '' };
+        if (table === 'self_registrations') {
+          let members = row.family_members ?? row.familyMembers ?? [];
+          if (typeof members === 'string') { try { members = JSON.parse(members); } catch (e) { members = []; } }
+          if (!Array.isArray(members)) members = [];
+          const spouseObj = (row.spouse && typeof row.spouse === 'object') ? row.spouse : null;
+          return {
+            id: row.id,
+            nationalId: row.national_id || row.nationalId || '',
+            fullName: row.full_name || row.fullName || '',
+            phone: row.phone || '',
+            whatsapp: row.whatsapp || row.whatsapp_number || '',
+            dob: row.dob || row.birth_date || '',
+            maritalStatus: row.marital_status || row.maritalStatus || '',
+            familyCount: row.family_count ?? row.familyCount ?? row.family_size ?? '',
+            address: row.address || '',
+            healthStatus: row.health_status || row.healthStatus || '',
+            healthDetails: row.health_details || row.healthDetails || '',
+            notes: row.notes || '',
+            spouseName: row.spouse_name || row.spouseName || (spouseObj ? (spouseObj.name || spouseObj.full_name || '') : (typeof row.spouse === 'string' ? row.spouse : '')),
+            spouseNationalId: row.spouse_national_id || row.spouseNationalId || row.spouse_id || (spouseObj ? (spouseObj.national_id || spouseObj.nationalId || '') : ''),
+            spouseDob: row.spouse_dob || row.spouseDob || (spouseObj ? (spouseObj.dob || '') : ''),
+            spousePhone: row.spouse_phone || row.spousePhone || (spouseObj ? (spouseObj.phone || '') : ''),
+            familyMembers: members,
+            requestType: row.request_type || row.requestType || 'new',
+            status: row.status || 'pending',
+            createdAt: row.created_at || row.createdAt || '',
+            updatedAt: row.updated_at || row.updatedAt || '',
+            _rawKeys: Object.keys(row || {}),
+            _raw: row
+          };
+        }
         if (table === 'audit_logs') return { id: row.id, actionType: row.action_type || '', entityType: row.entity_type || '', entityId: row.entity_id || '', summary: row.summary || '', actorId: row.actor_id || '', actorName: row.actor_name || '', actorRole: row.actor_role || '', createdAt: row.created_at || '' };
         return row;
       }
@@ -3460,6 +3848,14 @@
           try {
             const queue = await idbQueueAll();
             for (const item of queue) {
+              if (item.record && typeof item.record === 'object') {
+                ['familyCount', 'family_count', 'familySize', 'family_size', 'attendeeCount', 'attendee_count'].forEach(k => {
+                  if (item.record[k] === '' || item.record[k] === undefined) {
+                    if (k in item.record) item.record[k] = null;
+                  }
+                });
+                if (item.record.id === '') item.record.id = null;
+              }
               let result;
               if (item.operation === 'delete') result = await cloudClient.from(item.table).delete().eq(item.pk, item.pkValue);
               else result = await cloudClient.from(item.table).upsert([toCloudRow(item.table, item.record)], { onConflict: item.pk });
@@ -3544,7 +3940,7 @@
 
       function cloudStateRows() {
         const rows = {
-          app_users: state.usersList || [], beneficiaries: state.beneficiaries || [], aid_records: state.aidRecords || [], workshops: state.workshops || [], needy_families: state.needyFamilies || [], donors: state.donors || [], aid_templates: state.aidTemplates || [], trainers: state.trainers || [], pending_requests: state.pendingRequests || [], audit_logs: state.auditLogs || [], app_settings: [{ key: 'custom_lookups', value: state.customLookups || {} }]
+          app_users: state.usersList || [], beneficiaries: state.beneficiaries || [], aid_records: state.aidRecords || [], workshops: state.workshops || [], needy_families: state.needyFamilies || [], donors: state.donors || [], aid_templates: state.aidTemplates || [], trainers: state.trainers || [], pending_requests: state.pendingRequests || [], self_registrations: state.selfRegistrations || [], audit_logs: state.auditLogs || [], app_settings: [{ key: 'custom_lookups', value: state.customLookups || {} }]
         };
         return JSON.parse(JSON.stringify(rows));
       }
@@ -3798,6 +4194,27 @@
           activeDesktop.classList.add('font-bold');
         }
 
+        const servicesTabs = ['beneficiaries', 'aid', 'workshops', 'needy', 'donors'];
+        const requestsTabs = ['approvals', 'self-registrations'];
+        const svcBtn = document.getElementById('navDropdownServicesBtn');
+        const reqBtn = document.getElementById('navDropdownRequestsBtn');
+        if (svcBtn) {
+          const isSvc = servicesTabs.includes(tabId);
+          svcBtn.classList.toggle('border-rose-900', isSvc);
+          svcBtn.classList.toggle('text-rose-900', isSvc);
+          svcBtn.classList.toggle('font-bold', isSvc);
+          svcBtn.classList.toggle('border-transparent', !isSvc);
+          svcBtn.classList.toggle('text-slate-700', !isSvc);
+        }
+        if (reqBtn) {
+          const isReq = requestsTabs.includes(tabId);
+          reqBtn.classList.toggle('border-rose-900', isReq);
+          reqBtn.classList.toggle('text-rose-900', isReq);
+          reqBtn.classList.toggle('font-bold', isReq);
+          reqBtn.classList.toggle('border-transparent', !isReq);
+          reqBtn.classList.toggle('text-slate-700', !isReq);
+        }
+
         document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
           Object.values(TAB_THEMES).forEach(t => btn.classList.remove(t.mobileText));
           btn.classList.remove('font-bold');
@@ -3829,6 +4246,7 @@
         if (tabId === 'dashboard') runAdvancedReport();
         if (tabId === 'sync' || tabId === 'addons') renderAddons();
         if (tabId === 'approvals') renderApprovalsView();
+        if (tabId === 'self-registrations') renderSelfRegistrationsView();
         if (tabId === 'admin-actions') renderAdminActionsReportView();
         if (tabId === 'my-requests') renderMyRequestsView();
         if (tabId === 'users') renderUsersView();
@@ -3849,6 +4267,20 @@
         if (dashAlert && dashCount) {
           dashCount.textContent = toEnDigits(String(pendingCount));
           dashAlert.classList.toggle('hidden', state.role !== 'admin' || pendingCount === 0);
+        }
+
+        const selfRegPendingCount = (state.selfRegistrations || []).filter(r => (r.status || 'pending') === 'pending').length;
+        ['mobileMenuSelfRegBadge', 'desktopSelfRegBadge'].forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.textContent = toEnDigits(String(selfRegPendingCount));
+          el.classList.toggle('hidden', selfRegPendingCount === 0);
+        });
+        const combinedBadge = document.getElementById('combinedRequestsBadge');
+        if (combinedBadge) {
+          const combinedCount = (state.role === 'admin' ? pendingCount : 0) + selfRegPendingCount;
+          combinedBadge.textContent = toEnDigits(String(combinedCount));
+          combinedBadge.classList.toggle('hidden', combinedCount === 0);
         }
 
         if (state.currentUser) {
@@ -3893,6 +4325,7 @@
         renderAddons();
         runAdvancedReport();
         updatePendingBadges();
+        renderSelfRegistrationsView();
         if (state.currentTab === 'approvals') renderApprovalsView();
         if (state.currentTab === 'admin-actions') renderAdminActionsReportView();
         if (state.currentTab === 'my-requests') renderMyRequestsView();
@@ -3981,6 +4414,477 @@
         closeGlobalActionMenu();
         const empUser = getDefaultEmployeeUser();
         await completeUserLogin(empUser);
+      }
+
+      // ---------- Self Registrations (طلبات التسجيل الذاتي) ----------
+      const SELF_REG_STATUS_META = {
+        pending: { label: 'قيد الانتظار', cls: 'border-amber-400 text-amber-800 bg-amber-50' },
+        approved: { label: 'مقبول', cls: 'border-emerald-500 text-emerald-800 bg-emerald-50' },
+        rejected: { label: 'مرفوض', cls: 'border-rose-400 text-rose-800 bg-rose-50' },
+        transferred: { label: 'تم الترحيل للمسجلين', cls: 'border-sky-500 text-sky-800 bg-sky-50' }
+      };
+
+      function formatFamilyMemberText(m) {
+        if (!m || typeof m !== 'object') return String(m || '');
+        const name = m.full_name || m.fullName || m.name || '-';
+        const rel = m.relation || m.relationship || m.kinship || '';
+        const nid = m.national_id || m.nationalId || '';
+        const dobOrAge = m.dob || m.birth_date || (m.age !== undefined && m.age !== '' ? `العمر: ${m.age}` : '');
+        const health = m.health_status || m.healthStatus || m.health || '';
+        const parts = [rel, dobOrAge, nid ? `هوية: ${nid}` : '', health].filter(Boolean);
+        return parts.length ? `${name} (${parts.join(' - ')})` : name;
+      }
+
+      function getFilteredSelfRegistrations() {
+        const list = Array.isArray(state.selfRegistrations) ? state.selfRegistrations : [];
+        const statusFilter = state.selfRegStatusFilter || 'pending';
+        const q = normAr(state.selfRegSearch || '');
+        return list.filter(r => {
+          const st = r.status || 'pending';
+          if (statusFilter !== 'all' && st !== statusFilter) return false;
+          if (!q) return true;
+          const membersText = Array.isArray(r.familyMembers) ? r.familyMembers.map(formatFamilyMemberText).join(' ') : '';
+          const haystack = normAr([
+            r.nationalId, r.fullName, r.phone, r.whatsapp, r.address,
+            r.spouseName, r.spouseNationalId, r.spousePhone, r.notes, membersText
+          ].join(' '));
+          return haystack.includes(q);
+        });
+      }
+
+      function setSelfRegViewMode(mode) {
+        state.selfRegViewMode = mode === 'cards' ? 'cards' : 'table';
+        const tblBtn = document.getElementById('selfRegModeTableBtn');
+        const cardBtn = document.getElementById('selfRegModeCardBtn');
+        const tblWrap = document.getElementById('selfRegTableWrapper');
+        const cardWrap = document.getElementById('selfRegCardsContainer');
+        if (tblBtn && cardBtn) {
+          if (state.selfRegViewMode === 'cards') {
+            cardBtn.className = 'app-btn-sm btn-active-emerald';
+            tblBtn.className = 'app-btn-sm border border-transparent text-slate-600';
+          } else {
+            tblBtn.className = 'app-btn-sm btn-active-emerald';
+            cardBtn.className = 'app-btn-sm border border-transparent text-slate-600';
+          }
+        }
+        const hasRows = (getFilteredSelfRegistrations().length > 0);
+        if (tblWrap) tblWrap.classList.toggle('hidden', !hasRows || state.selfRegViewMode !== 'table');
+        if (cardWrap) cardWrap.classList.toggle('hidden', !hasRows || state.selfRegViewMode !== 'cards');
+      }
+
+      function renderSelfRegistrationsView() {
+        const all = Array.isArray(state.selfRegistrations) ? state.selfRegistrations : [];
+        const counts = { pending: 0, approved: 0, rejected: 0, transferred: 0, all: all.length };
+        all.forEach(r => {
+          const st = r.status || 'pending';
+          if (counts[st] !== undefined) counts[st]++;
+        });
+        const countMap = {
+          pending: 'selfRegCountPending',
+          approved: 'selfRegCountApproved',
+          rejected: 'selfRegCountRejected',
+          transferred: 'selfRegCountTransferred',
+          all: 'selfRegCountAll'
+        };
+        Object.entries(countMap).forEach(([k, elId]) => {
+          const el = document.getElementById(elId);
+          if (el) el.textContent = toEnDigits(String(counts[k] || 0));
+        });
+
+        const activeFilter = state.selfRegStatusFilter || 'pending';
+        document.querySelectorAll('#selfRegStatusPills .selfreg-pill').forEach(btn => {
+          const isAct = btn.dataset.selfregStatus === activeFilter;
+          btn.className = isAct
+            ? 'selfreg-pill app-btn-sm border border-emerald-600 bg-emerald-50 text-emerald-800 font-bold'
+            : 'selfreg-pill app-btn-sm border border-slate-300 text-slate-700';
+        });
+
+        const tbody = document.getElementById('selfRegTableBody');
+        const cardsEl = document.getElementById('selfRegCardsContainer');
+        const wrapper = document.getElementById('selfRegTableWrapper');
+        const noMsg = document.getElementById('noSelfRegMsg');
+        if (!tbody || !wrapper || !noMsg) return;
+
+        const filtered = getFilteredSelfRegistrations();
+        if (!filtered.length) {
+          tbody.innerHTML = '';
+          if (cardsEl) cardsEl.innerHTML = '';
+          wrapper.classList.add('hidden');
+          if (cardsEl) cardsEl.classList.add('hidden');
+          noMsg.classList.remove('hidden');
+          return;
+        }
+        noMsg.classList.add('hidden');
+        wrapper.classList.toggle('hidden', state.selfRegViewMode !== 'table');
+        if (cardsEl) cardsEl.classList.toggle('hidden', state.selfRegViewMode !== 'cards');
+
+        const buildMenuAttr = (r, st) => {
+          const ridStr = String(r.id ?? '');
+          const isTransferred = st === 'transferred';
+          const actions = [{ action: 'selfreg-edit', id: ridStr, label: 'فتح البطاقة / تعديل', type: 'edit' }];
+          if (!isTransferred && st !== 'approved') actions.push({ action: 'selfreg-approve', id: ridStr, label: 'قبول الطلب', type: 'view' });
+          if (!isTransferred && st !== 'rejected') actions.push({ action: 'selfreg-reject', id: ridStr, label: 'رفض الطلب', type: 'delete' });
+          if (!isTransferred) actions.push({ action: 'selfreg-transfer', id: ridStr, label: 'ترحيل للمسجلين', type: 'view' });
+          return encodeURIComponent(JSON.stringify(actions));
+        };
+
+        const dotsSvg = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a1.75 1.75 0 110-3.5 1.75 1.75 0 010 3.5zm0 5.75a1.75 1.75 0 110-3.5 1.75 1.75 0 010 3.5zm0 5.75a1.75 1.75 0 110-3.5 1.75 1.75 0 010 3.5z"/></svg>';
+
+        tbody.innerHTML = filtered.map(r => {
+          const st = r.status || 'pending';
+          const meta = SELF_REG_STATUS_META[st] || SELF_REG_STATUS_META.pending;
+          const isUpdateReq = (r.requestType || r.request_type) === 'update';
+          const updateBadgeHtml = isUpdateReq ? '<span class="inline-block mr-1.5 px-2 py-0.5 rounded-full border border-indigo-400 bg-indigo-50 text-indigo-800 text-[11px] font-bold">طلب تعديل</span>' : '';
+          const statusPillHtml = `<span class="inline-block mr-1.5 px-2 py-0.5 rounded-full border text-[11px] font-bold ${meta.cls}">${meta.label}</span>`;
+          const menuData = buildMenuAttr(r, st);
+
+          return `<tr class="hover:bg-slate-50/70 transition-colors">
+            <td class="p-3.5 font-semibold text-slate-900"><span>${escapeHtml(r.fullName || '-')}</span>${updateBadgeHtml}${statusPillHtml}</td>
+            <td class="p-3.5 font-bold num-en text-slate-900">${escapeHtml(toEnDigits(r.nationalId || '-'))}</td>
+            <td class="p-3.5 num-en text-slate-700">${escapeHtml(toEnDigits(r.dob || '-'))}</td>
+            <td class="p-3.5 num-en text-slate-800">${escapeHtml(toEnDigits(r.phone || '-'))}</td>
+            <td class="p-3.5 text-center">
+              <button type="button" data-menu-actions="${menuData}" aria-label="خيارات الطلب" class="inline-flex items-center justify-center p-2.5 rounded-xl text-slate-600 hover:bg-slate-100 transition">${dotsSvg}</button>
+            </td>
+          </tr>`;
+        }).join('');
+
+        if (cardsEl) {
+          cardsEl.innerHTML = filtered.map(r => {
+            const st = r.status || 'pending';
+            const meta = SELF_REG_STATUS_META[st] || SELF_REG_STATUS_META.pending;
+            const isUpdateReq = (r.requestType || r.request_type) === 'update';
+            const updateBadgeHtml = isUpdateReq ? '<span class="inline-block px-2 py-0.5 rounded-full border border-indigo-400 bg-indigo-50 text-indigo-800 text-[11px] font-bold">طلب تعديل</span>' : '';
+            const statusPillHtml = `<span class="inline-block px-2 py-0.5 rounded-full border text-[11px] font-bold ${meta.cls}">${meta.label}</span>`;
+            const menuData = buildMenuAttr(r, st);
+
+            return `<div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-bold text-base text-slate-900">${escapeHtml(r.fullName || '-')}</span>
+                  ${updateBadgeHtml}
+                  ${statusPillHtml}
+                </div>
+                <div class="text-sm text-slate-700 space-y-1">
+                  <div><span class="text-slate-500">رقم الهوية:</span> <span class="font-bold num-en text-slate-900">${escapeHtml(toEnDigits(r.nationalId || '-'))}</span></div>
+                  <div><span class="text-slate-500">تاريخ الميلاد:</span> <span class="num-en text-slate-800">${escapeHtml(toEnDigits(r.dob || '-'))}</span></div>
+                  <div><span class="text-slate-500">رقم الهاتف:</span> <span class="num-en text-slate-800">${escapeHtml(toEnDigits(r.phone || '-'))}</span></div>
+                </div>
+              </div>
+              <div class="shrink-0 flex items-start justify-end pl-1">
+                <button type="button" data-menu-actions="${menuData}" aria-label="خيارات الطلب" class="inline-flex items-center justify-center p-2.5 -m-1 rounded-xl text-slate-600 hover:bg-slate-100 transition">${dotsSvg}</button>
+              </div>
+            </div>`;
+          }).join('');
+        }
+      }
+
+      function openSelfRegFamilyModal(id) {
+        const r = (state.selfRegistrations || []).find(x => String(x.id) === String(id));
+        if (!r) return;
+        document.getElementById('selfRegFamilyTitle').textContent = `أفراد الأسرة والأبناء — ${r.fullName || ''}`;
+        document.getElementById('selfRegFamilySubtitle').textContent = `رقم الهوية: ${toEnDigits(r.nationalId || '-')} | عدد أفراد الأسرة المسجل: ${toEnDigits(String(r.familyCount || 0))}`;
+
+        const spouseBox = document.getElementById('selfRegSpouseBox');
+        const spouseDetails = document.getElementById('selfRegSpouseDetails');
+        const spouseParts = [
+          r.spouseName ? `الاسم: ${r.spouseName}` : '',
+          r.spouseNationalId ? `رقم الهوية: ${toEnDigits(r.spouseNationalId)}` : '',
+          r.spousePhone ? `الهاتف: ${toEnDigits(r.spousePhone)}` : ''
+        ].filter(Boolean);
+        if (spouseParts.length) {
+          spouseBox.classList.remove('hidden');
+          spouseDetails.textContent = spouseParts.join(' | ');
+        } else {
+          spouseBox.classList.add('hidden');
+        }
+
+        const listEl = document.getElementById('selfRegFamilyList');
+        const members = Array.isArray(r.familyMembers) ? r.familyMembers : [];
+        if (!members.length) {
+          listEl.innerHTML = '<div class="p-6 text-center text-slate-400 bg-slate-50 rounded-xl border border-slate-200">لا توجد بيانات لأفراد الأسرة أو الأبناء في هذا الطلب.</div>';
+        } else {
+          listEl.innerHTML = `<div class="overflow-x-auto border border-slate-200 rounded-xl"><table class="w-full text-right text-xs"><thead class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200"><tr><th class="p-2.5">#</th><th class="p-2.5">الاسم</th><th class="p-2.5">صلة القرابة</th><th class="p-2.5">رقم الهوية</th><th class="p-2.5">تاريخ الميلاد / العمر</th><th class="p-2.5">الوضع الصحي / ملاحظات</th></tr></thead><tbody class="divide-y divide-slate-100">${members.map((m, idx) => {
+            const obj = (m && typeof m === 'object') ? m : { name: String(m || '') };
+            const name = obj.full_name || obj.fullName || obj.name || '-';
+            const rel = obj.relation || obj.relationship || obj.kinship || '-';
+            const nid = toEnDigits(obj.national_id || obj.nationalId || '-');
+            const dobAge = toEnDigits(obj.dob || obj.birth_date || (obj.age !== undefined && obj.age !== '' ? `${obj.age} سنة` : '-'));
+            const health = obj.health_status || obj.healthStatus || obj.health || obj.notes || '-';
+            return `<tr><td class="p-2.5 num-en text-slate-500">${idx + 1}</td><td class="p-2.5 font-semibold text-slate-900">${escapeHtml(name)}</td><td class="p-2.5 text-slate-700">${escapeHtml(rel)}</td><td class="p-2.5 num-en text-slate-700">${escapeHtml(nid)}</td><td class="p-2.5 num-en text-slate-700">${escapeHtml(dobAge)}</td><td class="p-2.5 text-slate-600">${escapeHtml(health)}</td></tr>`;
+          }).join('')}</tbody></table></div>`;
+        }
+        openModal('selfRegFamilyModal');
+      }
+
+      function syncSelfRegWhatsappLink() {
+        const link = document.getElementById('selfRegWhatsappLink');
+        const input = document.getElementById('selfRegEditWhatsapp');
+        if (!link || !input) return;
+        let digits = toEnDigits(input.value || '').replace(/[^\d]/g, '');
+        if (digits.startsWith('05') && digits.length === 10) digits = '970' + digits.slice(1);
+        else if (digits.startsWith('00')) digits = digits.slice(2);
+        if (digits.length >= 7) {
+          link.href = `https://wa.me/${digits}`;
+          link.classList.remove('hidden');
+        } else {
+          link.href = '#';
+          link.classList.add('hidden');
+        }
+      }
+
+      function toggleSelfRegSpouseSection() {
+        const sel = document.getElementById('selfRegEditMaritalStatus');
+        const sec = document.getElementById('selfRegEditSpouseSection');
+        if (!sel || !sec) return;
+        const val = (sel.value || '').trim();
+        const isMarried = val.includes('متزوج');
+        sec.classList.toggle('hidden', !isMarried);
+      }
+
+      function toggleSelfRegHealthDetails() {
+        const checked = document.querySelector('input[name="selfRegHealthRadio"]:checked');
+        const wrap = document.getElementById('selfRegEditHealthDetailsWrap');
+        if (!wrap) return;
+        wrap.classList.toggle('hidden', !checked || checked.value === 'سليم');
+      }
+
+      function addSelfRegMemberRow(member = {}) {
+        const listEl = document.getElementById('selfRegEditFamilyMembersList');
+        const hintEl = document.getElementById('selfRegNoMembersHint');
+        if (!listEl) return;
+        const row = document.createElement('div');
+        row.className = 'selfreg-member-row p-3.5 rounded-xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-12 gap-3 items-end';
+        const nameVal = member.full_name || member.fullName || member.name || '';
+        const nidVal = toEnDigits(member.national_id || member.nationalId || '');
+        const dobVal = toEnDigits(member.dob || member.birth_date || '');
+        row.innerHTML = `
+          <div class="sm:col-span-4">
+            <label class="app-label">الاسم الكامل</label>
+            <input type="text" class="app-input selfreg-m-name" value="${escapeHtml(nameVal)}" placeholder="اسم الفرد">
+          </div>
+          <div class="sm:col-span-3">
+            <label class="app-label">رقم الهوية (9 أرقام)</label>
+            <input type="text" inputmode="numeric" maxlength="15" class="app-input num-en selfreg-m-nid" value="${escapeHtml(nidVal)}" placeholder="400000000">
+          </div>
+          <div class="sm:col-span-4">
+            <label class="app-label">تاريخ الميلاد</label>
+            <input type="hidden" class="split-date-input selfreg-m-dob" data-year-min="1930" data-year-max="2026" value="${escapeHtml(dobVal)}">
+          </div>
+          <div class="sm:col-span-1 flex justify-end">
+            <button type="button" class="selfreg-m-del app-btn-sm border border-rose-400 text-rose-700 w-full sm:w-auto">حذف</button>
+          </div>
+        `;
+        listEl.appendChild(row);
+        if (typeof window.__tamkeenInitSplitDates === 'function') window.__tamkeenInitSplitDates(row);
+        if (hintEl) hintEl.classList.add('hidden');
+      }
+
+      function openSelfRegEditModal(id) {
+        const r = (state.selfRegistrations || []).find(x => String(x.id) === String(id));
+        if (!r) return;
+        document.getElementById('selfRegEditId').value = String(r.id);
+        const st = r.status || 'pending';
+        document.getElementById('selfRegEditStatus').value = st;
+
+        const meta = SELF_REG_STATUS_META[st] || SELF_REG_STATUS_META.pending;
+        const statusBadge = document.getElementById('selfRegCardStatusBadge');
+        if (statusBadge) {
+          statusBadge.textContent = meta.label;
+          statusBadge.className = `px-2.5 py-0.5 rounded-full border text-xs font-bold ${meta.cls}`;
+        }
+        const typeBadge = document.getElementById('selfRegCardTypeBadge');
+        if (typeBadge) typeBadge.classList.toggle('hidden', (r.requestType || r.request_type) !== 'update');
+
+        document.getElementById('selfRegEditNationalId').value = toEnDigits(r.nationalId || '');
+        document.getElementById('selfRegEditFullName').value = r.fullName || '';
+        document.getElementById('selfRegEditDob').value = toEnDigits(r.dob || '');
+        document.getElementById('selfRegEditPhone').value = toEnDigits(r.phone || '');
+        document.getElementById('selfRegEditWhatsapp').value = toEnDigits(r.whatsapp || '');
+        syncSelfRegWhatsappLink();
+
+        const mSel = document.getElementById('selfRegEditMaritalStatus');
+        const rawMarital = (r.maritalStatus || '').trim();
+        let mappedMarital = rawMarital;
+        if (rawMarital === 'متزوج' || rawMarital === 'متزوجة') mappedMarital = 'متزوج/متزوجة';
+        else if (rawMarital === 'أعزب' || rawMarital === 'عزباء') mappedMarital = 'أعزب/عزباء';
+        else if (rawMarital === 'أرمل' || rawMarital === 'أرملة') mappedMarital = 'أرمل/أرملة';
+        else if (rawMarital === 'مطلق' || rawMarital === 'مطلقة') mappedMarital = 'مطلق/مطلقة';
+        else if (rawMarital === 'مهجور' || rawMarital === 'مهجورة') mappedMarital = 'مهجور/ة';
+        if (mappedMarital && !Array.from(mSel.options).some(o => o.value === mappedMarital)) {
+          const opt = document.createElement('option');
+          opt.value = mappedMarital; opt.textContent = mappedMarital;
+          mSel.appendChild(opt);
+        }
+        mSel.value = mappedMarital;
+        toggleSelfRegSpouseSection();
+
+        document.getElementById('selfRegEditSpouseName').value = r.spouseName || '';
+        document.getElementById('selfRegEditSpouseNationalId').value = toEnDigits(r.spouseNationalId || '');
+        document.getElementById('selfRegEditSpouseDob').value = toEnDigits(r.spouseDob || '');
+        document.getElementById('selfRegEditSpousePhone').value = toEnDigits(r.spousePhone || '');
+        document.getElementById('selfRegEditFamilyCount').value = r.familyCount !== '' && r.familyCount != null ? toEnDigits(String(r.familyCount)) : '';
+
+        const listEl = document.getElementById('selfRegEditFamilyMembersList');
+        const hintEl = document.getElementById('selfRegNoMembersHint');
+        listEl.innerHTML = '';
+        const members = Array.isArray(r.familyMembers) ? r.familyMembers : [];
+        if (members.length) {
+          members.forEach(m => addSelfRegMemberRow(m));
+          if (hintEl) hintEl.classList.add('hidden');
+        } else {
+          if (hintEl) hintEl.classList.remove('hidden');
+        }
+
+        const rawHealth = (r.healthStatus || '').trim();
+        const isHealthy = !rawHealth || rawHealth === 'سليم' || rawHealth === 'سليم والحمد لله';
+        const radios = document.querySelectorAll('input[name="selfRegHealthRadio"]');
+        radios.forEach(rad => { rad.checked = isHealthy ? (rad.value === 'سليم') : (rad.value !== 'سليم'); });
+        document.getElementById('selfRegEditHealthDetails').value = r.healthDetails || (!isHealthy ? rawHealth : '');
+        toggleSelfRegHealthDetails();
+
+        document.getElementById('selfRegEditAddress').value = r.address || '';
+        document.getElementById('selfRegEditNotes').value = r.notes || '';
+
+        const isTransferred = st === 'transferred';
+        document.getElementById('selfRegModalRejectBtn')?.classList.toggle('hidden', isTransferred || st === 'rejected');
+        document.getElementById('selfRegSaveApproveBtn')?.classList.toggle('hidden', isTransferred);
+        document.getElementById('selfRegModalTransferBtn')?.classList.toggle('hidden', isTransferred);
+
+        openModal('selfRegEditModal');
+        window.scrollTo({ top: 0 });
+        const modalEl = document.getElementById('selfRegEditModal');
+        if (modalEl) modalEl.scrollTop = 0;
+      }
+
+      function saveSelfRegEditForm(e, overrideStatus = null) {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        const id = document.getElementById('selfRegEditId').value;
+        const r = (state.selfRegistrations || []).find(x => String(x.id) === String(id));
+        if (!r) return false;
+        const form = document.getElementById('selfRegEditForm');
+        if (form && !form.reportValidity()) return false;
+
+        r.nationalId = toEnDigits(document.getElementById('selfRegEditNationalId').value).trim();
+        r.fullName = document.getElementById('selfRegEditFullName').value.trim();
+        r.dob = toEnDigits(document.getElementById('selfRegEditDob').value).trim();
+        r.phone = toEnDigits(document.getElementById('selfRegEditPhone').value).trim();
+        r.whatsapp = toEnDigits(document.getElementById('selfRegEditWhatsapp').value).trim();
+        r.maritalStatus = document.getElementById('selfRegEditMaritalStatus').value.trim();
+        r.spouseName = document.getElementById('selfRegEditSpouseName').value.trim();
+        r.spouseNationalId = toEnDigits(document.getElementById('selfRegEditSpouseNationalId').value).trim();
+        r.spouseDob = toEnDigits(document.getElementById('selfRegEditSpouseDob').value).trim();
+        r.spousePhone = toEnDigits(document.getElementById('selfRegEditSpousePhone').value).trim();
+
+        const fcRaw = document.getElementById('selfRegEditFamilyCount').value.trim();
+        r.familyCount = fcRaw !== '' ? parseInt(toEnDigits(fcRaw), 10) : '';
+
+        const memberRows = Array.from(document.querySelectorAll('#selfRegEditFamilyMembersList .selfreg-member-row'));
+        r.familyMembers = memberRows.map(row => ({
+          full_name: row.querySelector('.selfreg-m-name')?.value.trim() || '',
+          national_id: toEnDigits(row.querySelector('.selfreg-m-nid')?.value || '').trim(),
+          dob: toEnDigits(row.querySelector('.selfreg-m-dob')?.value || '').trim()
+        })).filter(m => m.full_name || m.national_id || m.dob);
+
+        const healthChecked = document.querySelector('input[name="selfRegHealthRadio"]:checked');
+        r.healthStatus = healthChecked ? healthChecked.value : 'سليم';
+        r.healthDetails = r.healthStatus === 'سليم' ? '' : (document.getElementById('selfRegEditHealthDetails').value.trim());
+        r.address = document.getElementById('selfRegEditAddress').value.trim();
+        r.notes = document.getElementById('selfRegEditNotes').value.trim();
+        if (overrideStatus) r.status = overrideStatus;
+        r.updatedAt = nowDateTimeEn();
+
+        const actionSummary = overrideStatus === 'approved'
+          ? `حفظ وقبول طلب التسجيل الذاتي: ${r.fullName} (${r.nationalId})`
+          : `تعديل بطاقة طلب التسجيل الذاتي: ${r.fullName} (${r.nationalId})`;
+        recordAuditLog('update', 'self_registrations', r.id, actionSummary);
+        closeModal('selfRegEditModal');
+        refreshAllViews();
+        showToast(overrideStatus === 'approved' ? 'تم حفظ التعديلات وقبول الطلب بنجاح' : 'تم حفظ تعديلات بطاقة الأسرة بنجاح');
+        return true;
+      }
+
+      function updateSelfRegStatus(id, newStatus) {
+        const r = (state.selfRegistrations || []).find(x => String(x.id) === String(id));
+        if (!r) return;
+        if (r.status === 'transferred') { showToast('لا يمكن تغيير حالة طلب تم ترحيله بالفعل', false); return; }
+        r.status = newStatus;
+        r.updatedAt = nowDateTimeEn();
+        const label = (SELF_REG_STATUS_META[newStatus] && SELF_REG_STATUS_META[newStatus].label) || newStatus;
+        recordAuditLog('status', 'self_registrations', r.id, `تغيير حالة طلب التسجيل الذاتي (${r.fullName}) إلى: ${label}`);
+        refreshAllViews();
+        showToast(`تم تحديث حالة الطلب إلى: ${label}`);
+      }
+
+      function transferSelfRegToBeneficiary(id) {
+        const r = (state.selfRegistrations || []).find(x => String(x.id) === String(id));
+        if (!r) return;
+        if (r.status === 'transferred') { showToast('تم ترحيل هذا الطلب مسبقاً', false); return; }
+        const nid = toEnDigits(String(r.nationalId || '')).trim();
+        if (!nid) { showToast('لا يمكن الترحيل: رقم الهوية مفقود في الطلب', false); return; }
+        const duplicate = state.beneficiaries.some(b => toEnDigits(String(b.nationalId || '')).trim() === nid);
+        if (duplicate) {
+          showToast(`رقم الهوية (${nid}) مسجل مسبقاً في سجل المسجلين؛ تم منع التكرار`, false);
+          return;
+        }
+        const nowStr = nowDateTimeEn();
+        const actorId = state.currentUser ? state.currentUser.id : 'system';
+        const actorName = state.currentUser ? state.currentUser.fullName : 'النظام';
+        const newBen = {
+          nationalId: nid,
+          fullName: r.fullName || '',
+          phone: toEnDigits(r.phone || ''),
+          dob: toEnDigits(r.dob || ''),
+          maritalStatus: r.maritalStatus || '',
+          familyCount: parseInt(toEnDigits(String(r.familyCount ?? r.family_size ?? '')), 10) || 1,
+          education: r.education || '',
+          address: r.address || '',
+          healthStatus: r.healthStatus || '',
+          notes: r.notes || '',
+          createdBy: actorId,
+          createdByName: actorName,
+          createdAt: nowStr,
+          updatedBy: actorId,
+          updatedByName: actorName,
+          updatedAt: nowStr
+        };
+        state.beneficiaries.unshift(newBen);
+        r.status = 'transferred';
+        r.updatedAt = nowStr;
+        recordAuditLog('transfer', 'self_registrations', r.id, `ترحيل طلب التسجيل الذاتي (${newBen.fullName} - ${nid}) إلى سجل المسجلين`);
+        refreshAllViews();
+        showToast('تم ترحيل المستفيد إلى سجل المسجلين بنجاح');
+      }
+
+      function exportSelfRegExcel(list) {
+        const headers = [
+          'رقم الهوية', 'الاسم', 'نوع الطلب', 'الهاتف', 'الواتساب', 'تاريخ الميلاد',
+          'الحالة الاجتماعية', 'بيانات الزوج/ة',
+          'عدد أفراد الأسرة', 'أفراد الأسرة',
+          'العنوان', 'الوضع الصحي', 'ملاحظات', 'حالة الطلب', 'تاريخ التسجيل'
+        ];
+        const rows = list.map(r => {
+          const membersStr = Array.isArray(r.familyMembers) && r.familyMembers.length
+            ? r.familyMembers.map(formatFamilyMemberText).join(' | ')
+            : '';
+          const spouseStr = [
+            r.spouseName ? `الاسم: ${r.spouseName}` : '',
+            r.spouseNationalId ? `الهوية: ${toEnDigits(r.spouseNationalId)}` : '',
+            r.spouseDob ? `الميلاد: ${toEnDigits(r.spouseDob)}` : '',
+            r.spousePhone ? `الهاتف: ${toEnDigits(r.spousePhone)}` : ''
+          ].filter(Boolean).join(' | ');
+          const reqTypeLabel = (r.requestType || r.request_type) === 'update' ? 'تعديل' : 'جديد';
+          const healthFull = [r.healthStatus, r.healthDetails].filter(Boolean).join(' - ');
+          const statusLabel = (SELF_REG_STATUS_META[r.status || 'pending'] || SELF_REG_STATUS_META.pending).label;
+          return [
+            r.nationalId || '', r.fullName || '', reqTypeLabel, r.phone || '', r.whatsapp || '', r.dob || '',
+            r.maritalStatus || '', spouseStr,
+            r.familyCount ?? '', membersStr,
+            r.address || '', healthFull, r.notes || '', statusLabel, r.createdAt || ''
+          ];
+        });
+        downloadNativeExcel(headers, rows, `طلبات_التسجيل_الذاتي_${todayISO()}`, 'طلبات التسجيل الذاتي');
+        showToast('تم تصدير كشف طلبات التسجيل الذاتي الكامل (.xlsx)');
       }
 
       // ---------- Approvals (Maker-Checker) ----------
@@ -4445,7 +5349,6 @@
         document.getElementById('beneficiaryForm').reset();
 
         const nidInput = document.getElementById('benNationalId');
-        document.getElementById('benEducationCustom').classList.add('hidden');
         document.getElementById('benHealthStatusCustom').classList.add('hidden');
         const benNeedyWrap = document.getElementById('benNeedyDifficultyWrap'), benNeedySel = document.getElementById('benNeedyDifficultySelect');
         if (benNeedyWrap) benNeedyWrap.classList.add('hidden');
@@ -4469,11 +5372,6 @@
           benNeedySel.value = d.difficultyLevel || '';
           benNeedyWrap.classList.remove('hidden');
         }
-
-        const eduSelect = document.getElementById('benEducation'), eduCustom = document.getElementById('benEducationCustom');
-        if (!d.education || d.education === '-') { eduSelect.value = ''; }
-        else if (STANDARD_EDUS.includes(d.education) || (state.customLookups.education || []).includes(d.education)) eduSelect.value = d.education;
-        else { eduSelect.value = 'custom'; eduCustom.value = d.education || ''; eduCustom.classList.remove('hidden'); }
 
         const healthSelect = document.getElementById('benHealthStatus'), healthCustom = document.getElementById('benHealthStatusCustom');
         if (!d.healthStatus || d.healthStatus === '-') { healthSelect.value = ''; }
@@ -4938,7 +5836,6 @@
         document.getElementById('benEditingRequestId').value = '';
 
         const nidInput = document.getElementById('benNationalId');
-        document.getElementById('benEducationCustom').classList.add('hidden');
         document.getElementById('benHealthStatusCustom').classList.add('hidden');
         const benNeedyWrap = document.getElementById('benNeedyDifficultyWrap'), benNeedySel = document.getElementById('benNeedyDifficultySelect');
         if (benNeedyWrap) benNeedyWrap.classList.add('hidden');
@@ -4947,7 +5844,6 @@
           document.getElementById('beneficiaryModalTitle').textContent = 'إضافة مستفيد جديد';
           document.getElementById('benEditMode').value = 'new'; nidInput.readOnly = false;
           document.getElementById('benMaritalStatus').value = '';
-          document.getElementById('benEducation').value = '';
           document.getElementById('benHealthStatus').value = '';
           document.getElementById('benFamilyCount').value = '';
         } else {
@@ -4967,10 +5863,6 @@
 
             benNeedyWrap.classList.remove('hidden');
           }
-          const eduSelect = document.getElementById('benEducation'), eduCustom = document.getElementById('benEducationCustom');
-          if (!b.education || b.education === '-') { eduSelect.value = ''; }
-          else if (STANDARD_EDUS.includes(b.education) || (state.customLookups.education || []).includes(b.education)) eduSelect.value = b.education;
-          else { eduSelect.value = 'custom'; eduCustom.value = b.education || ''; eduCustom.classList.remove('hidden'); }
           const healthSelect = document.getElementById('benHealthStatus'), healthCustom = document.getElementById('benHealthStatusCustom');
           if (!b.healthStatus || b.healthStatus === '-') { healthSelect.value = ''; }
           else if (STANDARD_HEALTHS.includes(b.healthStatus) || (state.customLookups.health || []).includes(b.healthStatus)) healthSelect.value = b.healthStatus;
@@ -4992,8 +5884,8 @@
         const familyCount = famRaw ? (parseInt(famRaw, 10) || '') : '';
         const address = document.getElementById('benAddress').value.trim();
         const notes = document.getElementById('benNotes').value.trim();
-        let education = document.getElementById('benEducation').value;
-        if (education === 'custom') education = document.getElementById('benEducationCustom').value.trim();
+        const existingBenForEdu = editMode !== 'new' ? state.beneficiaries.find(b => b.nationalId === editMode) : null;
+        const education = existingBenForEdu ? (existingBenForEdu.education || '') : '';
         let healthStatus = document.getElementById('benHealthStatus').value;
         if (healthStatus === 'custom') healthStatus = document.getElementById('benHealthStatusCustom').value.trim();
 
@@ -6850,10 +7742,23 @@
             return;
           }
 
+          const closeAllHeaderMenus = (exceptMenuId = null) => {
+            [
+              ['headerNavDropdown', 'headerIconBox'],
+              ['navDropdownServicesMenu', 'navDropdownServicesBtn'],
+              ['navDropdownRequestsMenu', 'navDropdownRequestsBtn']
+            ].forEach(([menuId, btnId]) => {
+              if (menuId === exceptMenuId) return;
+              document.getElementById(menuId)?.classList.add('hidden');
+              document.getElementById(btnId)?.setAttribute('aria-expanded', 'false');
+            });
+          };
+
           const headerToggle = e.target.closest('#headerIconBox');
           if (headerToggle) {
             e.stopPropagation();
             const dd = document.getElementById('headerNavDropdown');
+            closeAllHeaderMenus('headerNavDropdown');
             if (dd) {
               const willShow = dd.classList.contains('hidden');
               dd.classList.toggle('hidden', !willShow);
@@ -6861,21 +7766,36 @@
             }
             return;
           }
-          if (!e.target.closest('#headerNavDropdown')) {
-            const dd = document.getElementById('headerNavDropdown');
-            const hb = document.getElementById('headerIconBox');
-            if (dd && !dd.classList.contains('hidden')) {
-              dd.classList.add('hidden');
-              if (hb) hb.setAttribute('aria-expanded', 'false');
+          const svcToggle = e.target.closest('#navDropdownServicesBtn');
+          if (svcToggle) {
+            e.stopPropagation();
+            const dd = document.getElementById('navDropdownServicesMenu');
+            closeAllHeaderMenus('navDropdownServicesMenu');
+            if (dd) {
+              const willShow = dd.classList.contains('hidden');
+              dd.classList.toggle('hidden', !willShow);
+              svcToggle.setAttribute('aria-expanded', willShow ? 'true' : 'false');
             }
+            return;
+          }
+          const reqToggle = e.target.closest('#navDropdownRequestsBtn');
+          if (reqToggle) {
+            e.stopPropagation();
+            const dd = document.getElementById('navDropdownRequestsMenu');
+            closeAllHeaderMenus('navDropdownRequestsMenu');
+            if (dd) {
+              const willShow = dd.classList.contains('hidden');
+              dd.classList.toggle('hidden', !willShow);
+              reqToggle.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+            }
+            return;
+          }
+          if (!e.target.closest('#headerNavDropdown') && !e.target.closest('#navDropdownServicesMenu') && !e.target.closest('#navDropdownRequestsMenu')) {
+            closeAllHeaderMenus();
           }
           const tabBtn = e.target.closest('[data-tab]');
           if (tabBtn) {
-            const dd = document.getElementById('headerNavDropdown');
-            const hb = document.getElementById('headerIconBox');
-            if (dd) dd.classList.add('hidden');
-            if (hb) hb.setAttribute('aria-expanded', 'false');
-
+            closeAllHeaderMenus();
             switchTab(tabBtn.dataset.tab);
             return;
           }
@@ -6926,6 +7846,10 @@
           } else if (action === 'open-beneficiary-modal') openBeneficiaryModal();
           else if (action === 'open-aid-modal') openAidModal();
           else if (action === 'open-workshop-modal') openWorkshopModal();
+          else if (action === 'selfreg-edit') openSelfRegEditModal(id);
+          else if (action === 'selfreg-approve') updateSelfRegStatus(id, 'approved');
+          else if (action === 'selfreg-reject') updateSelfRegStatus(id, 'rejected');
+          else if (action === 'selfreg-transfer') transferSelfRegToBeneficiary(id);
           else if (action === 'view-profile') viewBeneficiaryProfile(id);
           else if (action === 'edit-ben') openBeneficiaryModal(id);
           else if (action === 'delete-ben') requestDeleteBeneficiary(id);
@@ -7052,7 +7976,7 @@
         function openLightSelectModal(selectEl) {
           if (!selectEl || selectEl.disabled) return;
           activeCustomSelectEl = selectEl;
-          const lbl = selectEl.closest('div')?.querySelector('label')?.textContent?.replace('*', '').trim() || 'اختر من القائمة';
+          const lbl = selectEl.dataset.selectTitle || selectEl.closest('div')?.querySelector('label')?.textContent?.replace('*', '').trim() || 'اختر من القائمة';
           document.getElementById('customSelectTitle').textContent = lbl;
           const listEl = document.getElementById('customSelectOptionsList');
           const currentVal = selectEl.value;
@@ -7742,7 +8666,6 @@
         });
 
         document.getElementById('beneficiaryForm').addEventListener('submit', saveBeneficiary);
-        document.getElementById('benEducation').addEventListener('change', (e) => { const el = document.getElementById('benEducationCustom'); el.classList.toggle('hidden', e.target.value !== 'custom'); if (e.target.value === 'custom') el.focus(); });
         document.getElementById('benHealthStatus').addEventListener('change', (e) => { const el = document.getElementById('benHealthStatusCustom'); el.classList.toggle('hidden', e.target.value !== 'custom'); if (e.target.value === 'custom') el.focus(); });
 
         // Aid
@@ -7981,6 +8904,62 @@
           state.repCurrentPage++; renderReportViews(state.filteredReportResults);
         });
         document.getElementById('repDonorFilter').addEventListener('change', () => runAdvancedReport());
+
+        // Self Registrations
+        document.getElementById('selfRegStatusPills')?.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-selfreg-status]');
+          if (!btn) return;
+          state.selfRegStatusFilter = btn.dataset.selfregStatus || 'pending';
+          renderSelfRegistrationsView();
+        });
+        document.getElementById('selfRegSearchInput')?.addEventListener('input', (e) => {
+          state.selfRegSearch = e.target.value || '';
+          renderSelfRegistrationsView();
+        });
+        document.getElementById('selfRegModeTableBtn')?.addEventListener('click', () => setSelfRegViewMode('table'));
+        document.getElementById('selfRegModeCardBtn')?.addEventListener('click', () => setSelfRegViewMode('cards'));
+        document.getElementById('selfRegRefreshBtn')?.addEventListener('click', () => manualCloudSync(true));
+        document.getElementById('exportSelfRegExcelBtn')?.addEventListener('click', () => {
+          const list = getFilteredSelfRegistrations();
+          if (!list.length) { showToast('لا توجد طلبات لتصديرها!', false); return; }
+          openExportConfirmModal('تأكيد تصدير طلبات التسجيل الذاتي', `سيتم تصدير (${list.length} طلب) مع كافة تفاصيل الأسرة بصيغة Excel (.xlsx). هل تود المتابعة؟`, () => exportSelfRegExcel(list));
+        });
+        document.getElementById('selfRegTableBody')?.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-selfreg-action]');
+          if (!btn) return;
+          const id = btn.dataset.selfregId;
+          const action = btn.dataset.selfregAction;
+          if (action === 'family') openSelfRegFamilyModal(id);
+          else if (action === 'edit') openSelfRegEditModal(id);
+          else if (action === 'approve') updateSelfRegStatus(id, 'approved');
+          else if (action === 'reject') updateSelfRegStatus(id, 'rejected');
+          else if (action === 'pending') updateSelfRegStatus(id, 'pending');
+          else if (action === 'transfer') transferSelfRegToBeneficiary(id);
+        });
+        document.getElementById('selfRegEditForm')?.addEventListener('submit', (e) => saveSelfRegEditForm(e, null));
+        document.getElementById('selfRegEditWhatsapp')?.addEventListener('input', syncSelfRegWhatsappLink);
+        document.getElementById('selfRegEditMaritalStatus')?.addEventListener('change', toggleSelfRegSpouseSection);
+        document.querySelectorAll('input[name="selfRegHealthRadio"]').forEach(rad => rad.addEventListener('change', toggleSelfRegHealthDetails));
+        document.getElementById('selfRegAddMemberBtn')?.addEventListener('click', () => addSelfRegMemberRow({}));
+        document.getElementById('selfRegEditFamilyMembersList')?.addEventListener('click', (e) => {
+          const delBtn = e.target.closest('.selfreg-m-del');
+          if (!delBtn) return;
+          delBtn.closest('.selfreg-member-row')?.remove();
+          const listEl = document.getElementById('selfRegEditFamilyMembersList');
+          const hintEl = document.getElementById('selfRegNoMembersHint');
+          if (listEl && hintEl) hintEl.classList.toggle('hidden', listEl.children.length > 0);
+        });
+        document.getElementById('selfRegSaveApproveBtn')?.addEventListener('click', () => saveSelfRegEditForm(null, 'approved'));
+        document.getElementById('selfRegModalRejectBtn')?.addEventListener('click', () => {
+          const id = document.getElementById('selfRegEditId').value;
+          closeModal('selfRegEditModal');
+          if (id) updateSelfRegStatus(id, 'rejected');
+        });
+        document.getElementById('selfRegModalTransferBtn')?.addEventListener('click', () => {
+          const id = document.getElementById('selfRegEditId').value;
+          if (!saveSelfRegEditForm(null, null)) return;
+          if (id) transferSelfRegToBeneficiary(id);
+        });
         document.getElementById('printReportBtn').addEventListener('click', () => {
           const fullList = state.filteredReportResults || [];
           if (!fullList.length) {
@@ -8124,6 +9103,7 @@
         setAidViewMode(mode);
         setWorkshopViewMode(mode);
         setNeedyViewMode(mode);
+        setSelfRegViewMode(mode);
         setReportViewMode(mode === 'cards' ? 'report' : 'table');
       }
 
@@ -8152,6 +9132,108 @@
         syncCreatorFilterDropdown();
         state.workshops.forEach(w => { if (Array.isArray(w.attendeeIds)) w.attendeeCount = w.attendeeIds.length; });
 
+        function initSplitDateDropdowns(root = document) {
+          const valDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+          const curYear = new Date().getFullYear();
+          const pad2 = (n) => String(n).padStart(2, '0');
+          const monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+          root.querySelectorAll('input.split-date-input').forEach(input => {
+            if (input.dataset.splitDateInit === '1') return;
+            input.dataset.splitDateInit = '1';
+
+            const yearMin = parseInt(input.dataset.yearMin || '1920', 10);
+            const yearMax = parseInt(input.dataset.yearMax || String(curYear), 10);
+            const isRequired = input.dataset.required === 'true';
+
+            const wrap = document.createElement('div');
+            wrap.className = 'grid grid-cols-3 gap-1.5 split-date-group';
+            wrap.setAttribute('dir', 'rtl');
+
+            const makeSelect = (title, placeholder, optionsHtml) => {
+              const sel = document.createElement('select');
+              sel.className = 'app-input text-xs num-en px-1.5';
+              sel.dataset.selectTitle = title;
+              sel.setAttribute('aria-label', title);
+              if (isRequired) sel.required = true;
+              sel.innerHTML = `<option value="">${placeholder}</option>${optionsHtml}`;
+              return sel;
+            };
+
+            const daysHtml = Array.from({ length: 31 }, (_, i) => {
+              const v = pad2(i + 1);
+              return `<option value="${v}">${v}</option>`;
+            }).join('');
+            const monthsHtml = monthNames.map((name, i) => {
+              const v = pad2(i + 1);
+              return `<option value="${v}">${v} - ${name}</option>`;
+            }).join('');
+            const yearsArr = [];
+            for (let y = yearMax; y >= yearMin; y--) yearsArr.push(`<option value="${y}">${y}</option>`);
+
+            const daySel = makeSelect('يوم', 'يوم', daysHtml);
+            const monthSel = makeSelect('شهر', 'شهر', monthsHtml);
+            const yearSel = makeSelect('سنة', 'سنة', yearsArr.join(''));
+
+            wrap.appendChild(daySel);
+            wrap.appendChild(monthSel);
+            wrap.appendChild(yearSel);
+            input.insertAdjacentElement('afterend', wrap);
+
+            const syncDropdownsFromIso = (iso) => {
+              const raw = toEnDigits(String(iso || '')).trim();
+              const m = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+              if (m) {
+                const y = m[1], mo = pad2(parseInt(m[2], 10)), d = pad2(parseInt(m[3], 10));
+                if (!yearSel.querySelector(`option[value="${y}"]`)) {
+                  const opt = document.createElement('option');
+                  opt.value = y; opt.textContent = y;
+                  yearSel.appendChild(opt);
+                }
+                yearSel.value = y;
+                monthSel.value = mo;
+                daySel.value = d;
+              } else {
+                yearSel.value = '';
+                monthSel.value = '';
+                daySel.value = '';
+              }
+            };
+
+            const syncIsoFromDropdowns = () => {
+              const y = yearSel.value, m = monthSel.value;
+              let d = daySel.value;
+              if (y && m && d) {
+                const maxD = new Date(parseInt(y, 10), parseInt(m, 10), 0).getDate();
+                if (parseInt(d, 10) > maxD) {
+                  d = pad2(maxD);
+                  daySel.value = d;
+                }
+                valDesc.set.call(input, `${y}-${m}-${d}`);
+              } else {
+                valDesc.set.call(input, '');
+              }
+              input.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+
+            [daySel, monthSel, yearSel].forEach(sel => sel.addEventListener('change', syncIsoFromDropdowns));
+
+            Object.defineProperty(input, 'value', {
+              configurable: true,
+              get() { return valDesc.get.call(this); },
+              set(v) {
+                const next = v == null ? '' : String(v);
+                valDesc.set.call(this, next);
+                syncDropdownsFromIso(next);
+              }
+            });
+
+            if (valDesc.get.call(input)) syncDropdownsFromIso(valDesc.get.call(input));
+          });
+        }
+
+        window.__tamkeenInitSplitDates = initSplitDateDropdowns;
+        initSplitDateDropdowns();
         const today = todayISO();
         document.getElementById('aidDate').value = today;
         document.getElementById('wsDate').value = today;
@@ -8177,7 +9259,6 @@
             startupUser = latestUser || savedSession;
           }
         }
-        openWelcomeModal();
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         await completeUserLogin(startupUser);
         requestAnimationFrame(() => { initializeCloudSync().catch(error => console.warn('Background cloud initialization failed:', error)); });
