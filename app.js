@@ -20,153 +20,52 @@
         <text x="256" y="434" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="68" letter-spacing="4" fill="#ffffff">JH</text>
       </svg>`;
 
-      function renderSvgToPngDataUrl(svgMarkup, size) {
-        return new Promise((resolve) => {
-          try {
-            const img = new Image();
-            const svgBlob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
-            const url = URL.createObjectURL(svgBlob);
-            img.onload = function () {
-              try {
-                const canvas = document.createElement('canvas');
-                canvas.width = size;
-                canvas.height = size;
-                const ctx = canvas.getContext('2d');
-                ctx.clearRect(0, 0, size, size);
-                ctx.drawImage(img, 0, 0, size, size);
-                URL.revokeObjectURL(url);
-                resolve(canvas.toDataURL('image/png'));
-              } catch (e) {
-                URL.revokeObjectURL(url);
-                resolve('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup));
-              }
-            };
-            img.onerror = function () {
-              URL.revokeObjectURL(url);
-              resolve('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup));
-            };
-            img.src = url;
-          } catch (err) {
-            resolve('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup));
-          }
-        });
-      }
-
-      // Immediately set fallback SVG icon so no broken icon flash occurs
       const fallbackSvgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(BRAND_SVG);
       const favEl = document.getElementById('pwaFavicon');
       const appleEl = document.getElementById('pwaAppleTouchIcon');
       if (favEl) favEl.href = fallbackSvgUrl;
       if (appleEl) appleEl.href = fallbackSvgUrl;
 
-      Promise.all([
-        renderSvgToPngDataUrl(BRAND_SVG, 192),
-        renderSvgToPngDataUrl(BRAND_SVG, 512)
-      ]).then(([icon192, icon512]) => {
-        if (favEl) favEl.href = icon192;
-        if (appleEl) appleEl.href = icon512;
-
-        // Dynamically build & attach Web App Manifest
-        const manifestObj = {
+      const manifestLink = document.getElementById('pwaManifestLink');
+      if (manifestLink) {
+        const isHttp = window.location.protocol.startsWith('http');
+        const manifest = {
           name: 'منصة التمكين المجتمعي - أبو حازم',
           short_name: 'التمكين المجتمعي',
-          description: 'إدارة المساعدات والتدريب والحالات الميدانية - يعمل بدون إنترنت',
-          start_url: window.location.protocol.startsWith('http') ? window.location.href : './',
-          scope: window.location.protocol.startsWith('http') ? new URL('.', window.location.href).href : './',
+          description: 'إدارة المساعدات والتدريب والحالات الميدانية',
+          start_url: isHttp ? window.location.href : './',
+          scope: isHttp ? new URL('.', window.location.href).href : './',
           display: 'standalone',
           orientation: 'any',
           dir: 'rtl',
           lang: 'ar',
           theme_color: '#8a1538',
           background_color: '#fcf8f9',
-          icons: [
-            {
-              src: icon192,
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any maskable'
-            },
-            {
-              src: icon512,
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any maskable'
-            }
-          ]
+          icons: [{ src: fallbackSvgUrl, sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }]
         };
-
-        try {
-          const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
-          const manifestUrl = URL.createObjectURL(manifestBlob);
-          const manifestLink = document.getElementById('pwaManifestLink');
-          if (manifestLink) manifestLink.href = manifestUrl;
-        } catch (e) {
-          console.warn('Manifest blob generation warning:', e);
-        }
-      });
-
-      // Register Lightweight Inline Service Worker for PWA Installability & Offline Caching
-      if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-        const swCode = `
-          const CACHE_NAME = 'tamkeen-pwa-shell-v1';
-          const SHELL_URLS = [
-            './',
-            'https://cdn.tailwindcss.com/3.4.17',
-            'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js',
-            'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
-            'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
-            'https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@500;600;700;800&display=swap'
-          ];
-
-          self.addEventListener('install', (event) => {
-            self.skipWaiting();
-            event.waitUntil(
-              caches.open(CACHE_NAME).then((cache) => {
-                return Promise.allSettled(SHELL_URLS.map((u) => cache.add(u).catch(() => null)));
-              })
-            );
-          });
-
-          self.addEventListener('activate', (event) => {
-            event.waitUntil(
-              caches.keys().then((keys) =>
-                Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-              ).then(() => self.clients.claim())
-            );
-          });
-
-          self.addEventListener('fetch', (event) => {
-            if (event.request.method !== 'GET') return;
-            const url = event.request.url;
-            if (url.includes('supabase.co')) return;
-            event.respondWith(
-              caches.match(event.request).then((cached) => {
-                const networkFetch = fetch(event.request)
-                  .then((response) => {
-                    if (response && response.status === 200) {
-                      const clone = response.clone();
-                      caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-                    }
-                    return response;
-                  })
-                  .catch(() => cached);
-                return cached || networkFetch;
-              })
-            );
-          });
-        `;
-
-        window.addEventListener('load', () => {
-          try {
-            const swBlob = new Blob([swCode], { type: 'application/javascript' });
-            const swUrl = URL.createObjectURL(swBlob);
-            navigator.serviceWorker.register(swUrl).catch(() => {
-              // Fallback if Blob SW scope is restricted by host environment
-              navigator.serviceWorker.register('./sw.js').catch(() => {});
-            });
-          } catch (e) {}
-        });
+        manifestLink.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
       }
+
+      async function clearStalePwaShell() {
+        if ('serviceWorker' in navigator) {
+          try {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            await Promise.allSettled(registrations.map(registration => registration.unregister()));
+          } catch (error) {
+            console.warn('Unable to list stale service workers:', error);
+          }
+        }
+
+        if ('caches' in window) {
+          try {
+            await window.caches.delete('tamkeen-pwa-shell-v1');
+          } catch (error) {
+            console.warn('Unable to clear the old Tamkeen PWA shell:', error);
+          }
+        }
+      }
+
+      void clearStalePwaShell();
     })();
   
 
