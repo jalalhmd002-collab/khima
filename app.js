@@ -3,72 +3,10 @@
 
     // PWA setup
     function initTamkeenPWA() {
-      const BRAND_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-        <defs>
-          <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#8a1538"/>
-            <stop offset="100%" stop-color="#4c0b1f"/>
-          </linearGradient>
-          <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#ffffff"/>
-            <stop offset="100%" stop-color="#fce7f3"/>
-          </linearGradient>
-        </defs>
-        <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
-        <rect x="20" y="20" width="472" height="472" rx="96" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="4"/>
-        <!-- Community Empowerment Emblem: Arch + Interlocking Hands/Shield + JH Monogram -->
-        <circle cx="256" cy="144" r="36" fill="url(#accentGrad)"/>
-        <path d="M156 266 C156 206, 200 186, 256 186 C312 186, 356 206, 356 266" fill="none" stroke="url(#accentGrad)" stroke-width="24" stroke-linecap="round"/>
-        <path d="M126 244 C138 308, 192 346, 256 346 C320 346, 374 308, 386 244" fill="none" stroke="#fda4af" stroke-width="18" stroke-linecap="round"/>
-        <text x="256" y="434" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="68" letter-spacing="4" fill="#ffffff">JH</text>
-      </svg>`;
-
-      const fallbackSvgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(BRAND_SVG);
-      const favEl = document.getElementById('pwaFavicon');
-      const appleEl = document.getElementById('pwaAppleTouchIcon');
-      if (favEl) favEl.href = fallbackSvgUrl;
-      if (appleEl) appleEl.href = fallbackSvgUrl;
-
-      const manifestLink = document.getElementById('pwaManifestLink');
-      if (manifestLink) {
-        const isHttp = window.location.protocol.startsWith('http');
-        const manifest = {
-          name: 'منصة التمكين المجتمعي - أبو حازم',
-          short_name: 'التمكين المجتمعي',
-          description: 'إدارة المساعدات والتدريب والحالات الميدانية',
-          start_url: isHttp ? window.location.href : './',
-          scope: isHttp ? new URL('.', window.location.href).href : './',
-          display: 'standalone',
-          orientation: 'any',
-          dir: 'rtl',
-          lang: 'ar',
-          theme_color: '#8a1538',
-          background_color: '#fcf8f9',
-          icons: [{ src: fallbackSvgUrl, sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }]
-        };
-        manifestLink.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
-      }
-
-      async function clearStalePwaShell() {
-        if ('serviceWorker' in navigator) {
-          try {
-            const registrations = await navigator.serviceWorker.getRegistrations();
-            await Promise.allSettled(registrations.map(registration => registration.unregister()));
-          } catch (error) {
-            console.warn('Unable to list stale service workers:', error);
-          }
-        }
-
-        if ('caches' in window) {
-          try {
-            await window.caches.delete('tamkeen-pwa-shell-v1');
-          } catch (error) {
-            console.warn('Unable to clear the old Tamkeen PWA shell:', error);
-          }
-        }
-      }
-
-      void clearStalePwaShell();
+      if (!('serviceWorker' in navigator)) return;
+      navigator.serviceWorker.register('./sw.js').catch(error => {
+        console.warn('Unable to register the Tamkeen service worker:', error);
+      });
     }
 
     // Theme setup
@@ -847,7 +785,7 @@
       function persistAll() {
         stampWorkspaceManagerId();
         localEditRevision += 1;
-        saveStateToIndexedDB({ queueChanges: cloudSyncInitialized });
+        saveStateToIndexedDB({ queueChanges: cloudSyncInitialized || cloudStateBaseline !== null });
         return true;
       }
 
@@ -1619,7 +1557,7 @@
           const ok = await syncFromCloud();
           if (!ok && !cloudStateBaseline) cloudStateBaseline = cloudStateRows();
           startCloudRealtime();
-        } else cloudStateBaseline = cloudStateRows();
+        } else if (!cloudStateBaseline) cloudStateBaseline = cloudStateRows();
         if (!cloudSyncInterval) cloudSyncInterval = setInterval(() => {
           if (!document.hidden && navigator.onLine && cloudClient) manualCloudSync(false);
         }, 180000);
@@ -2227,12 +2165,20 @@
         state.recordsSection = 'admin-actions';
         switchTab(restoredScreen());
         window.scrollTo(0, 0);
-        if (cloudClient) {
+        const startBackgroundSync = () => {
+          if (generation !== authGeneration || !cloudClient) return;
           const sync = cloudSyncInitialized ? syncFromCloud() : initializeCloudSync();
           if (navigator.onLine) startCloudRealtime();
           sync.catch(error => console.warn('Background cloud initialization failed:', error));
+          loadCampaignLinks().catch(error => console.warn('Initial campaign_links load failed:', error));
+        };
+        if (cloudClient && pwaInstallState.isStandalone && !cloudSyncInitialized) {
+          // Keep early edits eligible for the sync queue while the initial pull waits.
+          cloudStateBaseline = cloudStateRows();
+          setTimeout(startBackgroundSync, 2000);
+        } else {
+          startBackgroundSync();
         }
-        loadCampaignLinks().catch(error => console.warn('Initial campaign_links load failed:', error));
         showToast(`مرحباً بك، ${userObj.fullName}`);
       }
 
