@@ -6,9 +6,9 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
       const {
         state, DEFAULT_LOOKUPS, WELCOME_CONFIG, bindLiveListSearch, clearPersonSelections, closeModal,
         deleteRecordFromCloud, escapeHtml, fillDatalist, formatIsoDate, getActiveManagerId, getListPage,
-        getResponsiveViewMode, getWorkspaceUniqueValues, normAr, nowDateTimeEn, openConfirmModal, openModal,
+        getManagerFilterValue, getResponsiveViewMode, getWorkspaceUniqueValues, normAr, nowDateTimeEn, openConfirmModal, openModal,
         openWelcomeModal, persistAll, printModalCard, readFamilyCount, recordAuditLog, registrantInWorkspace,
-        renderBeneficiaries, renderDashboard, renderMyRequestsView, renderPagedMarkup, renderThreeDotsBtn,
+        renderBeneficiaries, renderDashboard, renderManagerBadge, renderMyRequestsView, renderPagedMarkup, renderThreeDotsBtn,
         selectedRegistrantIdsForWorkspace, selfRegPickerKey, showToast, syncAllDynamicDropdowns,
         syncRecordToCloud, toCloudRow, toEnDigits, todayISO, updatePendingBadges,
       } = shared;
@@ -40,7 +40,9 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
       function getFilteredDonors() {
         const q = normAr(document.getElementById('donorSearchInput').value || '');
         const typeF = document.getElementById('donorTypeFilter').value;
+        const manager = getManagerFilterValue('donorsUserFilter');
         return state.donors.filter(d => {
+          if (manager && String(d.managerId || 'main') !== manager) return false;
           const matchType = typeF === 'all' || d.type === typeF;
           const matchQ = !q || normAr(d.name).includes(q) || normAr(d.type).includes(q) || normAr(d.phone).includes(q) || normAr(d.address).includes(q) || normAr(d.notes).includes(q);
           return matchType && matchQ;
@@ -67,7 +69,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
           return `
             <tr class="hover:bg-slate-50/70 transition">
               <td class="p-3.5 text-center text-slate-500 font-bold num-en">${startIdx + idx + 1}</td>
-              <td class="p-3.5 text-slate-900"><button type="button" data-action="view-donor" data-id="${escapeHtml(d.id)}" class="text-purple-700 hover:text-purple-900 text-right">${escapeHtml(d.name)}</button></td>
+              <td class="p-3.5 text-slate-900"><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="view-donor" data-id="${escapeHtml(d.id)}" class="text-purple-700 hover:text-purple-900 text-right">${escapeHtml(d.name)}</button>${renderManagerBadge(d.managerId)}</div></td>
               <td class="p-3.5 text-slate-700">${escapeHtml(d.type || '-')}</td>
               ${state.role === 'admin' ? `<td class="p-3.5 num-en text-slate-700">${escapeHtml(toEnDigits(d.phone || '-'))}</td>` : ''}
               <td class="p-3.5 text-slate-700"><span class="num-en">${toEnDigits(String(contribCount))}</span> مساهمة</td>
@@ -82,7 +84,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
           return `
             <div data-action="view-donor" data-id="${escapeHtml(d.id)}" class="cursor-pointer bg-white/90 rounded-2xl border border-slate-200/80 border-t-4 border-t-purple-500 shadow-sm p-3.5 flex flex-col justify-between hover:border-purple-400 transition">
               <div class="flex items-start justify-between gap-2">
-                <h4 class="text-slate-900 text-sm leading-snug">${escapeHtml(d.name)} <span class="text-xs text-slate-500">(${escapeHtml(d.type || '-')})</span></h4>
+                <div class="flex flex-wrap items-center gap-1.5"><h4 class="text-slate-900 text-sm leading-snug">${escapeHtml(d.name)} <span class="text-xs text-slate-500">(${escapeHtml(d.type || '-')})</span></h4>${renderManagerBadge(d.managerId)}</div>
                 ${renderThreeDotsBtn(actions)}
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 mt-2">
@@ -228,14 +230,17 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
           : '<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold">مباشر</span>';
       }
 
-      function getAidBatches() {
+      function getAidBatches(manager) {
         const map = new Map();
         state.aidRecords.forEach(a => {
+          const managerId = String(a.managerId || 'main');
+          if (manager && managerId !== manager) return;
           const src = a.sourceType || 'direct';
-          const key = JSON.stringify([a.managerId || 'main', a.date, a.type, a.description, src]);
+          const key = JSON.stringify([managerId, a.date, a.type, a.description, src]);
           if (!map.has(key)) {
             map.set(key, {
               id: a.id,
+              managerId,
               date: a.date,
               type: a.type,
               aidName: a.aidName || '',
@@ -270,7 +275,8 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
         const search = normAr(document.getElementById('aidSearchInput').value || '');
         const typeFilter = document.getElementById('aidTypeFilter').value;
         const sourceFilter = (document.getElementById('aidSourceFilter')?.value) || 'all';
-        return getAidBatches().filter(b => {
+        const manager = getManagerFilterValue('aidUserFilter');
+        return getAidBatches(manager).filter(b => {
           const match = !search ||
             normAr(b.description).includes(search) ||
             (b.aidName && normAr(b.aidName).includes(search)) ||
@@ -306,7 +312,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
                 <td class="p-3.5 text-center text-slate-500 font-bold num-en">${startIdx + idx + 1}</td>
                 <td class="p-3.5 text-slate-500 font-bold num-en whitespace-nowrap">${escapeHtml(b.date)}</td>
                 <td class="p-3.5 font-bold text-slate-800">
-                  <div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="view-aid-card" data-id="${escapeHtml(b.id)}" class="text-sky-800 hover:underline text-right">${escapeHtml(b.aidName || b.description)}</button>${renderAidSourceTag(b.sourceType)}</div>
+                  <div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="view-aid-card" data-id="${escapeHtml(b.id)}" class="text-sky-800 hover:underline text-right">${escapeHtml(b.aidName || b.description)}</button>${renderAidSourceTag(b.sourceType)}${renderManagerBadge(b.managerId)}</div>
                   ${b.aidName && b.description && b.description !== b.aidName ? `<div class="text-[11px] font-normal text-slate-500 mt-0.5">${escapeHtml(b.description)}</div>` : ''}
                 </td>
                 <td class="p-3.5 text-slate-700">${escapeHtml(b.staff || '-')}</td>
@@ -326,7 +332,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
               <div data-action="view-aid-card" data-id="${escapeHtml(b.id)}" class="cursor-pointer bg-white/90 rounded-2xl border border-slate-200/80 border-t-4 border-t-sky-500 shadow-sm p-3.5 flex flex-col justify-between hover:border-sky-400 transition">
                 <div class="flex items-start justify-between gap-2">
                   <div>
-                    <div class="flex flex-wrap items-center gap-1.5"><h4 class="text-slate-800 text-sm leading-snug">${escapeHtml(b.aidName || b.description)}</h4>${renderAidSourceTag(b.sourceType)}</div>
+                    <div class="flex flex-wrap items-center gap-1.5"><h4 class="text-slate-800 text-sm leading-snug">${escapeHtml(b.aidName || b.description)}</h4>${renderAidSourceTag(b.sourceType)}${renderManagerBadge(b.managerId)}</div>
                     ${b.aidName && b.description && b.description !== b.aidName ? `<p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(b.description)}</p>` : ''}
                   </div>
                   ${renderThreeDotsBtn(actions)}
@@ -561,7 +567,9 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
 
       function getFilteredWorkshops() {
         const search = normAr(document.getElementById('wsSearchInput').value || '');
+        const manager = getManagerFilterValue('workshopsUserFilter');
         return state.workshops.filter(w => {
+          if (manager && String(w.managerId || 'main') !== manager) return false;
           return !search ||
             (w.title && normAr(w.title).includes(search)) ||
             (w.trainer && normAr(w.trainer).includes(search)) ||
@@ -591,7 +599,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
               <tr class="hover:bg-slate-50 transition text-xs">
                 <td class="p-3.5 text-center text-slate-500 font-bold num-en">${startIdx + idx + 1}</td>
                 <td class="p-3.5 text-slate-500 font-bold num-en whitespace-nowrap">${escapeHtml(w.date)}</td>
-                <td class="p-3.5 font-bold text-slate-800"><button type="button" data-action="view-ws" data-id="${escapeHtml(w.id)}" class="text-amber-800 hover:underline text-right">${escapeHtml(w.title)}</button></td>
+                <td class="p-3.5 font-bold text-slate-800"><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="view-ws" data-id="${escapeHtml(w.id)}" class="text-amber-800 hover:underline text-right">${escapeHtml(w.title)}</button>${renderManagerBadge(w.managerId)}</div></td>
                 <td class="p-3.5 text-slate-700">${escapeHtml(w.trainer)}</td>
                 <td class="p-3.5 text-slate-500">${escapeHtml(w.location || 'قاعة الجمعية')}</td>
                 <td class="p-3.5 text-center"><span class="bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full font-bold num-en">${count}</span></td>
@@ -612,7 +620,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
                     <div class="flex items-center gap-2"><span class="bg-amber-100 text-amber-900 text-[10px] font-black px-2.5 py-0.5 rounded-full num-en">${count} مشارك</span><span class="text-xs font-semibold text-slate-500 num-en">${escapeHtml(w.date)}</span></div>
                     ${renderThreeDotsBtn(actions)}
                   </div>
-                  <h4 class="font-bold text-slate-800 text-sm mb-1.5 leading-snug">${escapeHtml(w.title)}</h4>
+                  <div class="flex flex-wrap items-center gap-1.5 mb-1.5"><h4 class="font-bold text-slate-800 text-sm leading-snug">${escapeHtml(w.title)}</h4>${renderManagerBadge(w.managerId)}</div>
                   <p class="text-xs text-slate-500 mb-1">المدرب: <strong class="text-slate-700">${escapeHtml(w.trainer)}</strong></p>
                   <p class="text-xs text-slate-400">المكان: ${escapeHtml(w.location || 'قاعة الجمعية')}</p>
                 </div>
@@ -871,10 +879,12 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
         if (state.currentTab !== 'needy') return;
         const search = normAr(document.getElementById('needySearchInput').value || '');
         const diffFilter = document.getElementById('needyDifficultyFilter').value;
+        const manager = getManagerFilterValue('needyUserFilter');
 
         const beneficiaries = new Map(state.beneficiaries.map(row => [selfRegPickerKey(row), row]));
         const items = state.needyFamilies
           .map(n => {
+            if (manager && String(n.managerId || 'main') !== manager) return null;
             const b = beneficiaries.get(selfRegPickerKey(n));
             return b ? { ...n, b } : null;
           })
@@ -908,7 +918,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
         if (state.needyViewMode === 'table') {
           tblWrap.classList.remove('hidden'); cards.classList.add('hidden');
           cards.replaceChildren();
-          tbody.innerHTML = pageList.map(({ nationalId, difficultyLevel, b }, idx) => {
+          tbody.innerHTML = pageList.map(({ nationalId, difficultyLevel, managerId, b }, idx) => {
             const actions = [];
             if (state.role === 'admin') actions.push({ type: 'delete', label: 'إزالة من القائمة', action: 'delete-needy', id: nationalId });
             return `
@@ -916,7 +926,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
                 <td class="p-3.5 text-center text-slate-500 font-bold num-en">${startIdx + idx + 1}</td>
                 <td class="p-3 text-center"><input type="checkbox" data-action="select-needy" data-id="${escapeHtml(b.nationalId)}" ${state.selectedNeedyIds.has(b.nationalId) ? 'checked' : ''} class="rounded text-rose-600 focus:ring-rose-500"></td>
                 <td class="p-3.5"><span class="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 num-en">${escapeHtml(b.nationalId)}</span></td>
-                <td class="p-3.5 font-bold text-slate-900"><button type="button" data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(b))}" class="text-rose-700 hover:underline text-right">${escapeHtml(b.fullName)}</button></td>
+                <td class="p-3.5 font-bold text-slate-900"><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(b))}" class="text-rose-700 hover:underline text-right">${escapeHtml(b.fullName)}</button>${renderManagerBadge(managerId)}</div></td>
                 <td class="p-3.5 text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
                 <td class="p-3.5 font-bold text-slate-700"><span class="num-en">${escapeHtml(readFamilyCount(b) ?? '-')}</span> أفراد</td>
                 <td class="p-3.5 text-slate-600">${escapeHtml(b.healthStatus || 'سليم')} (${escapeHtml(b.maritalStatus || '-')})</td>
@@ -933,7 +943,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
         } else {
           tblWrap.classList.add('hidden'); cards.classList.remove('hidden');
           tbody.replaceChildren();
-          cards.innerHTML = pageList.map(({ nationalId, difficultyLevel, b }) => {
+          cards.innerHTML = pageList.map(({ nationalId, difficultyLevel, managerId, b }) => {
             const actions = [];
             if (state.role === 'admin') actions.push({ type: 'delete', label: 'إزالة من القائمة', action: 'delete-needy', id: nationalId });
             return `
@@ -942,7 +952,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
                   <div class="flex items-start justify-between gap-2 mb-2">
                     <div class="flex items-center gap-2">
                       <input type="checkbox" data-action="select-needy" data-id="${escapeHtml(b.nationalId)}" ${state.selectedNeedyIds.has(b.nationalId) ? 'checked' : ''} class="rounded text-rose-600 focus:ring-rose-500 mt-0.5">
-                      <h4 class="text-slate-900 text-sm">${escapeHtml(b.fullName)} <span class="text-xs text-slate-600 num-en">(${escapeHtml(b.nationalId)})</span></h4>
+                      <div class="flex flex-wrap items-center gap-1.5"><h4 class="text-slate-900 text-sm">${escapeHtml(b.fullName)} <span class="text-xs text-slate-600 num-en">(${escapeHtml(b.nationalId)})</span></h4>${renderManagerBadge(managerId)}</div>
                     </div>
                     ${actions.length ? renderThreeDotsBtn(actions) : ''}
                   </div>
@@ -1592,6 +1602,10 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
         bindLiveListSearch(['wsSearchInput'], renderWorkshops);
         bindLiveListSearch(['needySearchInput'], renderNeedyView);
         bindLiveListSearch(['donorSearchInput'], renderDonorsView);
+        document.getElementById('aidUserFilter').addEventListener('change', renderAidView);
+        document.getElementById('workshopsUserFilter').addEventListener('change', renderWorkshops);
+        document.getElementById('needyUserFilter').addEventListener('change', renderNeedyView);
+        document.getElementById('donorsUserFilter').addEventListener('change', renderDonorsView);
         bindLiveListSearch(['repFamilyMin', 'repFamilyMax', 'repCustomQuery'], runAdvancedReport);
         bindLiveListSearch(['pickerSearchInput'], () => {
           if (!document.getElementById('namesPickerModal').classList.contains('hidden')) renderPickerTable();
@@ -1716,23 +1730,27 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
         });
         document.getElementById('resetAidFiltersBtn').addEventListener('click', () => {
           document.getElementById('aidSearchInput').value = '';
+          document.getElementById('aidUserFilter').value = '';
           document.getElementById('aidTypeFilter').value = 'all'; const asf = document.getElementById('aidSourceFilter'); if (asf) asf.value = 'all';
           renderAidView();
           showToast('تمت إعادة ضبط البحث والتصفية');
         });
         document.getElementById('resetWsFiltersBtn').addEventListener('click', () => {
           document.getElementById('wsSearchInput').value = '';
+          document.getElementById('workshopsUserFilter').value = '';
           renderWorkshops();
           showToast('تمت إعادة ضبط البحث والتصفية');
         });
         document.getElementById('resetNeedyFiltersBtn').addEventListener('click', () => {
           document.getElementById('needySearchInput').value = '';
+          document.getElementById('needyUserFilter').value = '';
           document.getElementById('needyDifficultyFilter').value = 'all';
           renderNeedyView();
           showToast('تمت إعادة ضبط البحث والتصفية');
         });
         document.getElementById('resetDonorFiltersBtn').addEventListener('click', () => {
           document.getElementById('donorSearchInput').value = '';
+          document.getElementById('donorsUserFilter').value = '';
           document.getElementById('donorTypeFilter').value = 'all';
           renderDonorsView();
           showToast('تمت إعادة ضبط البحث والتصفية');

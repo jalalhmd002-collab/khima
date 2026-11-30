@@ -6,9 +6,9 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       const {
         state, STANDARD_EDUS, batchUpsertToCloud, bindLiveListSearch, calculateAge, canManageCitizenRequests,
         closeAllHeaderMenus, closeModal, cloudPick, deleteRecordFromCloud, escapeHtml, formatIsoDate, fromCloudRow,
-        getActiveManagerId, getListPage, isSuperAdmin, manualCloudSync, normAr, normalizeCampaigns,
+        getActiveManagerId, getListPage, getManagerFilterValue, isSuperAdmin, manualCloudSync, normAr, normalizeCampaigns,
         normalizeChildrenArr, nowDateTimeEn, openConfirmModal, openModal, persistAll, printModalCard,
-        readFamilyCount, recordAuditLog, refreshAllViews, rememberBellMessages, renderDashboard, renderPagedMarkup,
+        readFamilyCount, recordAuditLog, refreshAllViews, rememberBellMessages, renderDashboard, renderManagerBadge, renderPagedMarkup,
         renderThreeDotsBtn, saveStateToIndexedDB, showToast, switchTab, syncFromCloud, syncRecordToCloud,
         toEnDigits, todayISO,
       } = shared;
@@ -1467,6 +1467,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         const filterHealth = document.getElementById('benFilterHealth').value;
         const filterEdu = (document.getElementById('benFilterEdu')?.value) || 'all';
         const filterCreator = (document.getElementById('benFilterCreatedBy') && document.getElementById('benFilterCreatedBy').value) || 'all';
+        const manager = getManagerFilterValue('beneficiariesUserFilter');
         const minFam = parseInt(document.getElementById('benFilterFamilyMin').value, 10);
         const maxFam = parseInt(document.getElementById('benFilterFamilyMax').value, 10);
 
@@ -1474,6 +1475,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         const countFor = beneficiary => readFamilyCount(beneficiary) ??
           (beneficiary.pendingDbUpdate ? null : readFamilyCount(registrations.get(selfRegPickerKey(beneficiary))));
         const filtered = visibleRegistrants.filter(b => {
+          if (manager && String(b.managerId || 'main') !== manager) return false;
           const matchSearch = !search || normAr(b.nationalId).includes(search) || normAr(b.fullName).includes(search) ||
             (b.phone && normAr(b.phone).includes(search)) || (b.address && normAr(b.address).includes(search)) ||
             (b.healthStatus && normAr(b.healthStatus).includes(search)) || (b.education && normAr(b.education).includes(search));
@@ -1522,7 +1524,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
                   <td class="p-3.5 text-center text-slate-500 font-bold num-en">${startIdx + idx + 1}</td>
                   <td class="p-3 text-center"><input type="checkbox" data-action="select-ben" data-id="${escapeHtml(selfRegPickerKey(b))}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500"></td>
                    <td class="p-3.5">${registrantIdBadge(b, 'bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 text-xs num-en')}</td>
-                  <td class="p-3.5 font-bold text-slate-800"><button type="button" data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(b))}" class="text-teal-700 hover:text-teal-900 no-underline text-right">${escapeHtml(b.fullName)}</button></td>
+                  <td class="p-3.5 font-bold text-slate-800"><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(b))}" class="text-teal-700 hover:text-teal-900 no-underline text-right">${escapeHtml(b.fullName)}</button>${renderManagerBadge(b.managerId)}</div></td>
                   <td class="p-3.5 text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
                   <td class="p-3.5 text-slate-700"><span class="num-en font-bold">${countFor(b) ?? '-'}</span> أفراد</td>
                   <td class="p-3.5 text-center">${actions.length ? renderThreeDotsBtn(actions) : ''}</td>
@@ -1540,8 +1542,9 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
                   <div class="flex items-start justify-between gap-2">
                     <div class="flex items-center gap-2">
                       <input type="checkbox" data-action="select-ben" data-id="${escapeHtml(selfRegPickerKey(b))}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500 mt-0.5">
-                      <div>
+                      <div class="flex flex-wrap items-center gap-1.5">
                          <h4 class="text-slate-800 text-sm">${escapeHtml(b.fullName)} ${registrantIdBadge(b, 'text-xs num-en')}</h4>
+                         ${renderManagerBadge(b.managerId)}
                       </div>
                     </div>
                     ${actions.length ? renderThreeDotsBtn(actions) : ''}
@@ -2323,6 +2326,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           document.getElementById(button)?.addEventListener('click', () => shared.listPages.delete(document.getElementById(bar)));
         }
         bindLiveListSearch(['beneficiarySearchInput', 'benFilterFamilyMin', 'benFilterFamilyMax'], renderBeneficiaries);
+        document.getElementById('beneficiariesUserFilter').addEventListener('change', renderBeneficiaries);
         bindLiveListSearch(['selfRegSearchInput'], renderSelfRegistrationsView);
         bindLiveListSearch(['selfRegPickerSearchInput'], () => {
           if (canUseSelfRegPicker()) renderSelfRegPicker();

@@ -141,12 +141,12 @@
       let listPages = new WeakMap();
       const listFilters = {
         benPaginationBar: ['beneficiarySearchInput', 'benFilterCampaign', 'benFilterHealth', 'benFilterEdu',
-          'benFilterCreatedBy', 'benFilterFamilyMin', 'benFilterFamilyMax'],
+          'benFilterCreatedBy', 'benFilterFamilyMin', 'benFilterFamilyMax', 'beneficiariesUserFilter'],
         selfRegPaginationBar: ['selfRegSearchInput'],
-        aidPaginationBar: ['aidSearchInput', 'aidTypeFilter', 'aidSourceFilter'],
-        workshopPaginationBar: ['wsSearchInput'],
-        needyPaginationBar: ['needySearchInput', 'needyDifficultyFilter'],
-        donorPaginationBar: ['donorSearchInput', 'donorTypeFilter'],
+        aidPaginationBar: ['aidSearchInput', 'aidTypeFilter', 'aidSourceFilter', 'aidUserFilter'],
+        workshopPaginationBar: ['wsSearchInput', 'workshopsUserFilter'],
+        needyPaginationBar: ['needySearchInput', 'needyDifficultyFilter', 'needyUserFilter'],
+        donorPaginationBar: ['donorSearchInput', 'donorTypeFilter', 'donorsUserFilter'],
         approvalsPaginationBar: ['approvalsStatusFilter'],
         myRequestsPaginationBar: ['myReqStatusFilter'],
         adminActionsPaginationBar: ['adminActionsTimeFilter', 'adminActionsSearchInput'],
@@ -845,6 +845,51 @@
       function isSuperAdmin() {
         return !!(state.currentUser && state.currentUser.role === 'admin' && getActiveManagerId() === 'main');
       }
+      function getManagerDisplayName(managerId) {
+        const id = String(managerId || 'main');
+        if (id === 'main') return 'الإدارة العامة';
+        const user = state.usersList.find(account => String(account.id) === id)
+          || state.usersList.find(account => account.role !== 'employee' && String(account.managerId) === id);
+        return user?.fullName || user?.name || user?.username ||
+          state.managerWorkspaces.find(workspace => String(workspace.managerId) === id)?.regionName || id;
+      }
+
+      function renderManagerBadge(managerId) {
+        if (!isSuperAdmin()) return '';
+        return `<span class="super-admin-only inline-block rounded-full border border-sky-300 text-sky-700 px-2 py-0.5 text-xs font-semibold">المستخدم: <bdi>${escapeHtml(getManagerDisplayName(managerId))}</bdi></span>`;
+      }
+
+      function getManagerFilterValue(id) {
+        if (!isSuperAdmin()) return '';
+        const select = document.getElementById(id);
+        const users = new Map([['main', getManagerDisplayName('main')]]);
+        for (const user of state.usersList) {
+          if (user.isActive === false) continue;
+          // Employees share their manager's workspace. Their own account ID is a distinct owner key.
+          const ownerId = user.role === 'employee' ? user.id : user.managerId || user.id;
+          if (ownerId && !users.has(String(ownerId))) {
+            users.set(String(ownerId), user.fullName || user.name || user.username || String(ownerId));
+          }
+        }
+        const options = [['', 'كل المستخدمين'], ...users];
+        const selected = select.value;
+        if (select.options.length !== options.length || options.some(([value, label], index) =>
+          select.options[index].value !== value || select.options[index].text !== label)) {
+          select.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+          select.value = users.has(selected) ? selected : '';
+        }
+        select.hidden = false;
+        return select.value;
+      }
+
+      function clearManagerFilters() {
+        document.querySelectorAll('[data-manager-filter]').forEach(select => {
+          select.hidden = true;
+          select.options.length = 1;
+          select.value = '';
+        });
+      }
+
       function isRegionalManager() {
         return !!(state.currentUser && state.currentUser.role === 'regional_manager');
       }
@@ -1901,6 +1946,7 @@
         document.querySelectorAll('.super-admin-only').forEach(el => {
           el.classList.toggle('hidden', !superAdm);
         });
+        if (!superAdm) clearManagerFilters();
         document.querySelectorAll('.employee-only').forEach(el => {
           el.classList.toggle('hidden', isAdmin);
         });
@@ -2196,6 +2242,7 @@
         document.body.removeAttribute('data-authenticated');
         state.currentUser = null;
         state.role = null;
+        clearManagerFilters();
         if (cloudClient && cloudRealtimeChannel) void cloudClient.removeChannel(cloudRealtimeChannel);
         cloudRealtimeChannel = null;
         clearTimeout(initialCloudSyncTimer);
@@ -2622,6 +2669,7 @@
           if (document.getElementById('benFilterEdu')) document.getElementById('benFilterEdu').value = 'all';
           document.getElementById('benFilterFamilyMin').value = '';
           document.getElementById('benFilterFamilyMax').value = '';
+          document.getElementById('beneficiariesUserFilter').value = '';
           
           renderBeneficiaries();
           showToast('تمت إعادة ضبط البحث');
@@ -2739,9 +2787,9 @@
       } = createTamkeenRegistrants({
         state, STANDARD_EDUS, batchUpsertToCloud, bindLiveListSearch, calculateAge, canManageCitizenRequests,
         closeAllHeaderMenus, closeModal, cloudPick, deleteRecordFromCloud, escapeHtml, formatIsoDate, fromCloudRow,
-        getActiveManagerId, getListPage, isSuperAdmin, manualCloudSync, normAr, normalizeCampaigns,
+        getActiveManagerId, getListPage, getManagerFilterValue, isSuperAdmin, manualCloudSync, normAr, normalizeCampaigns,
         normalizeChildrenArr, nowDateTimeEn, openConfirmModal, openModal, persistAll, printModalCard,
-        readFamilyCount, recordAuditLog, refreshAllViews, rememberBellMessages, renderDashboard, renderPagedMarkup,
+        readFamilyCount, recordAuditLog, refreshAllViews, rememberBellMessages, renderDashboard, renderManagerBadge, renderPagedMarkup,
         renderThreeDotsBtn, saveStateToIndexedDB, showToast, switchTab, syncFromCloud, syncRecordToCloud,
         toEnDigits, todayISO,
         get adminData() { return adminData; },
@@ -2782,9 +2830,9 @@
       } = createTamkeenOperations({
         state, DEFAULT_LOOKUPS, WELCOME_CONFIG, bindLiveListSearch, clearPersonSelections, closeModal,
         deleteRecordFromCloud, escapeHtml, fillDatalist, formatIsoDate, getActiveManagerId, getListPage,
-        getResponsiveViewMode, getWorkspaceUniqueValues, normAr, nowDateTimeEn, openConfirmModal, openModal,
+        getManagerFilterValue, getResponsiveViewMode, getWorkspaceUniqueValues, normAr, nowDateTimeEn, openConfirmModal, openModal,
         openWelcomeModal, persistAll, printModalCard, readFamilyCount, recordAuditLog, registrantInWorkspace,
-        renderBeneficiaries, renderDashboard, renderMyRequestsView, renderPagedMarkup, renderThreeDotsBtn,
+        renderBeneficiaries, renderDashboard, renderManagerBadge, renderMyRequestsView, renderPagedMarkup, renderThreeDotsBtn,
         selectedRegistrantIdsForWorkspace, selfRegPickerKey, showToast, syncAllDynamicDropdowns,
         syncRecordToCloud, toCloudRow, toEnDigits, todayISO, updatePendingBadges,
         // Report exports use the administration module's existing file helpers.

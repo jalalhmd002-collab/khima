@@ -324,7 +324,7 @@
             <button type="button" id="exportBeneficiariesBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
             <button type="button" id="benPrintBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
           </div>
-          <div id="benMobileFilters" class="mobile-filter-panel hidden flex flex-col md:flex-row md:items-center gap-2.5 text-xs">
+          <div id="benMobileFilters" class="mobile-filter-panel hidden flex flex-col md:flex-row md:flex-wrap md:items-center gap-2.5 text-xs">
             <div class="relative flex-1 min-w-0">
               <input type="text" id="beneficiarySearchInput" placeholder="ابحث بالهوية، الاسم، الهاتف، العنوان، المرض..." class="app-input pl-4 pr-9">
               <svg class="w-4 h-4 text-slate-400 absolute right-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
@@ -338,6 +338,9 @@
             </select>
             <select id="benFilterCreatedBy" class="admin-only app-input md:w-40 shrink-0">
               <option value="all">كل المدخلين (الموظفين)</option>
+            </select>
+            <select id="beneficiariesUserFilter" data-manager-filter hidden aria-label="تصفية المسجلين حسب المستخدم" class="app-input md:w-40 shrink-0">
+              <option value="">كل المستخدمين</option>
             </select>
             <div class="flex items-center gap-1.5 md:w-44 shrink-0">
               <input type="number" lang="en" id="benFilterFamilyMin" placeholder="الأسرة من" min="1" class="app-input text-center num-en">
@@ -419,7 +422,7 @@
             <button type="button" id="exportAidListBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
             <button type="button" id="printAidListBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
           </div>
-          <div id="aidMobileFilters" class="mobile-filter-panel hidden flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div id="aidMobileFilters" class="mobile-filter-panel hidden flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5">
             <div class="flex-1 min-w-0">
               <input type="text" id="aidSearchInput" placeholder="ابحث بالهوية، اسم المستفيد، أو تفاصيل المساعدة..." class="app-input">
             </div>
@@ -437,6 +440,9 @@
                 <option value="direct">مباشر</option>
               </select>
             </div>
+            <select id="aidUserFilter" data-manager-filter hidden aria-label="تصفية المساعدات حسب المستخدم" class="app-input sm:w-36 shrink-0">
+              <option value="">كل المستخدمين</option>
+            </select>
             <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
               <button type="button" id="aidSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-sky-500 text-sky-700 shrink-0">بحث</button>
               <button type="button" id="resetAidFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-sky-400 text-sky-700 hover:border-sky-600 shrink-0">إعادة ضبط</button>
@@ -500,6 +506,9 @@
             <div class="flex-1 min-w-0">
               <input type="text" id="wsSearchInput" placeholder="ابحث باسم التدريب، المدرب، المكان، أو التاريخ..." class="app-input">
             </div>
+            <select id="workshopsUserFilter" data-manager-filter hidden aria-label="تصفية التدريب حسب المستخدم" class="app-input sm:w-36 shrink-0">
+              <option value="">كل المستخدمين</option>
+            </select>
             <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
               <button type="button" id="wsSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-amber-500 text-amber-700 shrink-0">بحث</button>
               <button type="button" id="resetWsFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-amber-400 text-amber-700 hover:border-amber-600 shrink-0">إعادة ضبط</button>
@@ -571,6 +580,9 @@
                 <option value="بسيطة / متابعة">بسيطة / متابعة</option>
               </select>
             </div>
+            <select id="needyUserFilter" data-manager-filter hidden aria-label="تصفية الحالات حسب المستخدم" class="app-input sm:w-36 shrink-0">
+              <option value="">كل المستخدمين</option>
+            </select>
             <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
               <button type="button" id="needySearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-rose-500 text-rose-700 shrink-0">بحث</button>
               <button type="button" id="resetNeedyFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-rose-400 text-rose-700 hover:border-rose-600 shrink-0">إعادة ضبط</button>
@@ -656,6 +668,9 @@
               <option value="جهة دولية">جهة دولية</option>
               <option value="متبرع فرد">متبرع فرد</option>
               <option value="شركة / قطاع خاص">شركة / قطاع خاص</option>
+            </select>
+            <select id="donorsUserFilter" data-manager-filter hidden aria-label="تصفية المانحين حسب المستخدم" class="app-input sm:w-36 shrink-0">
+              <option value="">كل المستخدمين</option>
             </select>
             <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
               <button type="button" id="donorSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-purple-500 text-purple-700 shrink-0">بحث</button>
