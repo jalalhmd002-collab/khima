@@ -1171,3 +1171,29 @@
 @media (max-width: 420px) {
   #tab-backup .backup-actions > button { flex: 1 1 100%; }
 }
+
+@media screen and (max-width: 767px) {
+  #appHeader, #appHeader::before, .modal-backdrop, [class*="backdrop-blur"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  :is(html, html.dark) :is(#appHeader, #employeeBottomNav) {
+    background-color: var(--panel) !important;
+  }
+
+  :is(html, html.dark) .modal-backdrop {
+    background-color: rgba(15, 23, 42, 0.62) !important;
+  }
+
+  :is(html, html.dark) main .rounded-2xl.shadow-sm {
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+  }
+
+  :is(html, html.dark) :is(#beneficiariesCardContainer, #aidCardsContainer, #selfRegCardsContainer,
+      #workshopsGrid, #needyCardsContainer, #donorsCardsContainer) > div {
+    box-shadow: none !important;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 110px;
+  }
+}

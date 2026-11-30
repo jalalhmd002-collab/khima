@@ -669,10 +669,31 @@
         }
       }
 
-      async function saveStateToIndexedDB() {
+      let stateSaveTimer;
+      let stateSavePending = false;
+      let queueChangesOnSave = false;
+      let stateSaveRunning = Promise.resolve();
+      let localEditRevision = 0;
+      let stateSaveVersion = 0;
+      const STATE_SAVE_VERSION_KEY = 'stateSaveVersion';
+
+      function saveStateToIndexedDB({ queueChanges = false } = {}) {
+        stateSavePending = true;
+        queueChangesOnSave ||= queueChanges;
+        clearTimeout(stateSaveTimer);
+        stateSaveTimer = setTimeout(flushPendingStateSave, 350);
+      }
+
+      function flushPendingStateSave() {
+        if (!stateSavePending) return stateSaveRunning;
+        clearTimeout(stateSaveTimer);
+        stateSavePending = false;
+        const baseline = queueChangesOnSave ? cloudStateBaseline : null;
+        queueChangesOnSave = false;
+        const generation = authGeneration;
         capAuditLogs();
         redactOtherPasswordHashes();
-        const items = [
+        const items = structuredClone([
           ['beneficiaries', state.beneficiaries],
           ['aidRecords', state.aidRecords],
           ['workshops', state.workshops],
@@ -687,17 +708,41 @@
           ['usersList', state.usersList],
           ['managerWorkspaces', state.managerWorkspaces],
           ['campaignLinks', state.campaignLinks]
-        ];
-        items.forEach(([k, v]) => lsSetSafe('app_data_' + k, v));
-        await Promise.all([
-          rememberBellMessages(state.pendingRequests),
-          ...items.map(([k, v]) => idbSet('app_data', k, v))
         ]);
+        const cloudSnapshot = baseline ? cloudStateRows() : null;
+        const version = stateSaveVersion = Math.max(Date.now(), stateSaveVersion + 1);
+        // Mirror synchronously so an edit in the trailing window survives leaving the page.
+        if (items.map(([key, value]) => lsSetSafe('app_data_' + key, value)).every(Boolean)) {
+          lsSetSafe('app_data_' + STATE_SAVE_VERSION_KEY, version);
+        }
+        stateSaveRunning = stateSaveRunning.then(async () => {
+          try {
+            const db = await openOfflineDB();
+            await new Promise((resolve, reject) => {
+              const tx = db.transaction('app_data', 'readwrite');
+              const store = tx.objectStore('app_data');
+              items.forEach(([key, value]) => store.put({ key, value }));
+              store.put({ key: STATE_SAVE_VERSION_KEY, value: version });
+              tx.oncomplete = resolve;
+              tx.onabort = () => reject(tx.error);
+            });
+          } catch (error) {
+            console.warn('Unable to save state to IndexedDB:', error);
+          }
+          if (generation === authGeneration) await rememberBellMessages(state.pendingRequests);
+          if (cloudSnapshot) await queueStateDiff(cloudSnapshot, generation, baseline);
+        }).catch(error => console.warn('Unable to finish saving local state:', error));
+        return stateSaveRunning;
       }
 
       async function loadStateFromIndexedDB() {
         const keys = ['beneficiaries', 'aidRecords', 'workshops', 'aidTemplates', 'trainers', 'needyFamilies', 'donors', 'customLookups', 'pendingRequests', 'selfRegistrations', 'auditLogs', 'usersList', 'managerWorkspaces', 'campaignLinks'];
-        const vals = await Promise.all([...keys, BELL_MESSAGES_KEY].map(k => idbGet('app_data', k)));
+        const mirrorVersion = Number(lsGetSafe('app_data_' + STATE_SAVE_VERSION_KEY)) || 0;
+        const databaseVersion = Number(await idbGet('app_data', STATE_SAVE_VERSION_KEY, { mirror: false })) || 0;
+        stateSaveVersion = Math.max(mirrorVersion, databaseVersion);
+        const recoverMirror = mirrorVersion > databaseVersion;
+        const vals = await Promise.all([...keys, BELL_MESSAGES_KEY].map(key =>
+          recoverMirror && key !== 'usersList' && key !== BELL_MESSAGES_KEY ? lsGetSafe('app_data_' + key) : idbGet('app_data', key)));
         const [ben, aid, ws, tpl, trn, needy, dnr, lkp, reqs, selfRegs, logs, usrs, mgrWs, campLinks, bellMessages] = vals;
         state.beneficiaries = Array.isArray(ben) ? ben : [];
         state.aidRecords = Array.isArray(aid) ? aid : [];
@@ -756,8 +801,8 @@
 
       function persistAll() {
         stampWorkspaceManagerId();
-        saveStateToIndexedDB();
-        if (cloudSyncInitialized && cloudStateBaseline) queueStateDiff().catch(error => console.warn('Unable to queue local changes:', error));
+        localEditRevision += 1;
+        saveStateToIndexedDB({ queueChanges: cloudSyncInitialized });
         return true;
       }
 
@@ -874,7 +919,7 @@
           if (generation !== authGeneration || ownerId !== getAnnouncementOwnerId() ||
               revision !== announcementRevision || campaignEditor.busy) return;
           setOwnerAnnouncements(ownerId, (data || []).map(row => fromCloudRow('campaign_links', row)));
-          await saveStateToIndexedDB();
+          saveStateToIndexedDB();
           if (generation === authGeneration) renderCampaignLinksView();
         } catch (error) {
           console.warn('Unable to load the owner announcement:', error);
@@ -928,7 +973,7 @@
           announcementRevision += 1;
           setOwnerAnnouncements(ownerId, [entry]);
           campaignEditor.dirty = false;
-          await saveStateToIndexedDB();
+          saveStateToIndexedDB();
           if (generation === authGeneration) {
             showToast(online ? 'تم حفظ إعلان المواطنين' : 'حُفظ الإعلان محليًا بانتظار المزامنة');
           }
@@ -1004,6 +1049,7 @@
       let cloudTablesChanged = new Set();
       let cloudSyncInitialized = false;
       let cloudSyncInterval = null;
+      let lastCloudSyncAt = -Infinity;
       let cloudStateBaseline = null;
 
       function cloudPick(obj, ...keys) {
@@ -1501,12 +1547,11 @@
         return JSON.parse(JSON.stringify(rows));
       }
       function cloudPkFor(table, row) { return CLOUD_TABLES[table].pk === 'key' ? 'custom_lookups' : cloudPick(row, CLOUD_TABLES[table].pk, ({ national_id: 'nationalId', id: 'id', manager_id: 'managerId' })[CLOUD_TABLES[table].pk]); }
-      async function queueStateDiff() {
-        if (!cloudStateBaseline) return;
-        const current = cloudStateRows();
+      async function queueStateDiff(current, generation, fallbackBaseline) {
+        const baseline = generation === authGeneration ? cloudStateBaseline || fallbackBaseline : fallbackBaseline;
         for (const table of SUPABASE_TABLES) {
           if (table === 'campaign_links') continue;
-          const oldRows = cloudStateBaseline[table] || [], newRows = current[table] || [];
+          const oldRows = baseline[table] || [], newRows = current[table] || [];
           const oldMap = new Map(oldRows.map(row => [String(cloudPkFor(table, row)), row]));
           const newMap = new Map(newRows.map(row => [String(cloudPkFor(table, row)), row]));
           for (const [key, row] of newMap) {
@@ -1533,6 +1578,7 @@
             if (!newMap.has(key)) await idbEnqueue(table, 'delete', CLOUD_TABLES[table].pk, key, null);
           }
         }
+        if (generation !== authGeneration) return;
         cloudStateBaseline = current;
         if (navigator.onLine && cloudClient) processSyncQueue();
         refreshCloudStatus();
@@ -1540,17 +1586,21 @@
 
       async function syncFromCloud(onlyTables = SUPABASE_TABLES) {
         if (!cloudClient || !navigator.onLine) return false;
+        lastCloudSyncAt = Date.now();
         const generation = authGeneration;
         const syncUserId = state.currentUser?.id;
+        const editRevision = localEditRevision;
+        await flushPendingStateSave();
+        if (generation !== authGeneration || editRevision !== localEditRevision) return false;
         if (onlyTables === SUPABASE_TABLES) void loadCitizenNotifications();
         const queueOk = await processSyncQueue();
-        if (!queueOk || generation !== authGeneration) return false;
+        if (!queueOk || generation !== authGeneration || editRevision !== localEditRevision) return false;
         let remoteSettingsExists = null;
         const announcementOwner = getAnnouncementOwnerId();
         const announcementSnapshot = announcementRevision;
         const staged = {};
         for (const table of onlyTables) {
-          if (generation !== authGeneration) return false;
+          if (generation !== authGeneration || editRevision !== localEditRevision) return false;
           if (table === 'campaign_links' && !announcementOwner) continue;
           const spec = CLOUD_TABLES[table];
           if (!spec) continue;
@@ -1593,7 +1643,7 @@
             return false;
           }
         }
-        if (generation !== authGeneration) return false;
+        if (generation !== authGeneration || editRevision !== localEditRevision) return false;
         if (staged.pending_requests) {
           void rememberBellMessages([...state.pendingRequests, ...staged.pending_requests]);
           staged.pending_requests = staged.pending_requests.filter(row => row.requestType !== 'employee_note')
@@ -1625,6 +1675,7 @@
           } else state[spec.stateKey] = rows;
         }
         mergeCloudRegistrants(staged);
+        cloudStateBaseline = cloudStateRows();
         if (remoteSettingsExists === false && onlyTables.includes('app_settings')) {
           await idbEnqueue('app_settings', 'upsert', 'key', 'custom_lookups', { key: 'custom_lookups', value: state.customLookups });
           if (!await processSyncQueue()) return false;
@@ -1646,9 +1697,8 @@
             }
           }
         }
-        await saveStateToIndexedDB();
         if (generation !== authGeneration) return false;
-        cloudStateBaseline = cloudStateRows();
+        saveStateToIndexedDB();
         if (onlyTables.includes('app_settings') && !document.getElementById('welcomeModal')?.classList.contains('hidden')) {
           const msgEl = document.getElementById('welcomeMessageText');
           if (msgEl) msgEl.textContent = state.customLookups?.welcomeMessage || WELCOME_CONFIG.message;
@@ -1676,8 +1726,7 @@
           cloudRealtimeTimer = setTimeout(async () => {
             const changed = Array.from(cloudTablesChanged); cloudTablesChanged.clear();
             if (changed.length && navigator.onLine && !document.hidden) {
-              const ok = await syncFromCloud(changed);
-              if (ok && state.currentUser) refreshAllViews();
+              await syncFromCloud(changed);
             }
           }, 300);
         };
@@ -1703,9 +1752,11 @@
         } else cloudStateBaseline = cloudStateRows();
         if (!cloudSyncInterval) cloudSyncInterval = setInterval(() => {
           if (!document.hidden && navigator.onLine && cloudClient) manualCloudSync(false);
-        }, 45000);
-        window.addEventListener('online', async () => { await processSyncQueue(); await syncFromCloud(); startCloudRealtime(); });
-        document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine && cloudClient) manualCloudSync(false); });
+        }, 180000);
+        window.addEventListener('online', async () => { await syncFromCloud(); startCloudRealtime(); });
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && navigator.onLine && cloudClient && Date.now() - lastCloudSyncAt >= 60000) manualCloudSync(false);
+        });
         window.addEventListener('offline', refreshCloudStatus);
         document.getElementById('syncStatusIndicator')?.addEventListener('click', manualCloudSync);
         refreshCloudStatus();
@@ -1951,20 +2002,8 @@
           activeEmpBottom.classList.add(theme.mobileText, theme.desktopActive.split(' ')[0]);
         }
 
-        if (tabId === 'dashboard') renderDashboard();
         if (tabId === 'records') showRecordsSection(legacySection || state.recordsSection);
-        if (tabId === 'beneficiaries') renderBeneficiaries();
-        if (tabId === 'aid') renderAidView();
-        if (tabId === 'workshops') renderWorkshops();
-        if (tabId === 'needy') renderNeedyView();
-        if (tabId === 'donors') renderDonorsView();
-        if (tabId === 'dashboard') runAdvancedReport();
-        if (tabId === 'sync' || tabId === 'addons') renderAddons();
-        if (tabId === 'approvals') renderApprovalsView();
-        if (tabId === 'self-registrations') renderSelfRegistrationsView();
-        if (tabId === 'my-requests') renderMyRequestsView();
-        if (tabId === 'users') renderUsersView();
-        if (tabId === 'backup') void refreshCloudStatus();
+        else renderActiveTab();
       }
 
 
@@ -2069,6 +2108,13 @@
         const rows = [...state.bellMessages.values()].filter(row =>
           canViewBellMessage(row) && isNewBellItem(clearedView, 'messages', row.id, row.submittedAt)
         );
+        const count = rows.length;
+        const badge = document.getElementById('citizenBellBadge');
+        badge.textContent = String(count);
+        badge.classList.toggle('hidden', count === 0);
+        document.getElementById('citizenBellBtn').setAttribute('aria-label', `الرسائل والإشعارات (${count})`);
+        const menu = document.getElementById('citizenBellMenu');
+        if (menu.classList.contains('hidden')) return;
         const byThread = new Map();
         for (const row of rows) {
           const threadId = String(row.newData?.threadId || row.id);
@@ -2081,12 +2127,6 @@
           thread.sort((a, b) => Number(Boolean(a.newData?.threadId)) - Number(Boolean(b.newData?.threadId)) || sortByTime(a, b));
         }
         threads.sort((a, b) => sortByTime(b.at(-1), a.at(-1)));
-        const count = rows.length;
-        const badge = document.getElementById('citizenBellBadge');
-        badge.textContent = String(count);
-        badge.classList.toggle('hidden', count === 0);
-        document.getElementById('citizenBellBtn').setAttribute('aria-label', `الرسائل والإشعارات (${count})`);
-
         const emptyList = clearedView ? '' : '<li class="p-2 text-xs text-slate-500">لا توجد رسائل</li>';
         const html = threads.length ? threads.map(thread => `<li><ul class="space-y-1.5">
           ${thread.map((row, index) => {
@@ -2115,7 +2155,6 @@
         const openForm = list.querySelector('form:not([hidden])');
         const draft = openForm?.querySelector('textarea');
         const focused = document.activeElement === draft;
-        const menu = document.getElementById('citizenBellMenu');
         const scrollTop = menu.scrollTop;
         renderedBellMessages = viewKey;
         list.innerHTML = html;
@@ -2194,6 +2233,7 @@
           list.replaceChildren();
           return;
         }
+        if (document.getElementById('citizenBellMenu').classList.contains('hidden')) return;
         const inWorkspace = managerId => isSuperAdmin() || (managerId || 'main') === getActiveManagerId();
         const registrations = state.selfRegistrations.filter(r =>
           inWorkspace(r.managerId) && isNewBellItem(clearedView, 'registrations', r.id, r.createdAt)
@@ -2222,6 +2262,7 @@
       }
 
       function updatePendingBadges() {
+        updateRegistrantCount();
         renderCitizenNotifications();
         const pendingCount = state.pendingRequests.filter(r => r.requestType !== 'employee_note' && r.status === 'pending').length;
         ['mobileMenuPendingBadge', 'desktopPendingBadge'].forEach(id => {
@@ -2288,29 +2329,34 @@
         updatePendingBadges();
       }
 
-      function refreshAllViews() {
-        syncCreatorFilterDropdown();
-        renderDashboard();
-        renderBeneficiaries();
-        renderAidView();
-        renderWorkshops();
-        renderNeedyView();
-        renderDonorsView();
-        renderAddons();
-        runAdvancedReport();
-        updatePendingBadges();
-        renderSelfRegistrationsView();
-        if (canUseSelfRegPicker()) renderSelfRegPicker();
-        if (state.currentTab === 'approvals') renderApprovalsView();
-        if (state.currentTab === 'records' && state.recordsSection !== 'reports') {
-          recordsSectionRenderers[state.recordsSection]();
+      function renderActiveTab() {
+        switch (state.currentTab) {
+          case 'dashboard': renderDashboard(); renderCampaignLinksView(); break;
+          case 'beneficiaries': syncCreatorFilterDropdown(); renderBeneficiaries(); break;
+          case 'aid': renderAidView(); break;
+          case 'workshops': renderWorkshops(); break;
+          case 'needy': renderNeedyView(); break;
+          case 'donors': renderDonorsView(); break;
+          case 'sync':
+          case 'addons': renderAddons(); break;
+          case 'self-registrations': renderSelfRegistrationsView(); break;
+          case 'approvals': renderApprovalsView(); break;
+          case 'records': recordsSectionRenderers[state.recordsSection]?.(true); break;
+          case 'my-requests': renderMyRequestsView(); break;
+          case 'users': renderUsersView(); break;
+          case 'backup': void refreshCloudStatus(); break;
         }
-        if (state.currentTab === 'my-requests') renderMyRequestsView();
-        if (state.currentTab === 'users') renderUsersView();
-        renderCampaignLinksView();
+      }
+
+      function refreshAllViews() {
+        updatePendingBadges();
+        renderActiveTab();
+        const picker = document.getElementById('selfRegPickerModal');
+        if (picker && !picker.classList.contains('hidden') && canUseSelfRegPicker()) renderSelfRegPicker();
       }
 
       function syncCreatorFilterDropdown() {
+        if (state.currentTab !== 'beneficiaries') return;
         const sel = document.getElementById('benFilterCreatedBy');
         if (!sel) return;
         const prev = sel.value || 'all';
@@ -2539,11 +2585,10 @@
         syncAllDynamicDropdowns();
         document.body.setAttribute('data-authenticated', '');
         updateRoleUI();
-        applyResponsiveViewModes();
+        applyResponsiveViewModes(false);
         state.recordsSection = 'admin-actions';
         switchTab(restoredScreen());
         window.scrollTo(0, 0);
-        refreshAllViews();
         if (cloudClient) {
           const sync = cloudSyncInitialized ? syncFromCloud() : initializeCloudSync();
           if (navigator.onLine) startCloudRealtime();
@@ -2560,6 +2605,7 @@
       }
 
       function lockManagerApp() {
+        void flushPendingStateSave();
         ++authGeneration;
         currentSessionToken = null;
         document.body.removeAttribute('data-authenticated');
@@ -2605,7 +2651,7 @@
         });
       }
 
-      function setSelfRegViewMode(mode) {
+      function setSelfRegViewMode(mode, render = true) {
         state.selfRegViewMode = mode === 'cards' ? 'cards' : 'table';
         const tblBtn = document.getElementById('selfRegModeTableBtn');
         const cardBtn = document.getElementById('selfRegModeCardBtn');
@@ -2620,12 +2666,14 @@
             cardBtn.className = 'app-btn-sm border border-transparent text-slate-600';
           }
         }
+        if (!render) return;
         const hasRows = (getFilteredSelfRegistrations().length > 0);
         if (tblWrap) tblWrap.classList.toggle('hidden', !hasRows || state.selfRegViewMode !== 'table');
         if (cardWrap) cardWrap.classList.toggle('hidden', !hasRows || state.selfRegViewMode !== 'cards');
       }
 
       function renderSelfRegistrationsView() {
+        if (state.currentTab !== 'self-registrations') return;
         const tbody = document.getElementById('selfRegTableBody');
         const cardsEl = document.getElementById('selfRegCardsContainer');
         const wrapper = document.getElementById('selfRegTableWrapper');
@@ -3014,6 +3062,7 @@
       }
 
       function renderAdminActionsReportView() {
+        if (state.currentTab !== 'records' || state.recordsSection !== 'admin-actions') return;
         const container = document.getElementById('adminActionsListContainer');
         const noMsg = document.getElementById('noAdminActionsMsg');
         if (!container || !noMsg) return;
@@ -3068,6 +3117,7 @@
       }
 
       function renderApprovalsView() {
+        if (state.currentTab !== 'approvals') return;
         const container = document.getElementById('approvalsListContainer');
         const noMsg = document.getElementById('noApprovalsMsg');
         const filter = document.getElementById('approvalsStatusFilter').value;
@@ -3336,6 +3386,7 @@
       }
 
       function renderMyRequestsView() {
+        if (state.currentTab !== 'my-requests') return;
         const container = document.getElementById('myRequestsListContainer');
         const noMsg = document.getElementById('noMyRequestsMsg');
         const filter = document.getElementById('myReqStatusFilter').value;
@@ -3464,6 +3515,7 @@
         return state.usersList.filter(u => u.role === 'employee' && (u.managerId || 'main') === mgrId).length;
       }
       function renderUsersView() {
+        if (state.currentTab !== 'users') return;
         const tbody = document.getElementById('usersTableBody');
         if (!tbody) return;
         const activeMgrId = getActiveManagerId();
@@ -3534,6 +3586,7 @@
 
       // ---------- Audit Log (Admin Only) ----------
       function renderAuditLogView() {
+        if (state.currentTab !== 'records' || state.recordsSection !== 'audit') return;
         const tbody = document.getElementById('auditTableBody');
         const noMsg = document.getElementById('noAuditMsg');
         const q = normAr(document.getElementById('auditSearchInput').value || '');
@@ -3621,6 +3674,7 @@
       }
 
       function renderDonorsView() {
+        if (state.currentTab !== 'donors') return;
         const list = getFilteredDonors();
         const tbody = document.getElementById('donorsTableBody');
         const cards = document.getElementById('donorsCardsContainer');
@@ -3791,6 +3845,7 @@
 
       // ---------- Dashboard ----------
       function renderDashboard() {
+        if (state.currentTab !== 'dashboard') return;
         document.getElementById('statTotalBeneficiaries').textContent = String(state.beneficiaries.length);
         const currentMonth = new Date().toISOString().slice(0, 7);
         document.getElementById('statMonthAid').textContent = String(state.aidRecords.filter(a => a.date && a.date.startsWith(currentMonth)).length);
@@ -3803,7 +3858,7 @@
 
 
         const recentAidEl = document.getElementById('recentAidList');
-        const recentAids = [...state.aidRecords].reverse().slice(0, 4);
+        const recentAids = state.aidRecords.slice(-4).reverse();
         recentAidEl.innerHTML = recentAids.length === 0
           ? '<p class="text-xs text-slate-400 py-3 text-center">لا توجد عمليات توزيع مسجلة بعد.</p>'
           : recentAids.map(item => `
@@ -3813,7 +3868,7 @@
               </div>`).join('');
 
         const recentWsEl = document.getElementById('recentWorkshopsList');
-        const recentWs = [...state.workshops].reverse().slice(0, 3);
+        const recentWs = state.workshops.slice(-3).reverse();
         recentWsEl.innerHTML = recentWs.length === 0
           ? '<p class="text-xs text-slate-400 py-3 text-center">لا توجد تدريب مسجلة.</p>'
           : recentWs.map(w => {
@@ -3827,12 +3882,12 @@
       }
 
       // ---------- Beneficiaries (Table Default) ----------
-      function setBeneficiaryViewMode(mode) {
+      function setBeneficiaryViewMode(mode, render = true) {
         state.benViewMode = mode;
         const tblBtn = document.getElementById('benViewTableBtn'), crdBtn = document.getElementById('benViewCardsBtn');
         if (mode === 'table') { tblBtn.className = 'app-btn-sm btn-active-teal'; crdBtn.className = 'app-btn-sm border border-transparent text-slate-600'; }
         else { crdBtn.className = 'app-btn-sm btn-active-teal'; tblBtn.className = 'app-btn-sm border border-transparent text-slate-600'; }
-        renderBeneficiaries();
+        if (render) renderBeneficiaries();
       }
 
       let selfRegPickerSession = null;
@@ -4010,7 +4065,22 @@
         return `<span class="${classes} text-slate-800 font-extrabold">${id}</span>`;
       }
 
+      function visibleRegistrantRows() {
+        if (!state.currentUser) return [];
+        const managerId = getActiveManagerId();
+        return isSuperAdmin() ? state.beneficiaries : state.beneficiaries.filter(row => (row.managerId || 'main') === managerId);
+      }
+
+      function updateRegistrantCount(rows = visibleRegistrantRows()) {
+        const counter = document.getElementById('mobileMenuRegistrantsCount');
+        const count = String(rows.length);
+        if (counter.textContent !== count) counter.textContent = count;
+      }
+
       function renderBeneficiaries() {
+        const visibleRegistrants = visibleRegistrantRows();
+        updateRegistrantCount(visibleRegistrants);
+        if (state.currentTab !== 'beneficiaries') return;
         const search = normAr(document.getElementById('beneficiarySearchInput').value || '');
         const filterCampaign = (document.getElementById('benFilterCampaign')?.value) || 'all';
         const filterHealth = document.getElementById('benFilterHealth').value;
@@ -4018,11 +4088,6 @@
         const filterCreator = (document.getElementById('benFilterCreatedBy') && document.getElementById('benFilterCreatedBy').value) || 'all';
         const minFam = parseInt(document.getElementById('benFilterFamilyMin').value, 10);
         const maxFam = parseInt(document.getElementById('benFilterFamilyMax').value, 10);
-
-        const managerId = getActiveManagerId();
-        const visibleRegistrants = !state.currentUser ? [] : isSuperAdmin() ? state.beneficiaries :
-          state.beneficiaries.filter(row => (row.managerId || 'main') === managerId);
-        document.getElementById('mobileMenuRegistrantsCount').textContent = String(visibleRegistrants.length);
 
         const registrations = getSelfRegPickerRecords();
         const countFor = beneficiary => readFamilyCount(beneficiary) ??
@@ -4249,12 +4314,12 @@
       }
 
       // ---------- Aid Records ----------
-      function setAidViewMode(mode) {
+      function setAidViewMode(mode, render = true) {
         state.aidViewMode = mode;
         const crdBtn = document.getElementById('aidViewCardsBtn'), tblBtn = document.getElementById('aidViewTableBtn');
         if (mode === 'table') { tblBtn.className = 'app-btn-sm btn-active-sky'; crdBtn.className = 'app-btn-sm border border-transparent text-slate-600'; }
         else { crdBtn.className = 'app-btn-sm btn-active-sky'; tblBtn.className = 'app-btn-sm border border-transparent text-slate-600'; }
-        renderAidView();
+        if (render) renderAidView();
       }
 
       function renderAidSourceTag(sourceType) {
@@ -4320,6 +4385,7 @@
       }
 
       function renderAidView() {
+        if (state.currentTab !== 'aid') return;
         const batches = getFilteredAidBatches();
 
         const cards = document.getElementById('aidCardsContainer'), tblWrap = document.getElementById('aidTableWrapper'), tbody = document.getElementById('aidTableBody'), noMsg = document.getElementById('noAidMsg');
@@ -4629,12 +4695,12 @@
       }
 
       // ---------- Workshops ----------
-      function setWorkshopViewMode(mode) {
+      function setWorkshopViewMode(mode, render = true) {
         state.workshopViewMode = mode;
         const cardsBtn = document.getElementById('wsViewCardsBtn'), tableBtn = document.getElementById('wsViewTableBtn');
         if (mode === 'table') { tableBtn.className = 'app-btn-sm btn-active-amber'; cardsBtn.className = 'app-btn-sm border border-transparent text-slate-600'; }
         else { cardsBtn.className = 'app-btn-sm btn-active-amber'; tableBtn.className = 'app-btn-sm border border-transparent text-slate-600'; }
-        renderWorkshops();
+        if (render) renderWorkshops();
       }
 
       function getFilteredWorkshops() {
@@ -4650,6 +4716,7 @@
       }
 
       function renderWorkshops() {
+        if (state.currentTab !== 'workshops') return;
         const filtered = getFilteredWorkshops();
 
         const grid = document.getElementById('workshopsGrid'), tableWrapper = document.getElementById('workshopsTableWrapper'), tbody = document.getElementById('workshopsTableBody'), noMsg = document.getElementById('noWorkshopsMsg');
@@ -5478,6 +5545,7 @@
       }
 
       function runAdvancedReport(keepPage = false) {
+        if (state.currentTab !== 'records' || state.recordsSection !== 'reports') return;
         if (!keepPage) state.repCurrentPage = 1;
         const dateFrom = document.getElementById('repDateFrom').value, dateTo = document.getElementById('repDateTo').value;
         const serviceFilter = document.getElementById('repFilterService').value;
@@ -5752,15 +5820,16 @@
       }
 
       // ---------- Needy Families ----------
-      function setNeedyViewMode(mode) {
+      function setNeedyViewMode(mode, render = true) {
         state.needyViewMode = mode;
         const tblBtn = document.getElementById('needyViewTableBtn'), crdBtn = document.getElementById('needyViewCardsBtn');
         if (mode === 'table') { tblBtn.className = 'app-btn-sm btn-active-rose'; crdBtn.className = 'app-btn-sm border border-transparent text-slate-600'; }
         else { crdBtn.className = 'app-btn-sm btn-active-rose'; tblBtn.className = 'app-btn-sm border border-transparent text-slate-600'; }
-        renderNeedyView();
+        if (render) renderNeedyView();
       }
 
       function renderNeedyView() {
+        if (state.currentTab !== 'needy') return;
         const search = normAr(document.getElementById('needySearchInput').value || '');
         const diffFilter = document.getElementById('needyDifficultyFilter').value;
 
@@ -5883,6 +5952,7 @@
       }
 
       function renderAddons() {
+        if (state.currentTab !== 'addons' && state.currentTab !== 'sync') return;
         const wmInp = document.getElementById('addonsWelcomeMessageInput');
         if (wmInp && document.activeElement !== wmInp) {
           wmInp.value = (state.customLookups && state.customLookups.welcomeMessage !== undefined) ? state.customLookups.welcomeMessage : WELCOME_CONFIG.message;
@@ -7792,6 +7862,9 @@
         document.getElementById('manualCloudSyncBtn').addEventListener('click', () => manualCloudSync(true));
 
         async function clearLocalCacheAndReload({ preserveAccount = true } = {}) {
+          clearTimeout(stateSaveTimer);
+          stateSavePending = queueChangesOnSave = false;
+          await stateSaveRunning;
           const db = await openOfflineDB();
           const currentAccount = preserveAccount ? state.currentUser : null;
           await new Promise((resolve, reject) => {
@@ -7879,15 +7952,16 @@
         });
       }
 
-      function applyResponsiveViewModes() {
+      function applyResponsiveViewModes(render = true) {
         const mode = getResponsiveViewMode();
         resetToolDrawers(document, mode === 'cards');
-        setBeneficiaryViewMode(mode);
-        setAidViewMode(mode);
-        setWorkshopViewMode(mode);
-        setNeedyViewMode(mode);
-        setSelfRegViewMode(mode);
+        setBeneficiaryViewMode(mode, false);
+        setAidViewMode(mode, false);
+        setWorkshopViewMode(mode, false);
+        setNeedyViewMode(mode, false);
+        setSelfRegViewMode(mode, false);
         setReportViewMode(mode === 'cards' ? 'report' : 'table');
+        if (render) renderActiveTab();
       }
 
       if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -8028,6 +8102,10 @@
         document.getElementById('bulkAidDate').value = today;
 
         bindEvents();
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) void flushPendingStateSave();
+        });
+        window.addEventListener('pagehide', () => { void flushPendingStateSave(); });
         const checkBrowserSession = () => {
           if (currentSessionToken && readBrowserSessionToken() !== currentSessionToken) lockManagerApp();
         };
