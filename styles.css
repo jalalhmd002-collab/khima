@@ -57,9 +57,6 @@
 
     @media screen {
       html { overflow-y: auto; }
-      html:has(:is(.modal-backdrop, #loginScreen):not(.hidden, [hidden], .hidden *, [hidden] *)) {
-        overflow-y: hidden;
-      }
 
       .modal-backdrop,
       #loginScreen {
@@ -84,6 +81,48 @@
         overflow-wrap: anywhere;
       }
       .modal-card :where(form, fieldset) { min-width: 0; }
+    }
+
+    @media screen and (min-width: 768px) {
+      html:has(:is(.modal-backdrop, #loginScreen):not(.hidden, [hidden], .hidden *, [hidden] *)) {
+        overflow-y: hidden;
+      }
+    }
+
+    .mobile-filter-toggle, .mobile-filter-label { display: none !important; }
+
+    @media screen and (max-width: 767px) {
+      html, body, body > main {
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+        overflow-x: hidden;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      html { overscroll-behavior-y: auto; }
+      body { touch-action: auto; }
+      body > main { min-width: 0; }
+
+      :is(.modal-backdrop, #loginScreen, [data-modal], #headerNavDropdown, #globalActionMenu,
+          #citizenBellMenu, #currentScreenDropdown):is(.hidden, [hidden]),
+      body[data-authenticated] > #loginScreen {
+        display: none !important;
+        pointer-events: none;
+      }
+
+      .mobile-filter-toggle {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 0.4rem;
+        min-height: 2.6rem;
+        padding: 0.35rem 0.65rem;
+        font-size: 0.75rem;
+      }
+
+      .mobile-filter-label { display: inline !important; }
+      .desktop-filter-label, .mobile-filter-panel.hidden, .section-tools-drawer.hidden { display: none !important; }
     }
 
     @keyframes fadeIn {
@@ -923,25 +962,24 @@
 }
 .dashboard-campaign-fields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: .65rem;
 }
 .dashboard-campaign-fields label { min-width: 0; }
 .dashboard-campaign-fields .app-label { margin-block-end: .25rem; font-size: .8rem; }
 .dashboard-campaign-fields .app-input { min-height: 2.3rem; padding-block: .3rem; }
-.dashboard-campaign-fields textarea.app-input { resize: vertical; }
-.dashboard-campaign-actions, .dashboard-campaign-status {
+.dashboard-campaign-actions {
   display: flex;
   align-items: center;
   gap: .5rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
 }
-.dashboard-campaign-actions { justify-content: space-between; flex-wrap: wrap; }
-.dashboard-campaign-status { color: var(--text-secondary); font-size: .8rem; }
-.dashboard-campaign-status input { width: 1.05rem; height: 1.05rem; }
-.dashboard-campaign-status strong { color: var(--text-primary); }
 .dashboard-campaign-actions button:disabled { opacity: .5; cursor: not-allowed; }
-@media (max-width: 640px) {
-  .dashboard-campaign-fields { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 641px) {
+  .dashboard-campaign-fields:has(#clExternalLinkField:not([hidden])) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
 }
 
 /* Employee Requests uses its own slate theme, including dialogs opened from this view. */

@@ -803,124 +803,141 @@
         if (typeof val === 'string') { try { arr = JSON.parse(val); } catch (e) { arr = []; } }
         return Array.isArray(arr) ? arr : [];
       }
-      const campaignEditor = { userId: null, managerId: null, itemId: null, editing: false, busy: false };
+      const campaignEditor = { userId: null, managerId: null, dirty: false, busy: false };
+      let announcementRevision = 0;
 
-      function getDashboardCampaign() {
+      function getAnnouncementOwnerId() {
+        const user = state.currentUser;
+        if (!user) return null;
         const managerId = getActiveManagerId();
-        const active = getActiveCampaignLink(managerId);
-        if (active) return active;
-        const workspaceLinks = (state.campaignLinks || []).filter(item => (item.managerId || 'main') === managerId);
-        if (campaignEditor.managerId === managerId && campaignEditor.userId === (state.currentUser?.id || null)) {
-          const selected = workspaceLinks.find(item => item.id === campaignEditor.itemId);
-          if (selected) return selected;
-        }
-        return workspaceLinks.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0] || null;
+        if (user.role === 'admin' && managerId === 'main') return managerId;
+        if (user.role === 'regional_manager' && managerId !== 'main') return managerId;
+        return null;
+      }
+
+      function ownerAnnouncement(managerId) {
+        return state.campaignLinks.filter(row => row.managerId === managerId && row.isActive)
+          .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || String(b.id).localeCompare(String(a.id)))[0];
       }
 
       function renderCampaignLinksView() {
-        renderWelcomeCampaignStatusUI();
-        updateWelcomeShareHref();
-        const form = document.getElementById('campaignLinkForm');
-        if (!form) return;
-        const userId = state.currentUser?.id || null;
-        const managerId = getActiveManagerId();
-        if (campaignEditor.userId !== userId || campaignEditor.managerId !== managerId) {
-          Object.assign(campaignEditor, { userId, managerId, itemId: null, editing: false, busy: false });
-        }
-        const item = getDashboardCampaign();
-        const title = document.getElementById('clTopicTitleInput');
-        const description = document.getElementById('clDescriptionInput');
+        const card = document.getElementById('dashboardCampaignCard');
+        const message = document.getElementById('clTopicTitleInput');
         const link = document.getElementById('clExternalLinkInput');
-        const status = document.getElementById('clStatusToggle');
-        if (!campaignEditor.editing && !campaignEditor.busy) {
-          campaignEditor.itemId = item?.id ?? null;
-          title.value = item?.topicTitle || '';
-          description.value = item?.description || '';
-          link.value = item?.externalLink || '';
-          status.checked = item?.isActive ?? true;
+        const ownerId = getAnnouncementOwnerId();
+        const allowsLink = Boolean(ownerId && ownerId !== 'main');
+        const userId = state.currentUser?.id ?? null;
+        if (campaignEditor.userId !== userId || campaignEditor.managerId !== ownerId) {
+          Object.assign(campaignEditor, { userId, managerId: ownerId, dirty: false, busy: false });
         }
-        const canEdit = state.role === 'admin';
-        [title, description, link].forEach(input => {
-          input.readOnly = !campaignEditor.editing && Boolean(item);
-          input.disabled = !canEdit || campaignEditor.busy;
-        });
-        status.disabled = !canEdit || campaignEditor.busy;
-        document.getElementById('clStatusText').textContent = status.checked ? 'فعال' : 'متوقف';
-        const primary = document.getElementById('clPrimaryBtn');
-        primary.textContent = item && !campaignEditor.editing ? 'تعديل' : 'حفظ';
-        primary.disabled = !canEdit || campaignEditor.busy;
-        const remove = document.getElementById('clDeleteBtn');
-        remove.dataset.id = campaignEditor.itemId ?? '';
-        remove.disabled = !canEdit || campaignEditor.itemId == null || campaignEditor.busy;
+
+        card.classList.toggle('hidden', !ownerId);
+        document.getElementById('clExternalLinkField').hidden = !allowsLink;
+        if (!campaignEditor.dirty && !campaignEditor.busy) {
+          const item = ownerId ? ownerAnnouncement(ownerId) : null;
+          message.value = item?.topicTitle || '';
+          link.value = allowsLink ? item?.externalLink || '' : '';
+        }
+        if (!allowsLink) link.value = '';
+        const disabled = !ownerId || campaignEditor.busy;
+        message.disabled = document.getElementById('clPrimaryBtn').disabled = disabled;
+        link.disabled = !allowsLink || disabled;
       }
-      function deleteCampaignLinkItem(linkId) {
-        const item = getDashboardCampaign();
-        if (state.role !== 'admin' || campaignEditor.busy || !item || String(item.id) !== linkId) return;
-        openConfirmModal('تحذير: تأكيد الحذف', `هل تريد حذف "${item.topicTitle}"؟`, async () => {
-          if (cloudClient && navigator.onLine) {
-            try {
-              const { error: delErr } = await cloudClient.from('campaign_links').delete().eq('id', linkId);
-              if (delErr) {
-                showToast(`تعذر حذف الرابط من Supabase: ${delErr.message || 'خطأ'}`, false);
-                return;
-              }
-            } catch (err) {
-              showToast('تعذر الاتصال بـ Supabase لحذف الرابط', false);
-              return;
-            }
-          } else {
-            deleteRecordFromCloud('campaign_links', 'id', linkId);
-          }
-          state.campaignLinks = (state.campaignLinks || []).filter(x => String(x.id) !== linkId);
-          campaignEditor.editing = false;
-          if (cloudStateBaseline) cloudStateBaseline.campaign_links = JSON.parse(JSON.stringify(state.campaignLinks || []));
-          recordAuditLog('حذف', 'إدارة الروابط والإعلانات', linkId, `حذف رابط: ${item.topicTitle}`);
-          persistAll();
-          renderCampaignLinksView();
-          showToast('تم حذف الرابط بنجاح ✓');
-        });
+
+      function setOwnerAnnouncements(ownerId, rows) {
+        state.campaignLinks = state.campaignLinks.filter(row => row.managerId !== ownerId)
+          .concat(rows.filter(row => row.managerId === ownerId));
       }
-      async function loadCampaignLinks(showErrorToast = false) {
-        if (!state.currentUser) return [];
+
+      function queryOwnerAnnouncement(ownerId) {
+        const columns = ownerId === 'main' ? 'id,manager_id,topic_title,is_active,created_at' : CLOUD_TABLES.campaign_links.columns;
+        return cloudClient.from('campaign_links').select(columns)
+          .eq('manager_id', ownerId).eq('is_active', true)
+          .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1);
+      }
+
+      async function loadCampaignLinks() {
+        const ownerId = getAnnouncementOwnerId();
+        if (!ownerId || !cloudClient || !navigator.onLine) return;
         const generation = authGeneration;
-        if (!cloudClient || !navigator.onLine) {
-          renderCampaignLinksView();
-          return state.campaignLinks || [];
-        }
+        const revision = announcementRevision;
         try {
-          const activeMgrId = getActiveManagerId();
-          let q = cloudClient.from('campaign_links')
-            .select('id,manager_id,topic_title,description,external_link,is_active,created_at')
-            .order('created_at', { ascending: false });
-          if (!isSuperAdmin()) q = q.eq('manager_id', activeMgrId);
-          let { data, error } = await q;
-          if (error) {
-            let fb = cloudClient.from('campaign_links').select('*').order('created_at', { ascending: false });
-            if (!isSuperAdmin()) fb = fb.eq('manager_id', activeMgrId);
-            ({ data, error } = await fb);
-          }
-          if (generation !== authGeneration) return [];
-          if (error) {
-            console.warn('loadCampaignLinks Supabase error:', error);
-            if (showErrorToast) showToast(`تعذر جلب الروابط من Supabase: ${error.message || 'خطأ غير معروف'}`, false);
-          } else if (Array.isArray(data)) {
-            const remoteRows = data.map(row => fromCloudRow('campaign_links', row));
-            if (isSuperAdmin()) {
-              state.campaignLinks = remoteRows;
-            } else {
-              const otherMgrs = (state.campaignLinks || []).filter(c => (c.managerId || 'main') !== activeMgrId);
-              state.campaignLinks = [...remoteRows, ...otherMgrs];
-            }
-            await saveStateToIndexedDB();
-            if (cloudStateBaseline) cloudStateBaseline.campaign_links = JSON.parse(JSON.stringify(state.campaignLinks || []));
-          }
-        } catch (err) {
-          console.warn('loadCampaignLinks failed, using local cache:', err);
-          if (showErrorToast) showToast('تعذر الاتصال بـ Supabase لجلب الروابط', false);
+          await processSyncQueue();
+          if (generation !== authGeneration || ownerId !== getAnnouncementOwnerId()) return;
+          const { data, error } = await queryOwnerAnnouncement(ownerId);
+          if (error) throw error;
+          if (generation !== authGeneration || ownerId !== getAnnouncementOwnerId() ||
+              revision !== announcementRevision || campaignEditor.busy) return;
+          setOwnerAnnouncements(ownerId, (data || []).map(row => fromCloudRow('campaign_links', row)));
+          await saveStateToIndexedDB();
+          if (generation === authGeneration) renderCampaignLinksView();
+        } catch (error) {
+          console.warn('Unable to load the owner announcement:', error);
         }
-        renderCampaignLinksView();
-        return state.campaignLinks || [];
       }
+
+      async function saveOwnerAnnouncement(event) {
+        event.preventDefault();
+        const ownerId = getAnnouncementOwnerId();
+        if (!ownerId || campaignEditor.busy) return;
+        const message = document.getElementById('clTopicTitleInput').value.replace(/\s+/g, ' ').trim();
+        const linkInput = document.getElementById('clExternalLinkInput');
+        const externalLink = ownerId === 'main' ? '' : linkInput.value.trim();
+        if (externalLink) {
+          try {
+            const url = new URL(externalLink);
+            if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported link');
+          } catch {
+            showToast('يرجى إدخال رابط يبدأ بـ http:// أو https://', false);
+            linkInput.focus();
+            return;
+          }
+        }
+        const previous = ownerAnnouncement(ownerId);
+        if (!previous && !message && !externalLink) return;
+        const entry = {
+          id: previous?.id ?? 'link_' + window.crypto.randomUUID(),
+          managerId: ownerId,
+          topicTitle: message,
+          description: '',
+          externalLink,
+          isActive: true,
+          createdAt: previous?.createdAt || new Date().toISOString()
+        };
+        const generation = authGeneration;
+        const online = Boolean(cloudClient && navigator.onLine);
+        campaignEditor.busy = true;
+        renderCampaignLinksView();
+        try {
+          if (online) {
+            const { manager_id, id, created_at, ...fields } = toCloudRow('campaign_links', entry);
+            const query = cloudClient.from('campaign_links');
+            const { data, error } = previous
+              ? await query.update(fields).eq('id', id).eq('manager_id', ownerId).select('id').maybeSingle()
+              : await query.insert([{ id, manager_id, created_at, ...fields }]).select('id').maybeSingle();
+            if (error || !data) throw error || new Error('Announcement save was not confirmed');
+          } else {
+            await idbEnqueue('campaign_links', 'upsert', 'id', entry.id, entry);
+          }
+          if (generation !== authGeneration || ownerId !== getAnnouncementOwnerId()) return;
+          announcementRevision += 1;
+          setOwnerAnnouncements(ownerId, [entry]);
+          campaignEditor.dirty = false;
+          await saveStateToIndexedDB();
+          if (generation === authGeneration) {
+            showToast(online ? 'تم حفظ إعلان المواطنين' : 'حُفظ الإعلان محليًا بانتظار المزامنة');
+          }
+        } catch (error) {
+          if (generation === authGeneration) showToast('تعذر حفظ إعلان المواطنين', false);
+          console.warn('Unable to save the owner announcement:', error);
+        } finally {
+          if (generation === authGeneration) {
+            campaignEditor.busy = false;
+            renderCampaignLinksView();
+          }
+        }
+      }
+
       function getActiveManagerId() {
         return (state.currentUser && state.currentUser.managerId) ? String(state.currentUser.managerId) : 'main';
       }
@@ -1009,14 +1026,113 @@
         return fields;
       }
 
+      const registrantFields = {
+        fullName: 'الاسم الكامل', phone: 'الهاتف', dob: 'تاريخ الميلاد', maritalStatus: 'الحالة الاجتماعية',
+        familyCount: 'عدد أفراد الأسرة', education: 'التعليم', address: 'العنوان', healthStatus: 'الوضع الصحي', notes: 'الملاحظات'
+      };
+      const registrantFamilyFields = {
+        whatsapp: 'واتساب', healthDetails: 'التفاصيل الصحية', spouseName: 'اسم الزوج أو الزوجة',
+        spouseNationalId: 'هوية الزوج أو الزوجة', spouseDob: 'ميلاد الزوج أو الزوجة', spousePhone: 'هاتف الزوج أو الزوجة',
+        familyMembers: 'أفراد الأسرة', selectedChildren: 'الأبناء المختارون'
+      };
+
+      function registrantDbFields(row, source) {
+        const fields = {};
+        const family = source === 'self_registrations' ? row : (row.citizenFamily || {});
+        const aliases = {
+          fullName: ['full_name'], dob: ['birth_date'], maritalStatus: ['marital_status'], familyCount: ['family_count', 'family_size'],
+          healthStatus: ['health_status'], healthDetails: ['health_details'], spouseName: ['spouse_name'],
+          spouseNationalId: ['spouse_national_id', 'spouse_id'], spouseDob: ['spouse_dob'], spousePhone: ['spouse_phone'],
+          familyMembers: ['family_members'], selectedChildren: ['selected_children'], whatsapp: ['whatsapp_number']
+        };
+        for (const [data, keys] of [[row, registrantFields], [family, registrantFamilyFields]]) {
+          for (const key of Object.keys(keys)) {
+            const columns = [key, ...(aliases[key] || [])];
+            const fromRemoteRow = data === row && source && row._rawKeys?.length;
+            if (fromRemoteRow && !columns.some(column => row._rawKeys.includes(column)) &&
+                !(key.startsWith('spouse') && row._rawKeys.includes('spouse'))) continue;
+            const value = cloudPick(data, ...columns);
+            if (value === undefined) continue;
+            fields[key] = key === 'familyCount' ? (readFamilyCount(data) ?? '') :
+              ['familyMembers', 'selectedChildren'].includes(key) ? normalizeChildrenArr(value) :
+              (key === 'dob' || key === 'spouseDob') ? formatIsoDate(value) || toEnDigits(value).trim() : toEnDigits(value).trim();
+          }
+        }
+        if (source !== 'self_registrations' && !('selectedChildren' in fields) &&
+            (row.selectedChildren?.length || row._rawKeys?.includes('selected_children'))) {
+          fields.selectedChildren = row.selectedChildren;
+        }
+        return fields;
+      }
+
+      function registrantFieldValue(fields, key) {
+        return fields[key] ?? (key === 'familyMembers' || key === 'selectedChildren' ? [] : '');
+      }
+
+      function registrantValueKey(value) {
+        return JSON.stringify(value, (_, part) => part && typeof part === 'object' && !Array.isArray(part)
+          ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => a.localeCompare(b))) : part);
+      }
+
+      function registrantVersionTime(version) {
+        return Date.parse(String(version || '').replace(' ', 'T')) || 0;
+      }
+
+      function stageRegistrantDbUpdate(beneficiary, row, source) {
+        const fields = registrantDbFields(row, source);
+        const updatedAt = row.updatedAt || '';
+        const version = { updatedAt, key: registrantValueKey(fields) };
+        const reviewed = beneficiary.reviewedDbVersions?.[source];
+        const pending = beneficiary.pendingDbUpdate?.[source];
+        const previous = pending || reviewed;
+        const incomingTime = registrantVersionTime(updatedAt);
+        const previousTime = registrantVersionTime(previous?.updatedAt);
+        if (previous && ((incomingTime && previousTime && incomingTime < previousTime) ||
+            (previousTime === incomingTime && previous.key === version.key))) return false;
+        const local = registrantDbFields(beneficiary);
+        const differs = Object.entries(fields).some(([key, value]) =>
+          registrantValueKey(value) !== registrantValueKey(registrantFieldValue(local, key)));
+        if (pending || differs || incomingTime > registrantVersionTime(beneficiary.updatedAt || beneficiary.createdAt)) {
+          beneficiary.pendingDbUpdate = { ...beneficiary.pendingDbUpdate, [source]: { ...version, fields } };
+        } else {
+          beneficiary.reviewedDbVersions = { ...beneficiary.reviewedDbVersions, [source]: version };
+        }
+        return true;
+      }
+
+      function mergeCloudRegistrants(staged) {
+        const visible = row => isSuperAdmin() || (row.managerId || 'main') === getActiveManagerId();
+        if (staged.beneficiaries) {
+          state.beneficiaries = state.beneficiaries.filter(visible);
+          const registry = new Map(state.beneficiaries.map(row => [selfRegPickerKey(row), row]));
+          for (const incoming of staged.beneficiaries.filter(visible)) {
+            const local = registry.get(selfRegPickerKey(incoming));
+            if (local) {
+              local._rawKeys = incoming._rawKeys;
+              stageRegistrantDbUpdate(local, incoming, 'beneficiaries');
+            } else {
+              state.beneficiaries.push(incoming);
+              registry.set(selfRegPickerKey(incoming), incoming);
+            }
+          }
+        }
+        if (staged.beneficiaries || staged.self_registrations) {
+          const registrations = getSelfRegPickerRecords(newestDbRegistrationFirst);
+          for (const row of state.beneficiaries.filter(visible)) {
+            const registration = registrations.get(selfRegPickerKey(row));
+            if (registration) stageRegistrantDbUpdate(row, registration, 'self_registrations');
+          }
+        }
+      }
+
       function toCloudRow(table, obj) {
         if (!obj) return null;
         const mgrId = cloudPick(obj, 'managerId', 'manager_id') || getActiveManagerId();
         if (table === 'app_settings') return { key: 'custom_lookups', value: obj.value || obj };
         if (table === 'manager_workspaces') return { manager_id: cloudPick(obj, 'managerId', 'manager_id') || 'main', region_name: cloudPick(obj, 'regionName', 'region_name') || '', max_staff: toIntOrNull(cloudPick(obj, 'maxStaff', 'max_staff')) ?? 5, external_link: cloudPick(obj, 'externalLink', 'external_link') || '', is_active: cloudPick(obj, 'isActive', 'is_active') !== false, updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
-        if (table === 'campaign_links') return { id: obj.id, manager_id: mgrId, topic_title: cloudPick(obj, 'topicTitle', 'topic_title') || '', description: obj.description || '', external_link: cloudPick(obj, 'externalLink', 'external_link') || '', is_active: cloudPick(obj, 'isActive', 'is_active') === true, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
+        if (table === 'campaign_links') return { id: obj.id, manager_id: mgrId, topic_title: cloudPick(obj, 'topicTitle', 'topic_title') || '', description: obj.description || '', external_link: mgrId === 'main' ? '' : cloudPick(obj, 'externalLink', 'external_link') || '', is_active: cloudPick(obj, 'isActive', 'is_active') === true, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
         if (table === 'app_users') return { id: obj.id, username: obj.username, ...(cloudPick(obj, 'passwordHash', 'password_hash') ? { password_hash: cloudPick(obj, 'passwordHash', 'password_hash') } : {}), full_name: cloudPick(obj, 'fullName', 'full_name'), role: obj.role, manager_id: mgrId, region_name: cloudPick(obj, 'regionName', 'region_name') || '', max_staff: toIntOrNull(cloudPick(obj, 'maxStaff', 'max_staff')), campaign_title: cloudPick(obj, 'campaignTitle', 'campaign_title') || '', is_active: cloudPick(obj, 'isActive', 'is_active') !== false, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
-        if (table === 'beneficiaries') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), full_name: cloudPick(obj, 'fullName', 'full_name'), phone: obj.phone || '', dob: obj.dob || '', marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '', ...familyCountCloudFields(obj), education: obj.education || '', address: obj.address || '', health_status: cloudPick(obj, 'healthStatus', 'health_status') || '', notes: obj.notes || '', manager_id: mgrId, created_by: cloudPick(obj, 'createdBy', 'created_by') || null, created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null, updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
+        if (table === 'beneficiaries') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), full_name: cloudPick(obj, 'fullName', 'full_name'), phone: obj.phone || '', dob: obj.dob || '', marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '', ...familyCountCloudFields(obj), education: obj.education || '', address: obj.address || '', health_status: cloudPick(obj, 'healthStatus', 'health_status') || '', notes: obj.notes || '', ...(obj._rawKeys?.includes('citizen_family') && obj.citizenFamily ? { citizen_family: obj.citizenFamily } : {}), manager_id: mgrId, created_by: cloudPick(obj, 'createdBy', 'created_by') || null, created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null, updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
         if (table === 'aid_records') return { id: obj.id, national_id: cloudPick(obj, 'nationalId', 'national_id'), beneficiary_name: cloudPick(obj, 'beneficiaryName', 'beneficiary_name') || '', beneficiary_phone: cloudPick(obj, 'beneficiaryPhone', 'beneficiary_phone') || '', type: obj.type || '', date: obj.date || '', aid_name: cloudPick(obj, 'aidName', 'aid_name') || '', template_id: cloudPick(obj, 'templateId', 'template_id') || null, description: obj.description || '', amount: obj.amount || '', staff: obj.staff || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, notes: obj.notes || '', source_type: cloudPick(obj, 'sourceType', 'source_type') || 'direct', manager_id: mgrId };
         if (table === 'workshops') return { id: obj.id, title: obj.title || '', trainer: obj.trainer || '', date: obj.date || '', location: obj.location || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, attendee_count: toIntOrNull(cloudPick(obj, 'attendeeCount', 'attendee_count')) ?? 0, attendee_ids: cloudPick(obj, 'attendeeIds', 'attendee_ids') || [], manager_id: mgrId };
         if (table === 'needy_families') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), difficulty_level: cloudPick(obj, 'difficultyLevel', 'difficulty_level') || '', added_date: cloudPick(obj, 'addedDate', 'added_date') || todayISO(), manager_id: mgrId };
@@ -1069,7 +1185,7 @@
       function fromCloudRow(table, row) {
         if (table === 'app_settings') return row && row.value && typeof row.value === 'object' ? row.value : {};
         if (table === 'manager_workspaces') return { managerId: row.manager_id || 'main', regionName: row.region_name || '', maxStaff: row.max_staff ?? 5, externalLink: row.external_link || '', isActive: row.is_active !== false, updatedAt: row.updated_at || '' };
-        if (table === 'campaign_links') return { id: row.id, managerId: row.manager_id || 'main', topicTitle: row.topic_title || '', description: row.description || '', externalLink: row.external_link || '', isActive: row.is_active === true, createdAt: row.created_at || '' };
+        if (table === 'campaign_links') return { id: row.id, managerId: row.manager_id, topicTitle: row.topic_title || '', description: row.description || '', externalLink: row.manager_id === 'main' ? '' : row.external_link || '', isActive: row.is_active === true, createdAt: row.created_at || '' };
         if (table === 'app_users') return { id: row.id, username: row.username, passwordHash: row.password_hash, fullName: row.full_name, role: row.role, managerId: row.manager_id || 'main', regionName: row.region_name || '', maxStaff: row.max_staff ?? null, campaignTitle: row.campaign_title || '', isActive: row.is_active !== false, createdAt: row.created_at || '' };
         if (table === 'beneficiaries') return { nationalId: row.national_id, fullName: row.full_name || '', phone: row.phone || '', dob: row.dob || '', maritalStatus: row.marital_status || '', familyCount: row.family_count ?? row.familyCount ?? row.family_size ?? '', _rawKeys: Object.keys(row), education: row.education || '', address: row.address || '', healthStatus: row.health_status || '', notes: row.notes || '', campaigns: normalizeCampaigns(row.campaigns || row.campaign_title), selectedChildren: normalizeChildrenArr(row.selected_children), citizenFamily: row.citizen_family || null, managerId: row.manager_id || 'main', createdBy: row.created_by || '', createdByName: row.created_by_name || '', createdAt: row.created_at || '', updatedBy: row.updated_by || '', updatedByName: row.updated_by_name || '', updatedAt: row.updated_at || '' };
         if (table === 'aid_records') return { id: row.id, nationalId: row.national_id, beneficiaryName: row.beneficiary_name || '', beneficiaryPhone: row.beneficiary_phone || '', type: row.type || '', date: row.date || '', aidName: row.aid_name || '', templateId: row.template_id || '', description: row.description || '', amount: row.amount || '', staff: row.staff || '', donorId: row.donor_id || '', notes: row.notes || '', sourceType: row.source_type || 'direct', managerId: row.manager_id || 'main' };
@@ -1231,6 +1347,10 @@
             const queue = await idbQueueAll();
             for (const item of queue) {
               if (generation !== authGeneration) return false;
+              if (item.table === 'campaign_links') {
+                const ownerId = getAnnouncementOwnerId();
+                if (!ownerId || cloudPick(item.record, 'managerId', 'manager_id') !== ownerId) continue;
+              }
               if (item.table === 'app_users' && (item.record?.localOnly || item.operation === 'seed' ||
                 [defaultPasswordHash, '123456'].includes(cloudPick(item.record, 'passwordHash', 'password_hash')))) {
                 await idbDequeue(item);
@@ -1372,6 +1492,7 @@
         const rows = {
           manager_workspaces: state.managerWorkspaces || [], campaign_links: state.campaignLinks || [], app_users: state.usersList.filter(user => !user.localOnly), beneficiaries: state.beneficiaries || [], aid_records: state.aidRecords || [], workshops: state.workshops || [], needy_families: state.needyFamilies || [], donors: state.donors || [], aid_templates: state.aidTemplates || [], trainers: state.trainers || [], pending_requests: state.pendingRequests || [], self_registrations: state.selfRegistrations || [], audit_logs: state.auditLogs || [], app_settings: [{ key: 'custom_lookups', value: state.customLookups || {} }]
         };
+        rows.beneficiaries = rows.beneficiaries.map(({ isNewlyAdded, pendingDbUpdate, reviewedDbVersions, ...row }) => row);
         return JSON.parse(JSON.stringify(rows));
       }
       function cloudPkFor(table, row) { return CLOUD_TABLES[table].pk === 'key' ? 'custom_lookups' : cloudPick(row, CLOUD_TABLES[table].pk, ({ national_id: 'nationalId', id: 'id', manager_id: 'managerId' })[CLOUD_TABLES[table].pk]); }
@@ -1379,6 +1500,7 @@
         if (!cloudStateBaseline) return;
         const current = cloudStateRows();
         for (const table of SUPABASE_TABLES) {
+          if (table === 'campaign_links') continue;
           const oldRows = cloudStateBaseline[table] || [], newRows = current[table] || [];
           const oldMap = new Map(oldRows.map(row => [String(cloudPkFor(table, row)), row]));
           const newMap = new Map(newRows.map(row => [String(cloudPkFor(table, row)), row]));
@@ -1419,23 +1541,30 @@
         const queueOk = await processSyncQueue();
         if (!queueOk || generation !== authGeneration) return false;
         let remoteSettingsExists = null;
+        const announcementOwner = getAnnouncementOwnerId();
+        const announcementSnapshot = announcementRevision;
         const staged = {};
         for (const table of onlyTables) {
           if (generation !== authGeneration) return false;
+          if (table === 'campaign_links' && !announcementOwner) continue;
           const spec = CLOUD_TABLES[table];
           if (!spec) continue;
           try {
             const activeMgrId = getActiveManagerId();
             const shouldFilterMgr = !isSuperAdmin() && MANAGER_SCOPED_TABLES.has(table);
-            let q = table === 'app_settings'
-              ? cloudClient.from(table).select(spec.columns).eq('key', 'custom_lookups')
-              : cloudClient.from(table).select(spec.columns);
-            if (shouldFilterMgr) q = q.eq('manager_id', activeMgrId);
+            let q;
+            if (table === 'campaign_links') {
+              q = queryOwnerAnnouncement(announcementOwner);
+            } else {
+              q = cloudClient.from(table).select(spec.columns);
+              if (table === 'app_settings') q = q.eq('key', 'custom_lookups');
+              if (shouldFilterMgr) q = q.eq('manager_id', activeMgrId);
+            }
             if (table === 'pending_requests') q = scopeBellMessageQuery(q, state.currentUser);
             if (table === 'audit_logs') q = q.order('created_at', { ascending: false }).limit(AUDIT_LOG_LIMIT);
             let response = await q;
             if (table === 'app_users' && response.error?.code === '42501') continue;
-            if (response.error && table !== 'app_users') {
+            if (response.error && table !== 'app_users' && table !== 'campaign_links') {
               let fb = table === 'app_settings'
                 ? cloudClient.from(table).select('*').eq('key', 'custom_lookups')
                 : cloudClient.from(table).select('*');
@@ -1466,6 +1595,13 @@
             .concat([...state.bellMessages.values()].filter(canViewBellMessage));
         }
         for (const [table, rows] of Object.entries(staged)) {
+          if (table === 'beneficiaries') continue;
+          if (table === 'campaign_links') {
+            if (announcementOwner === getAnnouncementOwnerId() && announcementSnapshot === announcementRevision && !campaignEditor.busy) {
+              setOwnerAnnouncements(announcementOwner, rows);
+            }
+            continue;
+          }
           const spec = CLOUD_TABLES[table];
           if (table === 'app_settings') state.customLookups = rows.length ? { ...JSON.parse(JSON.stringify(DEFAULT_LOOKUPS)), ...rows[0] } : JSON.parse(JSON.stringify(DEFAULT_LOOKUPS));
           else if (table === 'app_users') {
@@ -1483,6 +1619,7 @@
             state[spec.stateKey] = rows.filter(r => (r.managerId || 'main') === activeMgrId);
           } else state[spec.stateKey] = rows;
         }
+        mergeCloudRegistrants(staged);
         if (remoteSettingsExists === false && onlyTables.includes('app_settings')) {
           await idbEnqueue('app_settings', 'upsert', 'key', 'custom_lookups', { key: 'custom_lookups', value: state.customLookups });
           if (!await processSyncQueue()) return false;
@@ -1526,7 +1663,8 @@
       function startCloudRealtime() {
         if (!cloudClient || cloudRealtimeChannel) return;
         cloudRealtimeChannel = cloudClient.channel('tamkeen-realtime');
-        SUPABASE_TABLES.forEach(table => cloudRealtimeChannel.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+        const announcementOwner = getAnnouncementOwnerId();
+        const onCloudChange = table => {
           cloudTablesChanged.add(table);
           if (cloudRealtimeTimer) clearTimeout(cloudRealtimeTimer);
           cloudRealtimeTimer = setTimeout(async () => {
@@ -1536,7 +1674,15 @@
               if (ok && state.currentUser) refreshAllViews();
             }
           }, 300);
-        }));
+        };
+        for (const table of SUPABASE_TABLES) {
+          const filter = { event: '*', schema: 'public', table };
+          if (table === 'campaign_links') {
+            if (!announcementOwner) continue;
+            filter.filter = `manager_id=eq.${announcementOwner}`;
+          }
+          cloudRealtimeChannel.on('postgres_changes', filter, () => onCloudChange(table));
+        }
         cloudRealtimeChannel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_notifications' }, loadCitizenNotifications);
         cloudRealtimeChannel.subscribe(status => { if (status === 'SUBSCRIBED') refreshCloudStatus(); });
       }
@@ -1599,31 +1745,11 @@
         const mgrId = getActiveManagerId();
         return `${base}?m=${encodeURIComponent(mgrId)}`;
       }
-      function getActiveCampaignLink(managerId = getActiveManagerId()) {
-        return (state.campaignLinks || []).find(c => (c.managerId || 'main') === managerId && c.isActive === true) || null;
-      }
-      function renderWelcomeCampaignStatusUI() {
-        const activeLink = getActiveCampaignLink();
-        const title = (activeLink && activeLink.topicTitle) ? activeLink.topicTitle.trim() : '';
-        const isActive = !!title;
-        const disp = document.getElementById('welcomeActiveCampaignDisplay');
-        if (disp) {
-          disp.textContent = isActive ? title : 'لا يوجد إعلان مفعّل حالياً';
-          disp.className = isActive
-            ? 'w-full px-3 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/70 text-center text-xs font-bold text-emerald-900'
-            : 'w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-center text-xs font-bold text-slate-600';
-        }
-      }
       function updateWelcomeShareHref() {
         const waBtn = document.getElementById('welcomeWhatsappShareBtn');
-        const targetUrl = getManagerPortalUrl();
-        const activeLink = getActiveCampaignLink();
-        const campaign = (activeLink && activeLink.topicTitle) ? activeLink.topicTitle.trim() : '';
         if (waBtn) {
-          const prefix = campaign
-            ? `${campaign} - منصة التمكين المجتمعي:`
-            : 'بوابة التسجيل الذاتي وتحديث بيانات الأسر - منصة التمكين المجتمعي:';
-          waBtn.href = 'https://wa.me/?text=' + encodeURIComponent(`${prefix}\n${targetUrl}`);
+          waBtn.href = 'https://wa.me/?text=' + encodeURIComponent(
+            'بوابة التسجيل الذاتي وتحديث بيانات الأسر - منصة التمكين المجتمعي:\n' + getManagerPortalUrl());
         }
       }
       function openWelcomeModal() {
@@ -1634,9 +1760,7 @@
         if (msgEl) msgEl.textContent = (state.customLookups && state.customLookups.welcomeMessage) ? state.customLookups.welcomeMessage : WELCOME_CONFIG.message;
         const targetUrl = getManagerPortalUrl();
         if (urlEl) { urlEl.textContent = targetUrl; }
-        renderWelcomeCampaignStatusUI();
         updateWelcomeShareHref();
-        loadCampaignLinks(false).catch(() => {});
         if (copyBtnText) copyBtnText.textContent = 'نسخ الرابط';
         renderWelcomeQr();
         openModal('welcomeModal');
@@ -1730,12 +1854,15 @@
 
       function showRecordsSection(section) {
         if (!Object.hasOwn(recordsSectionRenderers, section)) return;
+        const sectionChanged = state.recordsSection !== section;
         state.recordsSection = section;
         if (state.currentTab === 'records') rememberActiveScreen();
         document.querySelectorAll('#recordsNav [data-records-section]').forEach(button => {
           const selected = button.dataset.recordsSection === section;
           button.setAttribute('aria-pressed', String(selected));
-          document.getElementById(button.getAttribute('aria-controls')).classList.toggle('hidden', !selected);
+          const panel = document.getElementById(button.getAttribute('aria-controls'));
+          panel.classList.toggle('hidden', !selected);
+          if (selected && sectionChanged && getResponsiveViewMode() === 'cards') resetToolDrawers(panel, true);
         });
         recordsSectionRenderers[section]();
       }
@@ -1745,6 +1872,7 @@
         const legacySection = Object.hasOwn(recordsSectionRenderers, tabId) ? tabId : null;
         if (legacySection) tabId = 'records';
         if (!canVisitScreen(tabId)) tabId = 'dashboard';
+        const tabChanged = state.currentTab !== tabId;
         state.currentTab = tabId;
         if (tabId !== 'records') rememberActiveScreen();
 
@@ -1756,7 +1884,10 @@
 
         document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
         const activeTab = document.getElementById(`tab-${tabId}`);
-        if (activeTab) activeTab.classList.remove('hidden');
+        if (activeTab) {
+          activeTab.classList.remove('hidden');
+          if (tabChanged && getResponsiveViewMode() === 'cards') resetToolDrawers(activeTab, true);
+        }
 
         document.querySelectorAll('.nav-btn').forEach(btn => {
           Object.values(TAB_THEMES).forEach(t => t.desktopActive.split(' ').forEach(cls => btn.classList.remove(cls)));
@@ -2518,6 +2649,11 @@
       function openSelfRegFamilyModal(id) {
         const r = (state.selfRegistrations || []).find(x => String(x.id) === String(id));
         if (!r) return;
+        renderFamilyModal(r);
+      }
+
+      function renderFamilyModal(r, beneficiary = null) {
+        document.getElementById('registrantDbUpdateReview')?.remove();
         document.getElementById('selfRegFamilyTitle').textContent = `أفراد الأسرة والأبناء — ${r.fullName || ''}`;
         document.getElementById('selfRegFamilySubtitle').textContent = `رقم الهوية: ${toEnDigits(r.nationalId || '-')} | عدد أفراد الأسرة المسجل: ${toEnDigits(String(r.familyCount || 0))}`;
 
@@ -2566,6 +2702,9 @@
             const health = obj.health_status || obj.healthStatus || obj.health || obj.notes || '-';
             return `<tr><td class="p-2.5 num-en text-slate-500">${idx + 1}</td><td class="p-2.5 font-semibold text-slate-900">${escapeHtml(name)}</td><td class="p-2.5 text-slate-700">${escapeHtml(rel)}</td><td class="p-2.5 num-en text-slate-700">${escapeHtml(nid)}</td><td class="p-2.5 num-en text-slate-700">${escapeHtml(dobAge)}</td><td class="p-2.5 text-slate-600">${escapeHtml(health)}</td></tr>`;
           }).join('')}</tbody></table></div>`;
+        }
+        if (beneficiary?.pendingDbUpdate && canApproveRegistrantUpdate(beneficiary)) {
+          listEl.before(renderRegistrantDbUpdateReview(beneficiary));
         }
         openModal('selfRegFamilyModal');
       }
@@ -3095,6 +3234,7 @@
           if (existingIdx === -1) {
             state.beneficiaries.push({
               ...nd,
+              isNewlyAdded: true,
               createdBy: req.submittedById,
               createdByName: req.submittedByName,
               createdAt: req.submittedAt,
@@ -3661,12 +3801,17 @@
           String(b.id).localeCompare(String(a.id), 'en', { numeric: true });
       }
 
+      function newestDbRegistrationFirst(a, b) {
+        return registrantVersionTime(b.updatedAt || b.createdAt) - registrantVersionTime(a.updatedAt || a.createdAt) ||
+          newestSelfRegistrationFirst(a, b);
+      }
+
       function selfRegPickerKey(row) {
         const nationalId = toEnDigits(row.nationalId).trim();
         return nationalId ? JSON.stringify([row.managerId || 'main', nationalId]) : '';
       }
 
-      function getSelfRegPickerRecords() {
+      function getSelfRegPickerRecords(compare = newestSelfRegistrationFirst) {
         const records = new Map();
         for (const row of state.selfRegistrations) {
           const managerId = row.managerId || 'main';
@@ -3674,7 +3819,7 @@
           const key = selfRegPickerKey(row);
           if (!key) continue;
           const previous = records.get(key);
-          if (!previous || newestSelfRegistrationFirst(row, previous) < 0) records.set(key, row);
+          if (!previous || compare(row, previous) < 0) records.set(key, row);
         }
         return records;
       }
@@ -3748,6 +3893,7 @@
         const beneficiariesById = new Map(state.beneficiaries.map((row, index) => [toEnDigits(row.nationalId).trim(), index]));
         const writes = [];
         let skipped = 0;
+        let pending = 0;
         for (const key of session.selected) {
           const row = records.get(key);
           if (!row) continue;
@@ -3759,29 +3905,35 @@
             skipped += 1;
             continue;
           }
+          if (existing) {
+            stageRegistrantDbUpdate(existing, row, 'self_registrations');
+            if (existing.pendingDbUpdate) pending += 1;
+            continue;
+          }
 
           const beneficiary = {
-            ...existing,
             nationalId,
             fullName: row.fullName || '',
             phone: toEnDigits(row.phone).trim(),
             dob: formatIsoDate(row.dob),
             maritalStatus: row.maritalStatus || '',
-            familyCount: readFamilyCount(row) ?? readFamilyCount(existing) ?? '',
+            familyCount: readFamilyCount(row) ?? '',
             address: row.address || '',
             healthStatus: row.healthStatus || '',
             notes: row.notes || '',
-            managerId
+            managerId,
+            isNewlyAdded: true,
+            createdAt: nowDateTimeEn(),
+            updatedAt: nowDateTimeEn()
           };
-          if (index === undefined) {
-            beneficiariesById.set(nationalId, state.beneficiaries.length);
-            state.beneficiaries.push(beneficiary);
-          } else {
-            state.beneficiaries[index] = beneficiary;
-          }
+          const fields = registrantDbFields(row, 'self_registrations');
+          beneficiary.citizenFamily = Object.fromEntries(Object.entries(fields).filter(([key]) => key in registrantFamilyFields));
+          beneficiary.reviewedDbVersions = { self_registrations: { updatedAt: row.updatedAt || '', key: registrantValueKey(fields) } };
+          beneficiariesById.set(nationalId, state.beneficiaries.length);
+          state.beneficiaries.push(beneficiary);
           writes.push(syncRecordToCloud('beneficiaries', beneficiary, 'national_id'));
         }
-        if (writes.length) {
+        if (writes.length || pending) {
           persistAll();
           refreshAllViews();
         }
@@ -3792,10 +3944,23 @@
           showToast('حُفظ الاختيار محليًا وتعذرت جدولة مزامنة بعض السجلات', false);
         } else if (writes.length) {
           const skippedText = skipped ? `، وتُجاوز ${skipped} لتبعيتهم لنطاق آخر` : '';
-          showToast(`تم حفظ ${writes.length} في سجل المسجلين${skippedText}`);
+          showToast(`تم حفظ ${writes.length} في سجل المسجلين${pending ? `، و${pending} تحديث بانتظار الموافقة` : ''}${skippedText}`);
+        } else if (pending) {
+          showToast('تحديثات قاعدة البيانات بانتظار الموافقة من عرض الأسرة');
         } else if (skipped) {
           showToast('الهويات المختارة موجودة في سجل المسجلين ضمن نطاق آخر', false);
         }
+      }
+
+      function registrantIdBadge(row, classes) {
+        const id = escapeHtml(row.nationalId);
+        if (row.pendingDbUpdate) {
+          return `<span class="${classes} text-orange-500 font-bold" style="color:#f97316" title="يوجد تحديث في قاعدة البيانات">${id}</span>`;
+        }
+        if (row.isNewlyAdded) {
+          return `<span class="${classes} text-emerald-500 font-bold" style="color:#22c55e" title="أضيف حديثًا إلى السجل">${id}</span> <span class="text-xs font-bold text-emerald-700">جديد</span>`;
+        }
+        return `<span class="${classes} text-slate-800 font-extrabold">${id}</span>`;
       }
 
       function renderBeneficiaries() {
@@ -3809,7 +3974,7 @@
 
         const registrations = getSelfRegPickerRecords();
         const countFor = beneficiary => readFamilyCount(beneficiary) ??
-          readFamilyCount(registrations.get(selfRegPickerKey(beneficiary)));
+          (beneficiary.pendingDbUpdate ? null : readFamilyCount(registrations.get(selfRegPickerKey(beneficiary))));
         const filtered = state.beneficiaries.filter(b => {
           const matchSearch = !search || normAr(b.nationalId).includes(search) || normAr(b.fullName).includes(search) ||
             (b.phone && normAr(b.phone).includes(search)) || (b.address && normAr(b.address).includes(search)) ||
@@ -3864,7 +4029,7 @@
                 <tr class="hover:bg-slate-50 transition ${isSel ? 'bg-teal-50/50' : ''}">
                   <td class="p-3.5 text-center text-slate-500 font-bold num-en">${startIdx + idx + 1}</td>
                   <td class="p-3 text-center"><input type="checkbox" data-action="select-ben" data-id="${escapeHtml(b.nationalId)}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500"></td>
-                  <td class="p-3.5"><span class="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 text-xs num-en">${escapeHtml(b.nationalId)}</span></td>
+                   <td class="p-3.5">${registrantIdBadge(b, 'bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 text-xs num-en')}</td>
                   <td class="p-3.5 font-bold text-slate-800"><button type="button" data-action="view-profile" data-id="${escapeHtml(b.nationalId)}" class="text-teal-700 hover:text-teal-900 no-underline text-right">${escapeHtml(b.fullName)}</button></td>
                   <td class="p-3.5 text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
                   <td class="p-3.5 text-slate-700"><span class="num-en font-bold">${countFor(b) ?? '-'}</span> أفراد</td>
@@ -3884,7 +4049,7 @@
                     <div class="flex items-center gap-2">
                       <input type="checkbox" data-action="select-ben" data-id="${escapeHtml(b.nationalId)}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500 mt-0.5">
                       <div>
-                        <h4 class="text-slate-800 text-sm">${escapeHtml(b.fullName)} <span class="text-xs text-slate-600 num-en">(${escapeHtml(b.nationalId)})</span></h4>
+                         <h4 class="text-slate-800 text-sm">${escapeHtml(b.fullName)} ${registrantIdBadge(b, 'text-xs num-en')}</h4>
                       </div>
                     </div>
                     ${actions.length ? renderThreeDotsBtn(actions) : ''}
@@ -4717,6 +4882,7 @@
           state.beneficiaries.find(row => normalizeId(row.nationalId) === nationalId));
         if (!b) { showToast('سجل المستفيد غير موجود أو تم حذفه', false); return; }
         state.viewingProfileId = b.nationalId;
+        document.getElementById('profOpenDbCardBtn').textContent = 'عرض الأسرة';
         const dob = formatIsoDate(b.dob);
         document.getElementById('profName').textContent = b.fullName || '-';
         document.getElementById('profId').textContent = `رقم الهوية: ${toEnDigits(b.nationalId)}`;
@@ -4762,6 +4928,87 @@
         openModal('profileModal');
       }
 
+      function canApproveRegistrantUpdate(row) {
+        return canManageCitizenRequests() && (isSuperAdmin() || (row.managerId || 'main') === getActiveManagerId());
+      }
+
+      function registrantUpdateChanges(beneficiary) {
+        const local = registrantDbFields(beneficiary);
+        const changes = {};
+        const versions = Object.values(beneficiary.pendingDbUpdate || {}).sort((a, b) =>
+          registrantVersionTime(a.updatedAt) - registrantVersionTime(b.updatedAt));
+        for (const { fields } of versions) {
+          for (const [key, value] of Object.entries(fields)) {
+            if (!(Object.hasOwn(registrantFields, key) || Object.hasOwn(registrantFamilyFields, key))) continue;
+            const current = registrantFieldValue(local, key);
+            if (registrantValueKey(current) !== registrantValueKey(value)) changes[key] = { current, value };
+          }
+        }
+        return changes;
+      }
+
+      function renderRegistrantFamilyModal(beneficiary) {
+        const fields = registrantDbFields(beneficiary);
+        const family = Object.fromEntries(Object.entries(fields).filter(([key]) => Object.hasOwn(registrantFamilyFields, key)));
+        renderFamilyModal({ ...beneficiary, ...family }, beneficiary);
+      }
+
+      function renderRegistrantDbUpdateReview(beneficiary) {
+        const pending = beneficiary.pendingDbUpdate;
+        const changes = registrantUpdateChanges(beneficiary);
+        const showValue = value => {
+          const text = Array.isArray(value) ? value.map(member =>
+            [formatFamilyMemberText(member), member?.phone, member?.notes].filter(Boolean).join(' · ')).join('، ') : value;
+          return escapeHtml(text === '' || text == null ? '—' : text);
+        };
+        const review = document.createElement('section');
+        review.id = 'registrantDbUpdateReview';
+        review.className = 'mb-3 rounded-xl border-2 border-orange-500 bg-white p-3 space-y-3 text-xs';
+        review.innerHTML = `
+          <h3 class="text-sm font-bold text-orange-700">يوجد تحديث في قاعدة البيانات</h3>
+          ${Object.keys(changes).length ? `<dl class="divide-y divide-slate-200">${Object.entries(changes).map(([key, { current, value }]) => `
+            <div class="py-2 break-words">
+              <dt class="font-bold text-slate-900">${registrantFields[key] || registrantFamilyFields[key]}</dt>
+              <dd class="text-slate-700">الحالي: ${showValue(current)}</dd>
+              <dd class="font-semibold text-orange-700">من قاعدة البيانات: ${showValue(value)}</dd>
+            </div>`).join('')}</dl>` : '<p class="text-slate-700">يوجد إصدار أحدث وتطابق حقوله البيانات الحالية.</p>'}
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-db-review="approve" class="app-btn border border-emerald-600 text-emerald-700">الموافقة وتحديث البيانات</button>
+            <button type="button" data-db-review="ignore" class="app-btn border border-slate-300 text-slate-700">تجاهل / إبقاء الحالي</button>
+          </div>`;
+        review.querySelector('[data-db-review="approve"]').addEventListener('click', () => {
+          if (!state.beneficiaries.includes(beneficiary) || !canApproveRegistrantUpdate(beneficiary)) return;
+          if (beneficiary.pendingDbUpdate !== pending || registrantValueKey(changes) !== registrantValueKey(registrantUpdateChanges(beneficiary))) {
+            renderRegistrantFamilyModal(beneficiary);
+            return;
+          }
+          const family = { ...beneficiary.citizenFamily };
+          for (const [key, { value }] of Object.entries(changes)) {
+            if (Object.hasOwn(registrantFamilyFields, key)) family[key] = structuredClone(value);
+            else beneficiary[key] = value;
+          }
+          if (Object.keys(family).length) beneficiary.citizenFamily = family;
+          const reviewed = { ...beneficiary.reviewedDbVersions };
+          for (const [source, { updatedAt, key }] of Object.entries(pending)) reviewed[source] = { updatedAt, key };
+          beneficiary.reviewedDbVersions = reviewed;
+          beneficiary.updatedAt = new Date(Math.max(Date.now(), ...Object.values(pending).map(version => registrantVersionTime(version.updatedAt)))).toISOString();
+          beneficiary.updatedBy = state.currentUser.id;
+          beneficiary.updatedByName = state.currentUser.fullName;
+          delete beneficiary.pendingDbUpdate;
+          delete beneficiary.isNewlyAdded;
+          persistAll();
+          if (!cloudStateBaseline) void syncRecordToCloud('beneficiaries', beneficiary, 'national_id');
+          refreshAllViews();
+          renderRegistrantFamilyModal(beneficiary);
+          showToast('تمت الموافقة وتحديث بيانات المسجل وأسرته');
+        });
+        review.querySelector('[data-db-review="ignore"]').addEventListener('click', () => {
+          review.remove();
+          showToast('تم إبقاء البيانات الحالية والتحديث بانتظار الموافقة');
+        });
+        return review;
+      }
+
       async function openBeneficiaryDbCard() {
         const id = state.viewingProfileId;
         const beneficiary = state.beneficiaries.find(row => row.nationalId === id);
@@ -4770,7 +5017,7 @@
         const managerId = beneficiary.managerId || getActiveManagerId();
         const findRegistration = rows => rows.filter(row =>
           toEnDigits(row.nationalId).trim() === nationalId && (row.managerId || 'main') === managerId
-        ).sort(newestSelfRegistrationFirst)[0];
+        ).sort(newestDbRegistrationFirst)[0];
 
         let registration = findRegistration(state.selfRegistrations);
         if (!registration && cloudClient && navigator.onLine) {
@@ -4783,7 +5030,7 @@
               : query.eq('manager_id', managerId));
             if (state.viewingProfileId !== id) return;
             if (error) throw error;
-            registration = findRegistration(state.selfRegistrations) || findRegistration((data || []).map(row => fromCloudRow('self_registrations', row)));
+            registration = findRegistration([...state.selfRegistrations, ...(data || []).map(row => fromCloudRow('self_registrations', row))]);
             if (registration && !state.selfRegistrations.some(row => String(row.id) === String(registration.id))) {
               state.selfRegistrations.push(registration);
               const baseline = cloudStateBaseline?.self_registrations;
@@ -4792,11 +5039,23 @@
               }
             }
           } catch (error) {
-            if (state.viewingProfileId === id) showToast('تعذر جلب بطاقة الأسرة', false);
-            return;
+            if (!beneficiary.pendingDbUpdate && !beneficiary.citizenFamily) {
+              if (state.viewingProfileId === id) showToast('تعذر جلب بطاقة الأسرة', false);
+              return;
+            }
           } finally {
             button.disabled = false;
           }
+        }
+        if (state.viewingProfileId !== id || !state.beneficiaries.includes(beneficiary)) return;
+        if (registration && stageRegistrantDbUpdate(beneficiary, registration, 'self_registrations')) {
+          void saveStateToIndexedDB();
+          renderBeneficiaries();
+        }
+        if (beneficiary.pendingDbUpdate || beneficiary.citizenFamily) {
+          closeModal('profileModal');
+          renderRegistrantFamilyModal(beneficiary);
+          return;
         }
         if (!registration) { showToast('لم تُعثر على بطاقة أسرة لهذا المستفيد', false); return; }
         closeModal('profileModal');
@@ -5033,6 +5292,7 @@
             address: row.address || '',
             healthStatus: row.healthStatus || '',
             notes: row.notes || '',
+            isNewlyAdded: true,
             createdAt: nowDateTimeEn(),
             updatedAt: nowDateTimeEn()
           };
@@ -5300,7 +5560,7 @@
       function parseBackup(text) {
         const template = document.createElement('template');
         return JSON.parse(text, (key, value) => {
-          if (key === '__proto__' || key === 'constructor' || key === 'prototype') return undefined;
+          if (['__proto__', 'constructor', 'prototype', 'isNewlyAdded', 'pendingDbUpdate', 'reviewedDbVersions'].includes(key)) return undefined;
           value = omitBackupCredentials(key, value);
           if (typeof value !== 'string' || !value.includes('<')) return value;
           template.innerHTML = value;
@@ -5341,7 +5601,7 @@
                   if (!item || !['string', 'number'].includes(typeof item.nationalId) || !item.nationalId) return;
                   item.familyCount = readFamilyCount(item);
                   if (benMap.has(item.nationalId)) { Object.assign(benMap.get(item.nationalId), item); updated++; }
-                  else { state.beneficiaries.push(item); benMap.set(item.nationalId, item); added++; }
+                  else { item.isNewlyAdded = true; state.beneficiaries.push(item); benMap.set(item.nationalId, item); added++; }
                 });
                 if (Array.isArray(imported.aidRecords)) { const s = new Set(state.aidRecords.map(a => a.id)); imported.aidRecords.forEach(a => { if (a.id && !s.has(a.id)) { state.aidRecords.push(a); s.add(a.id); } }); }
                 if (Array.isArray(imported.workshops)) { const s = new Set(state.workshops.map(w => w.id)); imported.workshops.forEach(w => { if (w.id && !s.has(w.id)) { state.workshops.push(w); s.add(w.id); } }); }
@@ -5894,15 +6154,8 @@
         document.addEventListener('click', (e) => {
           const drawerBtn = e.target.closest('[data-toggle-drawer]');
           if (drawerBtn) {
-            const drawerId = drawerBtn.dataset.toggleDrawer;
-            const drawerEl = document.getElementById(drawerId);
-            if (drawerEl) {
-              const willOpen = drawerEl.classList.contains('hidden');
-              drawerEl.classList.toggle('hidden', !willOpen);
-              drawerBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-              const chev = drawerBtn.querySelector('.drawer-chevron');
-              if (chev) chev.classList.toggle('rotate-180', willOpen);
-            }
+            const drawer = document.getElementById(drawerBtn.getAttribute('aria-controls'));
+            if (drawer) setToolDrawerExpanded(drawerBtn, drawer, drawer.classList.contains('hidden'));
             return;
           }
           const menuTrigger = e.target.closest('[data-menu-actions]');
@@ -6069,7 +6322,6 @@
               showToast('تم حذف الطلب من القائمة وجدولة مزامنته');
             });
           }
-          else if (action === 'delete-campaign-link') deleteCampaignLinkItem(id);
           else if (action === 'view-profile') viewBeneficiaryProfile(id);
           else if (action === 'delete-ben') requestDeleteBeneficiary(id);
           else if (action === 'view-aid-card') viewAidCard(id);
@@ -7190,110 +7442,9 @@
           }
           showToast('تم نسخ الرابط ✓');
         });
-        async function saveDashboardCampaign(item, changes) {
-          const managerId = getActiveManagerId();
-          const entry = item ? { ...item, ...changes } : {
-            ...changes, managerId, id: 'link_' + Date.now(), createdAt: new Date().toISOString()
-          };
-          const disableOtherLinks = link => (link.managerId || 'main') === managerId && link.id !== entry.id && link.isActive;
-          if (cloudClient && navigator.onLine) {
-            try {
-              if (entry.isActive) {
-                let query = cloudClient.from('campaign_links').update({ is_active: false }).eq('manager_id', managerId);
-                if (item) query = query.neq('id', item.id);
-                const { error } = await query;
-                if (error) { showToast(`تعذر تحديث حالة الروابط في Supabase: ${error.message || 'خطأ'}`, false); return false; }
-              }
-              const row = toCloudRow('campaign_links', entry);
-              const result = item
-                ? await cloudClient.from('campaign_links').update(changes.topicTitle === undefined ? { is_active: row.is_active } : {
-                    topic_title: row.topic_title, description: row.description, external_link: row.external_link, is_active: row.is_active
-                  }).eq('id', item.id)
-                : await cloudClient.from('campaign_links').insert([row]);
-              if (result.error) { showToast(`تعذر حفظ الرابط في Supabase: ${result.error.message || 'خطأ'}`, false); return false; }
-            } catch (error) {
-              showToast('تعذر الاتصال بـ Supabase لحفظ الرابط', false);
-              return false;
-            }
-          } else {
-            if (entry.isActive) {
-              (state.campaignLinks || []).filter(disableOtherLinks).forEach(link => {
-                syncRecordToCloud('campaign_links', { ...link, isActive: false }, 'id');
-              });
-            }
-            syncRecordToCloud('campaign_links', entry, 'id');
-          }
-          if (entry.isActive) (state.campaignLinks || []).filter(disableOtherLinks).forEach(link => { link.isActive = false; });
-          const index = (state.campaignLinks || []).findIndex(link => link.id === entry.id);
-          if (index === -1) state.campaignLinks.unshift(entry);
-          else state.campaignLinks[index] = entry;
-          if (cloudStateBaseline) cloudStateBaseline.campaign_links = JSON.parse(JSON.stringify(state.campaignLinks || []));
-          return true;
-        }
-        document.getElementById('campaignLinkForm')?.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          if (state.role !== 'admin' || campaignEditor.busy) return;
-          const visibleItem = getDashboardCampaign();
-          const title = document.getElementById('clTopicTitleInput');
-          if (visibleItem && !campaignEditor.editing) {
-            campaignEditor.itemId = visibleItem.id;
-            campaignEditor.editing = true;
-            renderCampaignLinksView();
-            title.focus();
-            return;
-          }
-          const item = (state.campaignLinks || []).find(link => link.id === campaignEditor.itemId &&
-            (link.managerId || 'main') === getActiveManagerId());
-          if (campaignEditor.itemId != null && !item) {
-            campaignEditor.editing = false;
-            renderCampaignLinksView();
-            showToast('لم يعد الإعلان المحدد متاحًا', false);
-            return;
-          }
-          const topicTitle = title.value.trim();
-          const description = document.getElementById('clDescriptionInput').value.trim();
-          const externalLink = document.getElementById('clExternalLinkInput').value.trim();
-          const isActive = document.getElementById('clStatusToggle').checked;
-          if (!topicTitle) { showToast('يرجى إدخال العنوان', false); title.focus(); return; }
-          if (externalLink && !/^https?:\/\//i.test(externalLink)) {
-            showToast('يرجى إدخال رابط خارجي صحيح يبدأ بـ http:// أو https://', false);
-            return;
-          }
-          campaignEditor.editing = true;
-          campaignEditor.busy = true;
-          renderCampaignLinksView();
-          try {
-            if (!await saveDashboardCampaign(item, { topicTitle, description, externalLink, isActive })) return;
-            campaignEditor.editing = false;
-            const savedId = item?.id ?? getDashboardCampaign()?.id;
-            recordAuditLog(item ? 'تعديل' : 'إضافة', 'إدارة الروابط والإعلانات', savedId, `${item ? 'تعديل' : 'حفظ'} رابط: ${topicTitle}`);
-            persistAll();
-            showToast('تم حفظ الإعلان بنجاح ✓');
-          } finally {
-            campaignEditor.busy = false;
-            renderCampaignLinksView();
-          }
-        });
-        document.getElementById('campaignLinkForm')?.addEventListener('input', (e) => {
-          if (e.target.type !== 'checkbox' && campaignEditor.itemId == null) campaignEditor.editing = true;
-        });
-        document.getElementById('clStatusToggle')?.addEventListener('change', async (e) => {
-          const isActive = e.target.checked;
-          document.getElementById('clStatusText').textContent = isActive ? 'فعال' : 'متوقف';
-          if (state.role !== 'admin' || campaignEditor.busy || campaignEditor.editing) return;
-          const item = getDashboardCampaign();
-          if (!item) { campaignEditor.editing = true; return; }
-          campaignEditor.busy = true;
-          renderCampaignLinksView();
-          try {
-            if (!await saveDashboardCampaign(item, { isActive })) return;
-            persistAll();
-            showToast(isActive ? `تم تفعيل "${item.topicTitle}" بنجاح ✓` : `تم إيقاف "${item.topicTitle}"`);
-          } finally {
-            campaignEditor.busy = false;
-            renderCampaignLinksView();
-          }
-        });
+        const announcementForm = document.getElementById('campaignLinkForm');
+        announcementForm.addEventListener('submit', saveOwnerAnnouncement);
+        announcementForm.addEventListener('input', () => { campaignEditor.dirty = true; });
         document.getElementById('aidSourceFilter')?.addEventListener('change', renderAidView);
 
         document.getElementById('printDashboardBtn').addEventListener('click', () => {
@@ -7672,18 +7823,29 @@
         return window.innerWidth < 768 ? 'cards' : 'table';
       }
 
+      function setToolDrawerExpanded(button, drawer, expanded) {
+        drawer.classList.toggle('hidden', !expanded);
+        button.setAttribute('aria-controls', drawer.id);
+        button.setAttribute('aria-expanded', String(expanded));
+        button.querySelector('.drawer-chevron')?.classList.toggle('rotate-180', expanded);
+      }
+
+      function resetToolDrawers(root, isMobile) {
+        root.querySelectorAll('[data-toggle-drawer]').forEach(button => {
+          const desktopDrawer = document.getElementById(button.dataset.toggleDrawer);
+          const mobileDrawer = button.dataset.mobileFilterTarget && document.getElementById(button.dataset.mobileFilterTarget);
+          if (mobileDrawer) {
+            // Keep the existing action row visible while the phone filter row is collapsed.
+            (isMobile ? desktopDrawer : mobileDrawer).classList.remove('hidden');
+          }
+          const drawer = isMobile && mobileDrawer ? mobileDrawer : desktopDrawer;
+          if (drawer) setToolDrawerExpanded(button, drawer, !isMobile);
+        });
+      }
+
       function applyResponsiveViewModes() {
         const mode = getResponsiveViewMode();
-        const isDesktop = mode === 'table';
-        document.querySelectorAll('.section-tools-drawer').forEach(drawer => {
-          drawer.classList.toggle('hidden', !isDesktop);
-          const btn = document.querySelector(`[data-toggle-drawer="${drawer.id}"]`);
-          if (btn) {
-            btn.setAttribute('aria-expanded', isDesktop ? 'true' : 'false');
-            const chev = btn.querySelector('.drawer-chevron');
-            if (chev) chev.classList.toggle('rotate-180', isDesktop);
-          }
-        });
+        resetToolDrawers(document, mode === 'cards');
         setBeneficiaryViewMode(mode);
         setAidViewMode(mode);
         setWorkshopViewMode(mode);
