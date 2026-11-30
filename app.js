@@ -507,10 +507,12 @@
 
       let syncQueueRevision = 0;
 
-      async function idbEnqueue(table, operation, pk, pkValue, record = null) {
+      async function idbEnqueue(table, operation, pk, pkValue, record = null, managerId = null) {
         const db = await openOfflineDB();
         const value = String(pkValue ?? '');
-        const id = `${table}::${pk}::${value}`;
+        const workspace = table === 'beneficiaries' ? managerId || cloudPick(record, 'managerId', 'manager_id') || getActiveManagerId()
+          : table === 'needy_families' && operation === 'delete' ? managerId : null;
+        const id = `${table}::${pk}::${workspace ? JSON.stringify([workspace, value]) : value}`;
         return await new Promise((resolve, reject) => {
           const tx = db.transaction('sync_queue', 'readwrite');
           const store = tx.objectStore('sync_queue');
@@ -522,7 +524,7 @@
             if (pendingHash && !cloudPick(record, 'passwordHash', 'password_hash')) {
               record = { ...record, passwordHash: pendingHash };
             }
-            store.put({ id, table, operation, pk, pkValue, record, queuedAt: Date.now(),
+            store.put({ id, table, operation, pk, pkValue, record, managerId: workspace, queuedAt: Date.now(),
               revision: String(performance.timeOrigin) + ':' + (++syncQueueRevision) });
           };
           tx.oncomplete = () => resolve(true);
@@ -929,6 +931,108 @@
       function canManageCitizenRequests() {
         return state.currentUser?.role === 'admin' || isRegionalManager();
       }
+      const DUPLICATE_GROUP_MESSAGE = 'رقم الهوية مسجل مسبقاً ضمن نفس مجموعة منع التكرار';
+      const DUPLICATE_WORKSPACE_MESSAGE = 'رقم الهوية مسجل مسبقاً في نفس المنطقة';
+
+      function registrantInWorkspace(nationalId, managerId = getActiveManagerId()) {
+        const key = selfRegPickerKey({ nationalId, managerId });
+        return state.beneficiaries.find(row => selfRegPickerKey(row) === key);
+      }
+
+      async function checkRegistrantRows(rows) {
+        const statuses = new Map();
+        const input = [...new Map(rows.map(row => [selfRegPickerKey(row), row])).values()];
+        const groups = new Map(state.usersList.filter(user => user.role === 'regional_manager')
+          .map(user => [user.managerId, user.duplicateGroup || '']));
+        const byId = new Map();
+        for (const row of [...state.beneficiaries, ...state.selfRegistrations]) {
+          const nationalId = toEnDigits(row.nationalId).trim();
+          if (!byId.has(nationalId)) byId.set(nationalId, []);
+          byId.get(nationalId).push(row);
+        }
+        for (const row of input) {
+          const nationalId = toEnDigits(row.nationalId).trim();
+          const managerId = row.managerId || 'main';
+          const group = groups.get(managerId);
+          const local = byId.get(nationalId) || [];
+          let status = 'new';
+          if (group && local.some(other => other.managerId !== managerId && groups.get(other.managerId) === group)) {
+            status = 'duplicate_group';
+          } else if (local.some(other => (other.managerId || 'main') === managerId &&
+            !(row.sourceRegistrationId && String(other.id) === String(row.sourceRegistrationId)))) {
+            status = 'registration_here';
+          }
+          statuses.set(selfRegPickerKey(row), status);
+        }
+        if (!cloudClient || !navigator.onLine) return statuses;
+        for (let start = 0; start < input.length; start += 100) {
+          const batch = input.slice(start, start + 100);
+          const { data, error } = await cloudClient.rpc('check_registration_duplicates', {
+            p_records: batch.map(row => ({
+              national_id: toEnDigits(row.nationalId).trim(),
+              manager_id: row.managerId || 'main',
+              source_registration_id: row.sourceRegistrationId ? String(row.sourceRegistrationId) : null
+            }))
+          });
+          if (error || !Array.isArray(data) || data.length !== batch.length) throw error || new Error('تعذر فحص أرقام الهوية');
+          batch.forEach((row, index) => {
+            const key = selfRegPickerKey(row);
+            if (data[index] === 'duplicate_group' || statuses.get(key) === 'new') statuses.set(key, data[index]);
+          });
+        }
+        return statuses;
+      }
+
+      function registrationConflictMessage(status) {
+        if (status === 'duplicate_group') return DUPLICATE_GROUP_MESSAGE;
+        if (status === 'invalid') return 'رقم الهوية غير صالح';
+        return DUPLICATE_WORKSPACE_MESSAGE;
+      }
+
+      async function filterRegistrantImport(rows) {
+        const existingKeys = new Set(state.beneficiaries.map(selfRegPickerKey));
+        const candidates = rows.filter(row => !existingKeys.has(selfRegPickerKey(row)));
+        const statuses = await checkRegistrantRows(candidates);
+        const groups = new Map(state.usersList.filter(user => user.role === 'regional_manager')
+          .map(user => [user.managerId, user.duplicateGroup || '']));
+        const seen = new Map();
+        let conflict = null;
+        const accepted = rows.filter(row => {
+          const group = groups.get(row.managerId);
+          const groupKey = group && JSON.stringify([group, row.nationalId]);
+          const priorManager = groupKey && seen.get(groupKey);
+          const status = priorManager && priorManager !== row.managerId ? 'duplicate_group' :
+            statuses.get(selfRegPickerKey(row)) || 'new';
+          if (status !== 'new') {
+            if (!conflict || status === 'duplicate_group') conflict = status;
+            return false;
+          }
+          if (groupKey) seen.set(groupKey, row.managerId);
+          return true;
+        });
+        return { accepted, conflict };
+      }
+
+      async function saveManagerDuplicateGroup(user, group, password, create = false) {
+        if (!isSuperAdmin() || !cloudClient || !navigator.onLine) {
+          throw new Error('يتطلب حفظ مجموعة منع التكرار اتصال المشرف العام بالسحابة');
+        }
+        if (!password) throw new Error('أدخل كلمة مرور المشرف العام لتأكيد المجموعة');
+        const generation = authGeneration;
+        const username = state.currentUser.username;
+        const passwordHash = await hashPassword(password);
+        if (generation !== authGeneration) throw new Error('تغيرت جلسة المستخدم');
+        const { error } = await cloudClient.rpc('save_registration_duplicate_group', {
+          p_username: username,
+          p_password_hash: passwordHash,
+          p_user_id: user.id,
+          p_group: group,
+          p_new_account: create ? toCloudRow('app_users', user) : null
+        });
+        if (error) throw error;
+        if (generation !== authGeneration) throw new Error('تغيرت جلسة المستخدم');
+        user.duplicateGroup = group;
+      }
       function getManagerWorkspace(managerId = getActiveManagerId()) {
         return (state.managerWorkspaces || []).find(w => w.managerId === managerId) || null;
       }
@@ -1112,7 +1216,7 @@
         if (table === 'manager_workspaces') return { manager_id: cloudPick(obj, 'managerId', 'manager_id') || 'main', region_name: cloudPick(obj, 'regionName', 'region_name') || '', max_staff: toIntOrNull(cloudPick(obj, 'maxStaff', 'max_staff')) ?? 5, external_link: cloudPick(obj, 'externalLink', 'external_link') || '', is_active: cloudPick(obj, 'isActive', 'is_active') !== false, updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
         if (table === 'campaign_links') return { id: obj.id, manager_id: mgrId, topic_title: cloudPick(obj, 'topicTitle', 'topic_title') || '', description: obj.description || '', external_link: mgrId === 'main' ? '' : cloudPick(obj, 'externalLink', 'external_link') || '', is_active: cloudPick(obj, 'isActive', 'is_active') === true, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
         if (table === 'app_users') return { id: obj.id, username: obj.username, ...(cloudPick(obj, 'passwordHash', 'password_hash') ? { password_hash: cloudPick(obj, 'passwordHash', 'password_hash') } : {}), full_name: cloudPick(obj, 'fullName', 'full_name'), role: obj.role, manager_id: mgrId, region_name: cloudPick(obj, 'regionName', 'region_name') || '', max_staff: toIntOrNull(cloudPick(obj, 'maxStaff', 'max_staff')), campaign_title: cloudPick(obj, 'campaignTitle', 'campaign_title') || '', is_active: cloudPick(obj, 'isActive', 'is_active') !== false, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
-        if (table === 'beneficiaries') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), full_name: cloudPick(obj, 'fullName', 'full_name'), phone: obj.phone || '', dob: obj.dob || '', marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '', ...familyCountCloudFields(obj), education: obj.education || '', address: obj.address || '', health_status: cloudPick(obj, 'healthStatus', 'health_status') || '', notes: obj.notes || '', ...(obj._rawKeys?.includes('citizen_family') && obj.citizenFamily ? { citizen_family: obj.citizenFamily } : {}), manager_id: mgrId, created_by: cloudPick(obj, 'createdBy', 'created_by') || null, created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null, updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
+        if (table === 'beneficiaries') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), full_name: cloudPick(obj, 'fullName', 'full_name'), phone: obj.phone || '', dob: obj.dob || '', marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '', ...familyCountCloudFields(obj), education: obj.education || '', address: obj.address || '', health_status: cloudPick(obj, 'healthStatus', 'health_status') || '', notes: obj.notes || '', ...(obj.citizenFamily ? { citizen_family: obj.citizenFamily } : {}), ...(obj.sourceRegistrationId ? { source_registration_id: String(obj.sourceRegistrationId) } : {}), manager_id: mgrId, created_by: cloudPick(obj, 'createdBy', 'created_by') || null, created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null, updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
         if (table === 'aid_records') return { id: obj.id, national_id: cloudPick(obj, 'nationalId', 'national_id'), beneficiary_name: cloudPick(obj, 'beneficiaryName', 'beneficiary_name') || '', beneficiary_phone: cloudPick(obj, 'beneficiaryPhone', 'beneficiary_phone') || '', type: obj.type || '', date: obj.date || '', aid_name: cloudPick(obj, 'aidName', 'aid_name') || '', template_id: cloudPick(obj, 'templateId', 'template_id') || null, description: obj.description || '', amount: obj.amount || '', staff: obj.staff || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, notes: obj.notes || '', source_type: cloudPick(obj, 'sourceType', 'source_type') || 'direct', manager_id: mgrId };
         if (table === 'workshops') return { id: obj.id, title: obj.title || '', trainer: obj.trainer || '', date: obj.date || '', location: obj.location || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, attendee_count: toIntOrNull(cloudPick(obj, 'attendeeCount', 'attendee_count')) ?? 0, attendee_ids: cloudPick(obj, 'attendeeIds', 'attendee_ids') || [], manager_id: mgrId };
         if (table === 'needy_families') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), difficulty_level: cloudPick(obj, 'difficultyLevel', 'difficulty_level') || '', added_date: cloudPick(obj, 'addedDate', 'added_date') || todayISO(), manager_id: mgrId };
@@ -1166,8 +1270,8 @@
         if (table === 'app_settings') return row && row.value && typeof row.value === 'object' ? row.value : {};
         if (table === 'manager_workspaces') return { managerId: row.manager_id || 'main', regionName: row.region_name || '', maxStaff: row.max_staff ?? 5, externalLink: row.external_link || '', isActive: row.is_active !== false, updatedAt: row.updated_at || '' };
         if (table === 'campaign_links') return { id: row.id, managerId: row.manager_id, topicTitle: row.topic_title || '', description: row.description || '', externalLink: row.manager_id === 'main' ? '' : row.external_link || '', isActive: row.is_active === true, createdAt: row.created_at || '' };
-        if (table === 'app_users') return { id: row.id, username: row.username, passwordHash: row.password_hash, fullName: row.full_name, role: row.role, managerId: row.manager_id || 'main', regionName: row.region_name || '', maxStaff: row.max_staff ?? null, campaignTitle: row.campaign_title || '', isActive: row.is_active !== false, createdAt: row.created_at || '' };
-        if (table === 'beneficiaries') return { nationalId: row.national_id, fullName: row.full_name || '', phone: row.phone || '', dob: row.dob || '', maritalStatus: row.marital_status || '', familyCount: row.family_count ?? row.familyCount ?? row.family_size ?? '', _rawKeys: Object.keys(row), education: row.education || '', address: row.address || '', healthStatus: row.health_status || '', notes: row.notes || '', campaigns: normalizeCampaigns(row.campaigns || row.campaign_title), selectedChildren: normalizeChildrenArr(row.selected_children), citizenFamily: row.citizen_family || null, managerId: row.manager_id || 'main', createdBy: row.created_by || '', createdByName: row.created_by_name || '', createdAt: row.created_at || '', updatedBy: row.updated_by || '', updatedByName: row.updated_by_name || '', updatedAt: row.updated_at || '' };
+        if (table === 'app_users') return { id: row.id, username: row.username, passwordHash: row.password_hash, fullName: row.full_name, role: row.role, managerId: row.manager_id || 'main', regionName: row.region_name || '', maxStaff: row.max_staff ?? null, duplicateGroup: row.duplicate_group ?? row.duplicateGroup ?? '', campaignTitle: row.campaign_title || '', isActive: row.is_active !== false, createdAt: row.created_at || '' };
+        if (table === 'beneficiaries') return { nationalId: row.national_id, fullName: row.full_name || '', phone: row.phone || '', dob: row.dob || '', maritalStatus: row.marital_status || '', familyCount: row.family_count ?? row.familyCount ?? row.family_size ?? '', _rawKeys: Object.keys(row), education: row.education || '', address: row.address || '', healthStatus: row.health_status || '', notes: row.notes || '', campaigns: normalizeCampaigns(row.campaigns || row.campaign_title), selectedChildren: normalizeChildrenArr(row.selected_children), citizenFamily: row.citizen_family || null, sourceRegistrationId: row.source_registration_id || null, managerId: row.manager_id || 'main', createdBy: row.created_by || '', createdByName: row.created_by_name || '', createdAt: row.created_at || '', updatedBy: row.updated_by || '', updatedByName: row.updated_by_name || '', updatedAt: row.updated_at || '' };
         if (table === 'aid_records') return { id: row.id, nationalId: row.national_id, beneficiaryName: row.beneficiary_name || '', beneficiaryPhone: row.beneficiary_phone || '', type: row.type || '', date: row.date || '', aidName: row.aid_name || '', templateId: row.template_id || '', description: row.description || '', amount: row.amount || '', staff: row.staff || '', donorId: row.donor_id || '', notes: row.notes || '', sourceType: row.source_type || 'direct', managerId: row.manager_id || 'main' };
         if (table === 'workshops') return { id: row.id, title: row.title || '', trainer: row.trainer || '', date: row.date || '', location: row.location || '', donorId: row.donor_id || '', attendeeCount: row.attendee_count || 0, attendeeIds: Array.isArray(row.attendee_ids) ? row.attendee_ids : [], managerId: row.manager_id || 'main' };
         if (table === 'needy_families') return { nationalId: row.national_id, difficultyLevel: row.difficulty_level || '', addedDate: row.added_date || '', managerId: row.manager_id || 'main' };
@@ -1264,6 +1368,9 @@
 
       async function writeQueuedCitizenRecord(item, payload) {
         const { table, pk, pkValue } = item;
+        const beneficiary = table === 'beneficiaries';
+        const scope = query => beneficiary ? query.eq('manager_id', payload.manager_id).eq(pk, pkValue) : query.eq(pk, pkValue);
+        const conflictKey = beneficiary ? 'manager_id,national_id' : pk;
         const knownRegistration = table === 'self_registrations' && item.record._rawKeys?.length;
         const queuedStamp = item.record.updatedAt || item.record.updated_at;
         const timestamp = value => Date.parse(String(value || '').replace(' ', 'T'));
@@ -1272,8 +1379,19 @@
         if (payload.updated_at && Number.isFinite(parsedQueuedTime)) {
           payload.updated_at = new Date(parsedQueuedTime).toISOString();
         }
+        if (beneficiary && item.record.registrationPending) {
+          const inserted = await writeFamilyCountCompatible(table, [payload], rows => cloudClient.from(table).insert(rows));
+          if (inserted.error?.code !== '23505' ||
+              [DUPLICATE_GROUP_MESSAGE, DUPLICATE_WORKSPACE_MESSAGE].includes(inserted.error.message)) return inserted;
+          // If a previous attempt committed before the connection dropped, acknowledge that same insert.
+          const existing = await scope(cloudClient.from(table).select('created_at,created_by')).maybeSingle();
+          if (existing.error) return existing;
+          if (existing.data && timestamp(existing.data.created_at) === timestamp(payload.created_at) &&
+              existing.data.created_by === payload.created_by) return { error: null };
+          return { error: { code: '23505', message: DUPLICATE_WORKSPACE_MESSAGE } };
+        }
         for (let attempt = 0; attempt < 3; attempt++) {
-          const latest = await cloudClient.from(table).select(pk + ',updated_at').eq(pk, pkValue).maybeSingle();
+          const latest = await scope(cloudClient.from(table).select(pk + ',updated_at')).maybeSingle();
           if (latest.error) {
             const code = String(latest.error.code);
             const message = latest.error.message || '';
@@ -1286,12 +1404,12 @@
             if (knownRegistration) {
               const { [pk]: primaryKey, ...fields } = payload;
               const result = await writeFamilyCountCompatible(table, [fields], ([row]) =>
-                cloudClient.from(table).update(row).eq(pk, pkValue).select(pk).maybeSingle()
+                scope(cloudClient.from(table).update(row)).select(pk).maybeSingle()
               );
               return !result.error && !result.data ? { staleCitizenEdit: true } : result;
             }
             return writeFamilyCountCompatible(table, [payload], rows =>
-              cloudClient.from(table).upsert(rows, { onConflict: pk })
+              cloudClient.from(table).upsert(rows, { onConflict: conflictKey })
             );
           }
 
@@ -1300,7 +1418,7 @@
             if (timestamp(remoteStamp) > queuedTime) return { staleCitizenEdit: true };
             const { [pk]: primaryKey, ...fields } = payload;
             const result = await writeFamilyCountCompatible(table, [fields], ([row]) => {
-              const update = cloudClient.from(table).update(row).eq(pk, pkValue);
+              const update = scope(cloudClient.from(table).update(row));
               const guarded = remoteStamp == null ? update.is('updated_at', null) : update.eq('updated_at', remoteStamp);
               return guarded.select(pk).maybeSingle();
             });
@@ -1308,7 +1426,7 @@
           } else {
             if (knownRegistration) return { staleCitizenEdit: true };
             const result = await writeFamilyCountCompatible(table, [payload], rows =>
-              cloudClient.from(table).upsert(rows, { onConflict: pk, ignoreDuplicates: true }).select(pk).maybeSingle()
+              cloudClient.from(table).upsert(rows, { onConflict: conflictKey, ignoreDuplicates: true }).select(pk).maybeSingle()
             );
             if (result.error || result.data) return result;
           }
@@ -1345,8 +1463,19 @@
                 if (item.record.id === '') item.record.id = null;
               }
               let result;
-              if (item.operation === 'delete') result = await cloudClient.from(item.table).delete().eq(item.pk, item.pkValue);
-              else {
+              if (item.operation === 'delete') {
+                const query = cloudClient.from(item.table).delete().eq(item.pk, item.pkValue);
+                if (item.table === 'beneficiaries') {
+                  if (!item.managerId) {
+                    await idbDequeue(item);
+                    continue;
+                  }
+                  query.eq('manager_id', item.managerId);
+                } else if (item.table === 'needy_families' && item.managerId) {
+                  query.eq('manager_id', item.managerId);
+                }
+                result = await query;
+              } else {
                 const payload = toCloudRow(item.table, item.record);
                 if (item.table === 'self_registrations' || item.table === 'beneficiaries') {
                   result = await writeQueuedCitizenRecord(item, payload);
@@ -1371,6 +1500,12 @@
                 }
               }
               if (result.error) {
+                if (result.error.code === '23505' && [DUPLICATE_GROUP_MESSAGE, DUPLICATE_WORKSPACE_MESSAGE].includes(result.error.message)) {
+                  finalizeQueuedRegistration(item, false);
+                  await idbDequeue(item);
+                  showToast(result.error.message, false);
+                  continue;
+                }
                 if (isCloudPermissionError(result) || item.table === 'campaign_links') {
                   console.warn(`Supabase sync skipped for ${item.table}:`, result.error.message || result.error);
                   await idbDequeue(item);
@@ -1378,6 +1513,7 @@
                 }
                 throw result.error;
               }
+              finalizeQueuedRegistration(item, true);
               await idbDequeue(item);
             }
             return true;
@@ -1391,6 +1527,23 @@
           }
         })();
         return cloudSyncRunning;
+      }
+
+      function finalizeQueuedRegistration(item, accepted) {
+        if (item.table !== 'beneficiaries' || !item.record?.registrationPending) return;
+        const row = registrantInWorkspace(item.pkValue, item.managerId || item.record.managerId);
+        if (!row?.registrationPending || row.createdAt !== item.record.createdAt) return;
+        const key = selfRegPickerKey(row);
+        if (accepted) delete row.registrationPending;
+        else state.beneficiaries = state.beneficiaries.filter(candidate => selfRegPickerKey(candidate) !== key);
+        const cached = cloudStateBaseline?.beneficiaries;
+        const before = cached?.find(candidate => selfRegPickerKey(candidate) === key);
+        if (before) {
+          if (accepted) delete before.registrationPending;
+          else cloudStateBaseline.beneficiaries = cached.filter(candidate => candidate !== before);
+        }
+        saveStateToIndexedDB();
+        refreshAllViews();
       }
 
       async function syncRecordToCloud(table, record, pk) {
@@ -1408,8 +1561,16 @@
       }
       async function batchUpsertToCloud(table, records, pk) {
         const list = Array.isArray(records) ? records : [];
+        if (table === 'beneficiaries' && list.some(record => record.registrationPending)) {
+          const queued = await Promise.all(list.filter(record => record.registrationPending)
+            .map(record => syncRecordToCloud(table, record, pk)));
+          const existing = list.filter(record => !record.registrationPending);
+          const synced = existing.length ? await batchUpsertToCloud(table, existing, pk) : { ok: true, count: 0 };
+          return { ok: queued.every(Boolean) && synced.ok, count: queued.filter(Boolean).length + synced.count };
+        }
         const key = pk || (CLOUD_TABLES[table] && CLOUD_TABLES[table].pk);
         if (!key || !CLOUD_TABLES[table]) return { ok: false, count: 0 };
+        const conflictKey = table === 'beneficiaries' ? 'manager_id,national_id' : key;
         try {
           if (!navigator.onLine || !cloudClient) {
             for (const record of list) {
@@ -1441,7 +1602,7 @@
             }
             for (const group of groups.values()) {
               const result = await writeFamilyCountCompatible(table, group, payload =>
-                cloudClient.from(table).upsert(payload, { onConflict: key })
+                cloudClient.from(table).upsert(payload, { onConflict: conflictKey })
               );
               if (result.error) {
                 for (const record of list.slice(i)) {
@@ -1458,10 +1619,10 @@
           return { ok: true, count: uploaded };
         } catch (error) { console.warn('Batch cloud upsert failed:', error); return { ok: false, count: 0 }; }
       }
-      async function deleteRecordFromCloud(table, pk, value) {
+      async function deleteRecordFromCloud(table, pk, value, managerId) {
         if (!CLOUD_TABLES[table] || value === undefined || value === null) return false;
         try {
-          await idbEnqueue(table, 'delete', pk || CLOUD_TABLES[table].pk, value, null);
+          await idbEnqueue(table, 'delete', pk || CLOUD_TABLES[table].pk, value, null, managerId);
           if (navigator.onLine && cloudClient) processSyncQueue();
           refreshCloudStatus();
           return true;
@@ -1482,9 +1643,18 @@
         for (const table of SUPABASE_TABLES) {
           if (table === 'campaign_links') continue;
           const oldRows = baseline[table] || [], newRows = current[table] || [];
-          const oldMap = new Map(oldRows.map(row => [String(cloudPkFor(table, row)), row]));
-          const newMap = new Map(newRows.map(row => [String(cloudPkFor(table, row)), row]));
+          const rowKey = row => table === 'beneficiaries' ? selfRegPickerKey(row) : String(cloudPkFor(table, row));
+          const oldMap = new Map(oldRows.map(row => [rowKey(row), row]));
+          const newMap = new Map(newRows.map(row => [rowKey(row), row]));
           for (const [key, row] of newMap) {
+            if (table === 'beneficiaries' && row.registrationPending && generation === authGeneration) {
+              const live = registrantInWorkspace(row.nationalId, row.managerId || 'main');
+              if (!live || live.createdAt !== row.createdAt) {
+                newMap.delete(key);
+                continue;
+              }
+              if (!live.registrationPending) delete row.registrationPending;
+            }
             let before = oldMap.get(key);
             let after = row;
             if (table === 'app_users') {
@@ -1505,8 +1675,10 @@
             // Older audit records falling outside the cache window stay in Supabase.
             if (table === 'audit_logs') break;
             if (table === 'pending_requests' && row.requestType === 'employee_note') continue;
-            if (!newMap.has(key)) await idbEnqueue(table, 'delete', CLOUD_TABLES[table].pk, key, null);
+            if (table === 'beneficiaries' && row.registrationPending) continue;
+            if (!newMap.has(key)) await idbEnqueue(table, 'delete', CLOUD_TABLES[table].pk, cloudPkFor(table, row), null, row.managerId || 'main');
           }
+          if (table === 'beneficiaries') current[table] = [...newMap.values()];
         }
         if (generation !== authGeneration) return;
         cloudStateBaseline = current;
@@ -1775,6 +1947,8 @@
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
         syncOpenModalClass();
+        if (id === 'addUserModal') document.getElementById('newUserGroupPassword').value = '';
+        if (id === 'changePasswordModal') document.getElementById('editUserGroupPassword').value = '';
         if (id === 'confirmDeleteModal') state.pendingConfirmAction = null;
         if (id === 'confirmExportModal') state.pendingExportAction = null;
         if (id === 'profileModal') state.viewingProfileId = null;
@@ -3216,12 +3390,25 @@
         }).join('');
       }
 
-      function approvePendingRequest(reqId) {
+      async function approvePendingRequest(reqId) {
         if (state.role !== 'admin') return;
         const req = state.pendingRequests.find(r => r.id === reqId && r.requestType !== 'employee_note');
         if (!req || req.status !== 'pending') return;
         const now = nowDateTimeEn();
         const nd = req.newData || {};
+        const managerId = req.managerId || getActiveManagerId();
+        const target = { nationalId: req.nationalId, managerId };
+        if (req.requestType === 'create' || (req.requestType === 'update' && !registrantInWorkspace(req.nationalId, managerId))) {
+          const generation = authGeneration;
+          try {
+            const status = (await checkRegistrantRows([target])).get(selfRegPickerKey(target));
+            if (generation !== authGeneration || req.status !== 'pending') return;
+            if (status !== 'new') { showToast(registrationConflictMessage(status), false); return; }
+          } catch {
+            if (generation === authGeneration) showToast('تعذر فحص تكرار رقم الهوية', false);
+            return;
+          }
+        }
 
         if (req.requestType === 'add_donor') {
           if (nd && nd.name && !state.donors.some(d => d.id === nd.id)) {
@@ -3291,11 +3478,13 @@
           ensureWorkshopInAddons(nd.trainer, nd.location, nd.title);
           recordAuditLog('اعتماد طلب', 'التدريب', nd.title || '', `اعتماد ترشيح (${toEnDigits(String(ids.length))}) متدرب لتدريب (${nd.title || '-'}) المرسل من ${req.submittedByName}`);
         } else {
-          const existingIdx = state.beneficiaries.findIndex(b => b.nationalId === req.nationalId);
+          const existingIdx = state.beneficiaries.indexOf(registrantInWorkspace(req.nationalId, managerId));
           if (existingIdx === -1) {
             state.beneficiaries.push({
               ...nd,
+              ...target,
               isNewlyAdded: true,
+              registrationPending: true,
               createdBy: req.submittedById,
               createdByName: req.submittedByName,
               createdAt: req.submittedAt,
@@ -3303,6 +3492,7 @@
               updatedByName: state.currentUser.fullName,
               updatedAt: now
             });
+            void syncRecordToCloud('beneficiaries', state.beneficiaries.at(-1), 'national_id');
           } else {
             const prev = state.beneficiaries[existingIdx];
             state.beneficiaries[existingIdx] = {
@@ -3315,7 +3505,7 @@
               updatedByName: req.submittedByName || state.currentUser.fullName,
               updatedAt: now
             };
-            state.aidRecords.forEach(a => { if (a.nationalId === req.nationalId) a.beneficiaryName = nd.fullName; });
+            state.aidRecords.forEach(a => { if (selfRegPickerKey(a) === selfRegPickerKey(target)) a.beneficiaryName = nd.fullName; });
           }
           if (nd.difficultyLevel !== undefined) {
             const needyEntry = state.needyFamilies.find(n => n.nationalId === req.nationalId);
@@ -3956,21 +4146,27 @@
         updateSelfRegPickerCount();
 
         const records = getSelfRegPickerRecords();
-        const beneficiariesById = new Map(state.beneficiaries.map((row, index) => [toEnDigits(row.nationalId).trim(), index]));
+        const beneficiariesById = new Map(state.beneficiaries.map(row => [selfRegPickerKey(row), row]));
+        let selection;
+        try {
+          selection = await filterRegistrantImport([...session.selected].map(key => records.get(key)).filter(Boolean)
+            .map(row => ({ ...row, sourceRegistrationId: row.id })));
+        } catch (error) {
+          session.saving = false;
+          if (selfRegPickerSession === session) {
+            updateSelfRegPickerCount();
+            showToast('تعذر التحقق من تكرار أرقام الهوية في السحابة', false);
+          }
+          return;
+        }
+        if (selfRegPickerSession !== session || state.currentUser?.id !== session.userId) return;
         const writes = [];
-        let skipped = 0;
         let pending = 0;
-        for (const key of session.selected) {
-          const row = records.get(key);
-          if (!row) continue;
+        for (const row of selection.accepted) {
+          const key = selfRegPickerKey(row);
           const nationalId = toEnDigits(row.nationalId).trim();
           const managerId = row.managerId || 'main';
-          const index = beneficiariesById.get(nationalId);
-          const existing = index === undefined ? null : state.beneficiaries[index];
-          if (existing && (existing.managerId || 'main') !== managerId) {
-            skipped += 1;
-            continue;
-          }
+          const existing = beneficiariesById.get(key);
           if (existing) {
             stageRegistrantDbUpdate(existing, row, 'self_registrations');
             if (existing.pendingDbUpdate) pending += 1;
@@ -3988,14 +4184,16 @@
             healthStatus: row.healthStatus || '',
             notes: row.notes || '',
             managerId,
+            sourceRegistrationId: row.id,
             isNewlyAdded: true,
+            registrationPending: true,
             createdAt: nowDateTimeEn(),
             updatedAt: nowDateTimeEn()
           };
           const fields = registrantDbFields(row, 'self_registrations');
           beneficiary.citizenFamily = Object.fromEntries(Object.entries(fields).filter(([key]) => key in registrantFamilyFields));
           beneficiary.reviewedDbVersions = { self_registrations: { updatedAt: row.updatedAt || '', key: registrantValueKey(fields) } };
-          beneficiariesById.set(nationalId, state.beneficiaries.length);
+          beneficiariesById.set(key, beneficiary);
           state.beneficiaries.push(beneficiary);
           writes.push(syncRecordToCloud('beneficiaries', beneficiary, 'national_id'));
         }
@@ -4006,15 +4204,14 @@
         if (selfRegPickerSession === session) closeModal('selfRegPickerModal');
         const queued = await Promise.all(writes);
         if (state.currentUser?.id !== session.userId) return;
-        if (queued.some(ok => !ok)) {
+        if (selection.conflict) {
+          showToast(registrationConflictMessage(selection.conflict), false);
+        } else if (queued.some(ok => !ok)) {
           showToast('حُفظ الاختيار محليًا وتعذرت جدولة مزامنة بعض السجلات', false);
         } else if (writes.length) {
-          const skippedText = skipped ? `، وتُجاوز ${skipped} لتبعيتهم لنطاق آخر` : '';
-          showToast(`تم حفظ ${writes.length} في سجل المسجلين${pending ? `، و${pending} تحديث بانتظار الموافقة` : ''}${skippedText}`);
+          showToast(`تم حفظ ${writes.length} في سجل المسجلين${pending ? `، و${pending} تحديث بانتظار الموافقة` : ''}`);
         } else if (pending) {
           showToast('تحديثات قاعدة البيانات بانتظار الموافقة من عرض الأسرة');
-        } else if (skipped) {
-          showToast('الهويات المختارة موجودة في سجل المسجلين ضمن نطاق آخر', false);
         }
       }
 
@@ -4103,15 +4300,15 @@
           if (state.benViewMode === 'table') {
             tblWrap.classList.remove('hidden'); cards.classList.add('hidden');
             tbody.innerHTML = displayList.map((b, idx) => {
-              const isSel = state.selectedBeneficiaryIds.has(b.nationalId);
+              const isSel = state.selectedBeneficiaryIds.has(selfRegPickerKey(b));
               const actions = [];
-              if (state.role === 'admin') actions.push({ type: 'delete', label: 'حذف', action: 'delete-ben', id: b.nationalId });
+              if (state.role === 'admin') actions.push({ type: 'delete', label: 'حذف', action: 'delete-ben', id: selfRegPickerKey(b) });
               return `
                 <tr class="hover:bg-slate-50 transition ${isSel ? 'bg-teal-50/50' : ''}">
                   <td class="p-3.5 text-center text-slate-500 font-bold num-en">${startIdx + idx + 1}</td>
-                  <td class="p-3 text-center"><input type="checkbox" data-action="select-ben" data-id="${escapeHtml(b.nationalId)}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500"></td>
+                  <td class="p-3 text-center"><input type="checkbox" data-action="select-ben" data-id="${escapeHtml(selfRegPickerKey(b))}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500"></td>
                    <td class="p-3.5">${registrantIdBadge(b, 'bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 text-xs num-en')}</td>
-                  <td class="p-3.5 font-bold text-slate-800"><button type="button" data-action="view-profile" data-id="${escapeHtml(b.nationalId)}" class="text-teal-700 hover:text-teal-900 no-underline text-right">${escapeHtml(b.fullName)}</button></td>
+                  <td class="p-3.5 font-bold text-slate-800"><button type="button" data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(b))}" class="text-teal-700 hover:text-teal-900 no-underline text-right">${escapeHtml(b.fullName)}</button></td>
                   <td class="p-3.5 text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
                   <td class="p-3.5 text-slate-700"><span class="num-en font-bold">${countFor(b) ?? '-'}</span> أفراد</td>
                   <td class="p-3.5 text-center">${actions.length ? renderThreeDotsBtn(actions) : ''}</td>
@@ -4121,14 +4318,14 @@
           } else {
             tblWrap.classList.add('hidden'); cards.classList.remove('hidden');
             cards.innerHTML = displayList.map(b => {
-              const isSel = state.selectedBeneficiaryIds.has(b.nationalId);
+              const isSel = state.selectedBeneficiaryIds.has(selfRegPickerKey(b));
               const actions = [];
-              if (state.role === 'admin') actions.push({ type: 'delete', label: 'حذف', action: 'delete-ben', id: b.nationalId });
+              if (state.role === 'admin') actions.push({ type: 'delete', label: 'حذف', action: 'delete-ben', id: selfRegPickerKey(b) });
               return `
-                <div data-action="view-profile" data-id="${escapeHtml(b.nationalId)}" class="cursor-pointer bg-white/90 p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-teal-500 shadow-sm space-y-2.5 ${isSel ? 'ring-2 ring-teal-500 bg-teal-50/20' : ''}">
+                <div data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(b))}" class="cursor-pointer bg-white/90 p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-teal-500 shadow-sm space-y-2.5 ${isSel ? 'ring-2 ring-teal-500 bg-teal-50/20' : ''}">
                   <div class="flex items-start justify-between gap-2">
                     <div class="flex items-center gap-2">
-                      <input type="checkbox" data-action="select-ben" data-id="${escapeHtml(b.nationalId)}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500 mt-0.5">
+                      <input type="checkbox" data-action="select-ben" data-id="${escapeHtml(selfRegPickerKey(b))}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500 mt-0.5">
                       <div>
                          <h4 class="text-slate-800 text-sm">${escapeHtml(b.fullName)} ${registrantIdBadge(b, 'text-xs num-en')}</h4>
                       </div>
@@ -4164,10 +4361,10 @@
         document.getElementById('benSelectedCount').textContent = String(count);
         bar.classList.toggle('hidden', count === 0);
         const headerCb = document.getElementById('benSelectAllHeader');
-        if (headerCb) headerCb.checked = state.displayedBeneficiaries.length > 0 && state.displayedBeneficiaries.every(b => state.selectedBeneficiaryIds.has(b.nationalId));
+        if (headerCb) headerCb.checked = state.displayedBeneficiaries.length > 0 && state.displayedBeneficiaries.every(b => state.selectedBeneficiaryIds.has(selfRegPickerKey(b)));
       }
 
-      function savePendingBeneficiaryRequest(e) {
+      async function savePendingBeneficiaryRequest(e) {
         e.preventDefault();
         const requestId = document.getElementById('benEditingRequestId').value;
         const req = state.pendingRequests.find(r => r.id === requestId && r.requestType !== 'employee_note' && r.status === 'pending');
@@ -4176,12 +4373,21 @@
         const nationalId = toEnDigits(document.getElementById('benNationalId').value).replace(/[^\d]/g, '').trim();
         if (nationalId.length < 5) { showToast('رقم الهوية يجب أن يتكون من 5 أرقام على الأقل', false); return; }
         const isNew = req.requestType === 'create';
-        if (isNew && state.beneficiaries.some(b => b.nationalId === nationalId)) {
-          showToast('خطأ: رقم الهوية مسجل مسبقاً لمستفيد آخر!', false);
-          return;
+        const managerId = req.managerId || getActiveManagerId();
+        if (isNew) {
+          const generation = authGeneration;
+          const target = { nationalId, managerId };
+          try {
+            const status = (await checkRegistrantRows([target])).get(selfRegPickerKey(target));
+            if (generation !== authGeneration || req.status !== 'pending') return;
+            if (status !== 'new') { showToast(registrationConflictMessage(status), false); return; }
+          } catch {
+            if (generation === authGeneration) showToast('تعذر فحص تكرار رقم الهوية', false);
+            return;
+          }
         }
 
-        const previous = isNew ? null : state.beneficiaries.find(b => b.nationalId === req.nationalId);
+        const previous = isNew ? null : registrantInWorkspace(req.nationalId, managerId);
         const needyEntry = state.needyFamilies.find(n => n.nationalId === nationalId);
         const difficultyInput = document.getElementById('benNeedyDifficultySelect');
         const hasDifficulty = needyEntry && difficultyInput && !document.getElementById('benNeedyDifficultyWrap').classList.contains('hidden');
@@ -4216,13 +4422,10 @@
       }
 
       function deleteBeneficiariesByIds(idsSet) {
-        const deletedList = Array.from(idsSet).map(id => {
-          const b = state.beneficiaries.find(x => x.nationalId === id);
-          return { nationalId: toEnDigits(id), fullName: b ? b.fullName : id, phone: b ? toEnDigits(b.phone || '') : '' };
-        });
+        const deletedList = state.beneficiaries.filter(row => idsSet.has(selfRegPickerKey(row)));
 
         state.aidRecords.forEach(a => {
-          const del = deletedList.find(d => d.nationalId === a.nationalId);
+          const del = deletedList.find(d => selfRegPickerKey(d) === selfRegPickerKey(a));
           if (del && !a.beneficiaryPhone && del.phone) a.beneficiaryPhone = del.phone;
         });
 
@@ -4233,7 +4436,7 @@
           if (!Array.isArray(w.attendees)) w.attendees = [];
           let wsTouched = false;
           deletedList.forEach(item => {
-            if (w.attendeeIds.includes(item.nationalId)) {
+            if ((w.managerId || 'main') === (item.managerId || 'main') && w.attendeeIds.includes(item.nationalId)) {
               if (!w.attendeeNames[item.nationalId]) { w.attendeeNames[item.nationalId] = item.fullName; wsTouched = true; }
               if (!w.attendeePhones[item.nationalId] && item.phone) { w.attendeePhones[item.nationalId] = item.phone; wsTouched = true; }
               if (!w.attendees.some(a => a.nationalId === item.nationalId)) {
@@ -4251,15 +4454,16 @@
           }
         });
 
-        state.beneficiaries = state.beneficiaries.filter(b => !idsSet.has(b.nationalId));
-        state.needyFamilies = state.needyFamilies.filter(n => !idsSet.has(n.nationalId));
+        state.beneficiaries = state.beneficiaries.filter(b => !idsSet.has(selfRegPickerKey(b)));
+        state.needyFamilies = state.needyFamilies.filter(n => !idsSet.has(selfRegPickerKey(n)));
 
-        idsSet.forEach(id => {
-          state.selectedBeneficiaryIds.delete(id);
-          state.selectedNeedyIds.delete(id);
-          deleteRecordFromCloud('beneficiaries', 'national_id', id);
-          deleteRecordFromCloud('needy_families', 'national_id', id);
-        });
+        for (const row of deletedList) {
+          const managerId = row.managerId || 'main';
+          state.selectedBeneficiaryIds.delete(selfRegPickerKey(row));
+          if (managerId === getActiveManagerId()) state.selectedNeedyIds.delete(row.nationalId);
+          deleteRecordFromCloud('beneficiaries', 'national_id', row.nationalId, managerId);
+          deleteRecordFromCloud('needy_families', 'national_id', row.nationalId, managerId);
+        }
 
         const auditSummary = deletedList.length === 1
           ? `حذف سجل المستفيد: ${deletedList[0].fullName} - هوية رقم: ${deletedList[0].nationalId}`
@@ -4270,11 +4474,21 @@
 
       function requestDeleteBeneficiary(id) {
         if (state.role !== 'admin') { showToast('عذراً: الحذف مسموح لمدير النظام فقط', false); return; }
-        const b = state.beneficiaries.find(x => x.nationalId === id), name = b ? b.fullName : id;
-        const linked = state.aidRecords.filter(a => a.nationalId === id).length;
-        openConfirmModal('تحذير: تأكيد الحذف', `هل أنت متأكد من حذف سجل المستفيد "${name}" (هوية رقم: ${toEnDigits(id)})؟${linked > 0 ? ` (ستبقى سجلات المساعدات والتدريب السابقة محفوظة بالتاريخ)` : ''}`, () => {
-          deleteBeneficiariesByIds(new Set([id])); showToast(`تم حذف سجل المستفيد (${name})`);
+        const row = visibleRegistrantRows().find(b => selfRegPickerKey(b) === id);
+        if (!row) return;
+        const linked = state.aidRecords.some(a => selfRegPickerKey(a) === id);
+        openConfirmModal('تحذير: تأكيد الحذف', `هل أنت متأكد من حذف سجل المستفيد "${row.fullName}" (هوية رقم: ${toEnDigits(row.nationalId)})؟${linked ? ' (ستبقى سجلات المساعدات والتدريب السابقة محفوظة بالتاريخ)' : ''}`, () => {
+          deleteBeneficiariesByIds(new Set([id])); showToast(`تم حذف سجل المستفيد (${row.fullName})`);
         });
+      }
+
+      function selectedRegistrantIdsForWorkspace() {
+        const rows = visibleRegistrantRows().filter(row => state.selectedBeneficiaryIds.has(selfRegPickerKey(row)));
+        if (rows.some(row => (row.managerId || 'main') !== getActiveManagerId())) {
+          showToast('يرجى تحديد المسجلين من المنطقة الحالية لهذه العملية', false);
+          return [];
+        }
+        return rows.map(row => row.nationalId);
       }
 
       // ---------- Aid Records ----------
@@ -4295,7 +4509,7 @@
         const map = new Map();
         state.aidRecords.forEach(a => {
           const src = a.sourceType || 'direct';
-          const key = `${a.date}||${a.type}||${a.description}||${src}`;
+          const key = JSON.stringify([a.managerId || 'main', a.date, a.type, a.description, src]);
           if (!map.has(key)) {
             map.set(key, {
               id: a.id,
@@ -4422,13 +4636,19 @@
       }
 
       function getAidBatchRecipients(a) {
-        const matches = state.aidRecords.filter(x => x.description === a.description && x.date === a.date && x.type === a.type);
+        const matches = state.aidRecords.filter(x => sameAidBatch(x, a));
         const seen = new Set();
         const unique = [];
         matches.forEach(m => {
           if (!seen.has(m.nationalId)) { seen.add(m.nationalId); unique.push(m); }
         });
         return unique;
+      }
+
+      function sameAidBatch(a, b) {
+        return (a.managerId || 'main') === (b.managerId || 'main') &&
+          a.description === b.description && a.date === b.date && a.type === b.type &&
+          (a.sourceType || 'direct') === (b.sourceType || 'direct');
       }
 
       function viewAidCard(id) {
@@ -4454,14 +4674,14 @@
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${recipients.map((r, idx) => {
-                  const b = state.beneficiaries.find(x => x.nationalId === r.nationalId);
+                  const b = registrantInWorkspace(r.nationalId, r.managerId || "main");
                   const phone = r.beneficiaryPhone ? toEnDigits(r.beneficiaryPhone) : (b && b.phone ? toEnDigits(b.phone) : '-');
                   return `
                   <tr class="hover:bg-slate-50">
                     <td class="p-2.5 text-center text-slate-500 font-bold num-en">${idx + 1}</td>
                     <td class="p-2.5 font-bold text-slate-800">${escapeHtml(r.beneficiaryName)} ${renderAidSourceTag(r.sourceType || "direct")}${!b ? ' <span class="text-[11px] text-rose-600">(محذوف من السجل)</span>' : ''}</td>
                     <td class="p-2.5 text-center">
-                      <button type="button" data-action="view-profile" data-id="${escapeHtml(r.nationalId)}" class="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 rounded-lg font-extrabold text-xs num-en transition">${escapeHtml(r.nationalId)}</button>
+                      <button type="button" data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(r))}" class="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 rounded-lg font-extrabold text-xs num-en transition">${escapeHtml(r.nationalId)}</button>
                     </td>
                     <td class="p-2.5 text-center">
                       <span class="inline-block px-2.5 py-1 bg-sky-50 text-sky-900 border border-sky-200 rounded-lg font-extrabold text-xs num-en">${escapeHtml(phone)}</span>
@@ -4615,30 +4835,33 @@
           showToast('تم إرسال طلب الترشيح للمساعدة إلى المدير للمراجعة');
           return;
         }
+        const orig = editId !== 'new' ? state.aidRecords.find(a => a.id === editId) : null;
+        const managerId = orig ? orig.managerId || 'main' : getActiveManagerId();
         if (editId !== 'new') {
-          const orig = state.aidRecords.find(a => a.id === editId);
           if (orig) {
-            const oldBatch = state.aidRecords.filter(x => x.description === orig.description && x.date === orig.date && x.type === orig.type);
+            const oldBatch = state.aidRecords.filter(x => sameAidBatch(x, orig));
             oldBatch.forEach(r => deleteRecordFromCloud('aid_records', 'id', r.id));
-            state.aidRecords = state.aidRecords.filter(x => !(x.description === orig.description && x.date === orig.date && x.type === orig.type));
+            state.aidRecords = state.aidRecords.filter(x => !sameAidBatch(x, orig));
             selectedList.forEach((nid, i) => {
-              const b = state.beneficiaries.find(x => x.nationalId === nid);
+              const b = registrantInWorkspace(nid, managerId);
               if (!b) return;
-              state.aidRecords.push({ id: `AID-${Date.now()}-${i}`, nationalId: b.nationalId, beneficiaryName: b.fullName, beneficiaryPhone: toEnDigits(b.phone || ''), type, date, aidName, templateId, description, amount, staff, donorId, notes, sourceType: 'direct', managerId: getActiveManagerId() });
+              state.aidRecords.push({ id: `AID-${Date.now()}-${i}`, nationalId: b.nationalId, beneficiaryName: b.fullName, beneficiaryPhone: toEnDigits(b.phone || ''), type, date, aidName, templateId, description, amount, staff, donorId, notes, sourceType: 'direct', managerId });
             });
             showToast(`تم تحديث المساعدة (${selectedList.length} مستفيد)`);
           }
         } else {
           let added = 0;
           selectedList.forEach((nid, i) => {
-            const b = state.beneficiaries.find(x => x.nationalId === nid);
+            const b = registrantInWorkspace(nid);
             if (!b) return;
             state.aidRecords.push({ id: `AID-${Date.now()}-${i}`, nationalId: b.nationalId, beneficiaryName: b.fullName, beneficiaryPhone: toEnDigits(b.phone || ''), type, date, aidName, templateId, description, amount, staff, donorId, notes, sourceType: 'direct', managerId: getActiveManagerId() });
             added++;
           });
           showToast(`تم تسجيل المساعدة لـ ${added} مستفيد بنجاح`);
         }
-        if (state.role === 'admin') { recordAuditLog(editId === 'new' ? 'إضافة' : 'تعديل', 'المساعدات', description, `${editId === 'new' ? 'تسجيل' : 'تعديل'} مساعدة (${description}) لـ ${selectedList.length} مستفيد`); state.aidRecords.filter(x => x.date === date && x.description === description && x.type === type).forEach(r => syncRecordToCloud('aid_records', { id: r.id, national_id: r.nationalId, beneficiary_name: r.beneficiaryName, beneficiary_phone: r.beneficiaryPhone || '', type: r.type, date: r.date, aid_name: r.aidName, template_id: r.templateId, description: r.description, amount: r.amount, staff: r.staff, donor_id: r.donorId, notes: r.notes, sheet_imgs: r.sheetImgs }, 'id')); }
+        recordAuditLog(editId === 'new' ? 'إضافة' : 'تعديل', 'المساعدات', description, `${editId === 'new' ? 'تسجيل' : 'تعديل'} مساعدة (${description}) لـ ${selectedList.length} مستفيد`);
+        state.aidRecords.filter(row => sameAidBatch(row, { managerId, date, description, type }))
+          .forEach(row => syncRecordToCloud('aid_records', row, 'id'));
         ensureAidInAddons(aidName, type, date, amount, notes);
         clearPersonSelections();
         persistAll(); closeModal('aidModal'); renderAidView(); renderDashboard(); runAdvancedReport();
@@ -4650,9 +4873,9 @@
         if (!a) return;
         const count = getAidBatchRecipients(a).length;
         openConfirmModal('تحذير: تأكيد الحذف', `هل أنت متأكد من حذف "${a.description}" وجميع سجلاتها (${count} مستفيد)؟`, () => {
-          const toDelete = state.aidRecords.filter(x => x.description === a.description && x.date === a.date && x.type === a.type);
+          const toDelete = state.aidRecords.filter(x => sameAidBatch(x, a));
           toDelete.forEach(r => deleteRecordFromCloud('aid_records', 'id', r.id));
-          state.aidRecords = state.aidRecords.filter(x => !(x.description === a.description && x.date === a.date && x.type === a.type));
+          state.aidRecords = state.aidRecords.filter(x => !sameAidBatch(x, a));
           recordAuditLog('حذف', 'المساعدات', a.id, `حذف سجل المساعدة: ${a.description} (التاريخ: ${toEnDigits(a.date)}، عدد المستفيدين: ${toEnDigits(String(count))})`);
           persistAll(); showToast('تم حذف المساعدة بنجاح'); renderAidView(); renderDashboard(); runAdvancedReport();
         });
@@ -4799,7 +5022,7 @@
         const attendees = [];
         const existingWs = editId !== 'new' ? state.workshops.find(w => w.id === editId) : null;
         attendeeIds.forEach(nid => {
-          const b = state.beneficiaries.find(x => x.nationalId === nid);
+          const b = registrantInWorkspace(nid, existingWs?.managerId || getActiveManagerId());
           const prevAtt = existingWs && Array.isArray(existingWs.attendees) ? existingWs.attendees.find(a => a.nationalId === nid) : null;
           const nameVal = (b && b.fullName) || (prevAtt && prevAtt.fullName) || (existingWs && existingWs.attendeeNames && existingWs.attendeeNames[nid]) || '';
           const phoneVal = toEnDigits((b && b.phone) || (prevAtt && prevAtt.phone) || (existingWs && existingWs.attendeePhones && existingWs.attendeePhones[nid]) || '');
@@ -4860,13 +5083,13 @@
                 <thead class="bg-amber-50 text-amber-900 font-bold border-b border-amber-100"><tr><th class="p-2.5 w-10 text-center">#</th><th class="p-2.5">الاسم الكامل</th><th class="p-2.5 text-center">رقم الهوية</th><th class="p-2.5 text-center">رقم الهاتف</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                   ${w.attendeeIds.map((attId, idx) => {
-                    const b = state.beneficiaries.find(x => x.nationalId === attId);
+                    const b = registrantInWorkspace(attId, w.managerId || "main");
                     const attSnap = Array.isArray(w.attendees) ? w.attendees.find(a => a.nationalId === attId) : null;
                     const savedPhone = (attSnap && attSnap.phone) || (w.attendeePhones && w.attendeePhones[attId]) || '';
                     const phone = savedPhone ? toEnDigits(savedPhone) : (b && b.phone ? toEnDigits(b.phone) : '-');
                     const savedName = (attSnap && attSnap.fullName) || (w.attendeeNames && w.attendeeNames[attId]) || '';
                     const displayName = b ? escapeHtml(b.fullName) : `${savedName ? escapeHtml(savedName) : `مستفيد (${escapeHtml(attId)})`} <span class="text-[11px] text-rose-600">(محذوف من السجل)</span>`;
-                    return `<tr class="hover:bg-slate-50"><td class="p-2.5 text-center text-slate-500 font-bold num-en">${idx + 1}</td><td class="p-2.5 font-bold text-slate-800">${displayName}</td><td class="p-2.5 text-center"><button type="button" data-action="view-profile" data-id="${escapeHtml(attId)}" class="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg font-extrabold text-xs num-en transition">${escapeHtml(attId)}</button></td><td class="p-2.5 text-center"><span class="inline-block px-2.5 py-1 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg font-extrabold text-xs num-en">${escapeHtml(phone)}</span></td></tr>`;
+                    return `<tr class="hover:bg-slate-50"><td class="p-2.5 text-center text-slate-500 font-bold num-en">${idx + 1}</td><td class="p-2.5 font-bold text-slate-800">${displayName}</td><td class="p-2.5 text-center"><button type="button" data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey({nationalId: attId, managerId: w.managerId}))}" class="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg font-extrabold text-xs num-en transition">${escapeHtml(attId)}</button></td><td class="p-2.5 text-center"><span class="inline-block px-2.5 py-1 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg font-extrabold text-xs num-en">${escapeHtml(phone)}</span></td></tr>`;
                   }).join('')}
                 </tbody>
               </table>
@@ -4900,8 +5123,10 @@
 
       function getPickerFilteredList() {
         const q = normAr(document.getElementById('pickerSearchInput').value || '');
+        const managerId = pickerWorkspace();
         const existingNeedyIds = state.pickerTarget === 'needy' ? new Set(state.needyFamilies.map(n => n.nationalId)) : null;
         return state.beneficiaries.filter(b => {
+          if ((b.managerId || 'main') !== managerId) return false;
           if (existingNeedyIds && existingNeedyIds.has(b.nationalId)) return false;
           return !q || normAr(b.fullName).includes(q) || normAr(b.nationalId).includes(q) || (b.phone && normAr(b.phone).includes(q));
         }).sort((a, b) => {
@@ -4909,6 +5134,18 @@
           const bInit = state.pickerInitialSelected && state.pickerInitialSelected.has(b.nationalId) ? 1 : 0;
           return bInit - aInit;
         });
+      }
+
+      function pickerWorkspace() {
+        if (state.pickerTarget === 'aid') {
+          const editId = document.getElementById('aidEditId').value;
+          return state.aidRecords.find(row => row.id === editId)?.managerId || getActiveManagerId();
+        }
+        if (state.pickerTarget === 'workshop') {
+          const editId = document.getElementById('wsEditId').value;
+          return state.workshops.find(row => row.id === editId)?.managerId || getActiveManagerId();
+        }
+        return getActiveManagerId();
       }
 
       function updatePickerCountBadges() {
@@ -4938,11 +5175,22 @@
         updatePickerCountBadges();
       }
 
-      function applyPickerExcelRows(parsedRows) {
+      async function applyPickerExcelRows(parsedRows) {
         if (!parsedRows.length) { showToast('لم يتم العثور على أرقام هوية صالحة', false); return; }
+        const generation = authGeneration;
+        const pickerTarget = state.pickerTarget;
+        let checked;
+        try {
+          const managerId = pickerWorkspace();
+          checked = await filterRegistrantImport(parsedRows.map(row => ({ ...row, managerId })));
+        } catch {
+          if (generation === authGeneration) showToast('تعذر فحص تكرار أرقام الهوية', false);
+          return;
+        }
+        if (generation !== authGeneration || pickerTarget !== state.pickerTarget) return;
         let linked = 0, added = 0;
         const benPayloads = [];
-        parsedRows.forEach(row => {
+        checked.accepted.forEach(row => {
           const { target, status } = upsertBeneficiaryFromRow(row, state.pickerTarget === 'workshop' ? 'تمت إضافته عبر كشف تدريب' : 'تمت إضافته عبر كشف مساعدة');
           if (status === 'added') added++; else linked++;
           if (status === 'added' || status === 'updated') benPayloads.push({ ...target });
@@ -4954,17 +5202,17 @@
         renderBeneficiaries();
         renderDashboard();
         document.getElementById('pickerImportStatus').textContent = `تم ربط ${linked} موجود مسبقاً وإضافة ${added} جديد للقاعدة.`;
-        showToast(`تم جلب ${linked} و إضافة ${added} اسم جديد`);
+        if (checked.conflict) showToast(registrationConflictMessage(checked.conflict), false);
+        else showToast(`تم جلب ${linked} و إضافة ${added} اسم جديد`);
       }
 
       // ---------- Beneficiary Profile ----------
       function viewBeneficiaryProfile(id) {
         const normalizeId = value => toEnDigits(value).trim();
-        const nationalId = normalizeId(id);
-        const b = nationalId && (state.beneficiaries.find(row => row.nationalId === id) ||
-          state.beneficiaries.find(row => normalizeId(row.nationalId) === nationalId));
+        const b = visibleRegistrantRows().find(row => selfRegPickerKey(row) === id);
         if (!b) { showToast('سجل المستفيد غير موجود أو تم حذفه', false); return; }
-        state.viewingProfileId = b.nationalId;
+        const nationalId = normalizeId(b.nationalId);
+        state.viewingProfileId = id;
         document.getElementById('profOpenDbCardBtn').textContent = 'عرض الأسرة';
         const dob = formatIsoDate(b.dob);
         document.getElementById('profName').textContent = b.fullName || '-';
@@ -5094,9 +5342,9 @@
 
       async function openBeneficiaryDbCard() {
         const id = state.viewingProfileId;
-        const beneficiary = state.beneficiaries.find(row => row.nationalId === id);
+        const beneficiary = visibleRegistrantRows().find(row => selfRegPickerKey(row) === id);
         if (!beneficiary) return;
-        const nationalId = toEnDigits(id).trim();
+        const nationalId = toEnDigits(beneficiary.nationalId).trim();
         const managerId = beneficiary.managerId || getActiveManagerId();
         const findRegistration = rows => rows.filter(row =>
           toEnDigits(row.nationalId).trim() === nationalId && (row.managerId || 'main') === managerId
@@ -5341,14 +5589,15 @@
             dob: toEnDigits(cols[3] ?? '').trim(), maritalStatus: String(cols[4] ?? '').trim(),
             familyCount: parseInt(toEnDigits(cols[5] ?? ''), 10) || null, education: String(cols[6] ?? '').trim(),
             address: String(cols[7] ?? '').trim(), healthStatus: String(cols[8] ?? '').trim(), notes: String(cols[9] ?? '').trim(),
-            customAidDesc: String(cols[10] ?? '').trim(), isExisting: state.beneficiaries.some(b => b.nationalId === nationalId)
+            customAidDesc: String(cols[10] ?? '').trim(), isExisting: Boolean(registrantInWorkspace(nationalId))
           });
         });
         return parsed;
       }
 
       function upsertBeneficiaryFromRow(row) {
-        let target = state.beneficiaries.find(b => b.nationalId === row.nationalId);
+        const managerId = row.managerId || getActiveManagerId();
+        let target = registrantInWorkspace(row.nationalId, managerId);
         let status = 'unchanged';
         if (target) {
           let changed = false;
@@ -5366,6 +5615,7 @@
         } else {
           target = {
             nationalId: row.nationalId,
+            managerId,
             fullName: row.fullName || '',
             phone: row.phone || '',
             dob: row.dob || '',
@@ -5376,6 +5626,7 @@
             healthStatus: row.healthStatus || '',
             notes: row.notes || '',
             isNewlyAdded: true,
+            registrationPending: true,
             createdAt: nowDateTimeEn(),
             updatedAt: nowDateTimeEn()
           };
@@ -5417,13 +5668,29 @@
         renderBulkPreview(rowsArrayToParsedBeneficiaries(lines.map(l => l.includes('\t') ? splitDelimitedLine(l, '\t') : l.includes(',') ? splitDelimitedLine(l, ',') : l.includes(';') ? splitDelimitedLine(l, ';') : l.trim().split(/\s{2,}/))));
       }
 
-      function executeBulkImport() {
+      async function executeBulkImport() {
         if (!state.parsedBulkRows.length) return;
+        const generation = authGeneration;
+        const rows = state.parsedBulkRows;
+        const confirmButton = document.getElementById('bulkConfirmBtn');
+        if (confirmButton.disabled) return;
+        confirmButton.disabled = true;
+        let checked;
+        try {
+          checked = await filterRegistrantImport(rows.map(row => ({ ...row, managerId: getActiveManagerId() })));
+        } catch {
+          if (generation === authGeneration) showToast('تعذر فحص تكرار أرقام الهوية', false);
+          return;
+        } finally {
+          if (generation === authGeneration && state.parsedBulkRows === rows) confirmButton.disabled = false;
+        }
+        if (generation !== authGeneration || state.parsedBulkRows !== rows) return;
+        if (!checked.accepted.length) { showToast(registrationConflictMessage(checked.conflict), false); return; }
         let addedBen = 0, updatedBen = 0, addedAid = 0;
         const benPayloads = [];
         const aidPayloads = [];
         const aidType = document.getElementById('bulkAidType').value || '', defaultDesc = document.getElementById('bulkAidDesc').value.trim(), aidDate = document.getElementById('bulkAidDate').value || '', aidStaff = document.getElementById('bulkAidStaff').value.trim();
-        state.parsedBulkRows.forEach((row, i) => {
+        checked.accepted.forEach((row, i) => {
           const { target, status } = upsertBeneficiaryFromRow(row);
           if (status === 'added') addedBen++; if (status === 'updated') updatedBen++;
           if (status === 'added' || status === 'updated') benPayloads.push({ ...target });
@@ -5435,7 +5702,8 @@
           }
         });
         persistAll(); closeModal('bulkImportModal'); renderBeneficiaries(); renderAidView(); renderDashboard(); runAdvancedReport();
-        showToast(`تم الاستيراد: إضافة ${addedBen}، تحديث ${updatedBen}، وتسجيل ${addedAid} مساعدة.`);
+        if (checked.conflict) showToast(registrationConflictMessage(checked.conflict), false);
+        else showToast(`تم الاستيراد: إضافة ${addedBen}، تحديث ${updatedBen}، وتسجيل ${addedAid} مساعدة.`);
         switchTab(state.bulkImportMode === 'aid_sheet' ? 'aid' : 'beneficiaries');
         if (benPayloads.length) batchUpsertToCloud('beneficiaries', benPayloads, 'national_id');
         if (aidPayloads.length) batchUpsertToCloud('aid_records', aidPayloads, 'id');
@@ -5589,7 +5857,7 @@
             <tr class="hover:bg-slate-50 transition text-xs">
               <td class="p-3 text-center text-slate-500 font-bold num-en">${startIdx + idx + 1}</td>
               <td class="p-3"><span class="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 text-xs num-en">${escapeHtml(b.nationalId)}</span></td>
-              <td class="p-3 font-bold text-slate-900"><button type="button" data-action="view-profile" data-id="${escapeHtml(b.nationalId)}" class="text-indigo-700 hover:underline text-right">${escapeHtml(b.fullName)}</button></td>
+              <td class="p-3 font-bold text-slate-900"><button type="button" data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(b))}" class="text-indigo-700 hover:underline text-right">${escapeHtml(b.fullName)}</button></td>
               <td class="p-3 text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
               <td class="p-3 font-semibold text-slate-700"><span class="num-en">${escapeHtml(b.familyCount || '-')}</span></td>
               <td class="p-3 text-slate-600">${escapeHtml(b.education || '-')}</td>
@@ -5603,9 +5871,9 @@
           const aidCount = state.aidRecords.filter(a => a.nationalId === b.nationalId).length;
           const trainingCount = state.workshops.filter(w => Array.isArray(w.attendeeIds) && w.attendeeIds.includes(b.nationalId)).length;
           const actions = [];
-          if (state.role === 'admin') actions.push({ type: 'delete', label: 'حذف', action: 'delete-ben', id: b.nationalId });
+          if (state.role === 'admin') actions.push({ type: 'delete', label: 'حذف', action: 'delete-ben', id: selfRegPickerKey(b) });
           return `
-            <article data-action="view-profile" data-id="${escapeHtml(b.nationalId)}" class="report-beneficiary-card cursor-pointer bg-white rounded-2xl border border-slate-200 border-t-4 border-t-indigo-500 shadow-sm">
+            <article data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(b))}" class="report-beneficiary-card cursor-pointer bg-white rounded-2xl border border-slate-200 border-t-4 border-t-indigo-500 shadow-sm">
               <div class="report-card-heading">
                 <div>
                   <h4><button type="button" class="report-profile-button hover:underline">${escapeHtml(b.fullName)}</button></h4>
@@ -5644,7 +5912,7 @@
       function parseBackup(text) {
         const template = document.createElement('template');
         return JSON.parse(text, (key, value) => {
-          if (['__proto__', 'constructor', 'prototype', 'isNewlyAdded', 'pendingDbUpdate', 'reviewedDbVersions'].includes(key)) return undefined;
+          if (['__proto__', 'constructor', 'prototype', 'isNewlyAdded', 'pendingDbUpdate', 'reviewedDbVersions', 'registrationPending'].includes(key)) return undefined;
           value = omitBackupCredentials(key, value);
           if (typeof value !== 'string' || !value.includes('<')) return value;
           template.innerHTML = value;
@@ -5676,16 +5944,29 @@
               const current = state.customLookups[key];
               return Array.isArray(incoming) && Array.isArray(current) && current.some(item => !incoming.includes(item));
             });
-            const merge = () => {
+            const merge = async () => {
               if (generation !== authGeneration || state.role !== 'admin') return;
               try {
+                const candidates = imported.beneficiaries.filter(item => item && /^\d{5,18}$/.test(toEnDigits(item.nationalId).trim()))
+                  .map(item => ({ ...item, nationalId: toEnDigits(item.nationalId).trim(),
+                    managerId: isSuperAdmin() ? item.managerId || 'main' : getActiveManagerId() }));
+                const { accepted, conflict } = await filterRegistrantImport(candidates);
+                if (generation !== authGeneration) return;
                 let added = 0, updated = 0;
-                const benMap = new Map(state.beneficiaries.map(b => [b.nationalId, b]));
-                imported.beneficiaries.forEach(item => {
-                  if (!item || !['string', 'number'].includes(typeof item.nationalId) || !item.nationalId) return;
+                const benMap = new Map(state.beneficiaries.map(b => [selfRegPickerKey(b), b]));
+                accepted.forEach(item => {
+                  const key = selfRegPickerKey(item);
                   item.familyCount = readFamilyCount(item);
-                  if (benMap.has(item.nationalId)) { Object.assign(benMap.get(item.nationalId), item); updated++; }
-                  else { item.isNewlyAdded = true; state.beneficiaries.push(item); benMap.set(item.nationalId, item); added++; }
+                  if (benMap.has(key)) { Object.assign(benMap.get(key), item); updated++; }
+                  else {
+                    item.isNewlyAdded = true;
+                    item.registrationPending = true;
+                    item.createdAt ||= nowDateTimeEn();
+                    state.beneficiaries.push(item);
+                    benMap.set(key, item);
+                    void syncRecordToCloud('beneficiaries', item, 'national_id');
+                    added++;
+                  }
                 });
                 if (Array.isArray(imported.aidRecords)) { const s = new Set(state.aidRecords.map(a => a.id)); imported.aidRecords.forEach(a => { if (a.id && !s.has(a.id)) { state.aidRecords.push(a); s.add(a.id); } }); }
                 if (Array.isArray(imported.workshops)) { const s = new Set(state.workshops.map(w => w.id)); imported.workshops.forEach(w => { if (w.id && !s.has(w.id)) { state.workshops.push(w); s.add(w.id); } }); }
@@ -5697,7 +5978,8 @@
                 if (Array.isArray(imported.auditLogs)) { const s = new Set(state.auditLogs.map(l => l.id)); imported.auditLogs.forEach(l => { if (l.id && !s.has(l.id)) { state.auditLogs.push(l); s.add(l.id); } }); }
                 if (imported.customLookups && typeof imported.customLookups === 'object') { Object.keys(DEFAULT_LOOKUPS).forEach(k => { if (Array.isArray(imported.customLookups[k])) state.customLookups[k] = imported.customLookups[k]; }); if (typeof imported.customLookups.welcomeMessage === 'string') state.customLookups.welcomeMessage = imported.customLookups.welcomeMessage; syncAllDynamicDropdowns(); }
                 persistAll(); refreshAllViews();
-                showToast(`تم الدمج بنجاح: إضافة ${added} وتحديث ${updated} مستفيد.`);
+                if (conflict) showToast(registrationConflictMessage(conflict), false);
+                else showToast(`تم الدمج بنجاح: إضافة ${added} وتحديث ${updated} مستفيد.`);
               } catch (error) { showToast('حدث خطأ أثناء دمج النسخة الاحتياطية', false); }
             };
             if (removesLookupItems) {
@@ -5838,7 +6120,7 @@
                 <td class="p-3.5 text-center text-slate-500 font-bold num-en">${idx + 1}</td>
                 <td class="p-3 text-center"><input type="checkbox" data-action="select-needy" data-id="${escapeHtml(b.nationalId)}" ${state.selectedNeedyIds.has(b.nationalId) ? 'checked' : ''} class="rounded text-rose-600 focus:ring-rose-500"></td>
                 <td class="p-3.5"><span class="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 num-en">${escapeHtml(b.nationalId)}</span></td>
-                <td class="p-3.5 font-bold text-slate-900"><button type="button" data-action="view-profile" data-id="${escapeHtml(b.nationalId)}" class="text-rose-700 hover:underline text-right">${escapeHtml(b.fullName)}</button></td>
+                <td class="p-3.5 font-bold text-slate-900"><button type="button" data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(b))}" class="text-rose-700 hover:underline text-right">${escapeHtml(b.fullName)}</button></td>
                 <td class="p-3.5 text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
                 <td class="p-3.5 font-bold text-slate-700"><span class="num-en">${escapeHtml(readFamilyCount(b) ?? '-')}</span> أفراد</td>
                 <td class="p-3.5 text-slate-600">${escapeHtml(b.healthStatus || 'سليم')} (${escapeHtml(b.maritalStatus || '-')})</td>
@@ -5858,7 +6140,7 @@
             const actions = [];
             if (state.role === 'admin') actions.push({ type: 'delete', label: 'إزالة من القائمة', action: 'delete-needy', id: nationalId });
             return `
-              <div data-action="view-profile" data-id="${escapeHtml(b.nationalId)}" class="cursor-pointer bg-white/90 rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-500 shadow-sm p-4 flex flex-col justify-between space-y-2.5 text-xs">
+              <div data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(b))}" class="cursor-pointer bg-white/90 rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-500 shadow-sm p-4 flex flex-col justify-between space-y-2.5 text-xs">
                 <div>
                   <div class="flex items-start justify-between gap-2 mb-2">
                     <div class="flex items-center gap-2">
@@ -6472,6 +6754,11 @@
             const mgrFields = document.getElementById('editUserManagerFields');
             const isRegMgr = roleSel.value === 'regional_manager';
             if (mgrFields) mgrFields.classList.toggle('hidden', !(isSuperAdmin() && isRegMgr));
+            const groupInput = document.getElementById('editUserDuplicateGroup');
+            groupInput.value = superAdm && u.role === 'regional_manager' ? u.duplicateGroup || '' : '';
+            groupInput.dataset.original = groupInput.value;
+            document.getElementById('editUserGroupPassword').value = '';
+            document.getElementById('editUserGroupConfirmation').classList.add('hidden');
             if (isRegMgr) {
               const ws = getManagerWorkspace(u.managerId || 'main');
               document.getElementById('editUserRegionName').value = u.regionName || (ws && ws.regionName) || '';
@@ -6494,6 +6781,7 @@
             const isSelf = state.currentUser && state.currentUser.id === u.id;
             const isMainAdmin = u.username === 'admin' || u.id === 'USR-ADMIN-1';
             if (isSelf || isMainAdmin) { showToast('لا يمكن حذف حساب المدير الرئيسي أو الحساب الحالي', false); return; }
+            if (u.duplicateGroup) { showToast('أزل مجموعة منع التكرار من الحساب قبل حذفه', false); return; }
             openConfirmModal('تحذير: تأكيد الحذف', `هل أنت متأكد من حذف حساب "${u.fullName}" (${u.username}) نهائياً؟`, () => {
               state.usersList = state.usersList.filter(x => x.id !== id);
               recordAuditLog('حذف', 'المستخدمين', u.id, `حذف حساب المستخدم: ${u.fullName} (${u.username})`);
@@ -6807,6 +7095,8 @@
           const assignWrap = document.getElementById('newUserAssignMgrWrap');
           const assignSel = document.getElementById('newUserAssignManagerId');
           if (mgrFields) mgrFields.classList.toggle('hidden', !(superAdm && roleVal === 'regional_manager'));
+          document.getElementById('newUserGroupConfirmation').classList.toggle('hidden',
+            !(superAdm && roleVal === 'regional_manager' && document.getElementById('newUserDuplicateGroup').value.trim()));
           if (assignWrap && assignSel) {
             const showAssign = superAdm && roleVal === 'employee';
             assignWrap.classList.toggle('hidden', !showAssign);
@@ -6823,8 +7113,17 @@
           });
         });
         document.getElementById('newUserRole')?.addEventListener('change', syncAddUserRoleFields);
+        document.getElementById('newUserDuplicateGroup').addEventListener('input', syncAddUserRoleFields);
+        const syncEditGroupConfirmation = () => {
+          const input = document.getElementById('editUserDuplicateGroup');
+          const group = document.getElementById('editUserRole').value === 'regional_manager' ? input.value.trim() : '';
+          document.getElementById('editUserGroupConfirmation').classList.toggle('hidden',
+            !isSuperAdmin() || group === (input.dataset.original || ''));
+        };
+        document.getElementById('editUserDuplicateGroup').addEventListener('input', syncEditGroupConfirmation);
         document.getElementById('editUserRole')?.addEventListener('change', (e) => {
           document.getElementById('editUserManagerFields')?.classList.toggle('hidden', !(isSuperAdmin() && e.target.value === 'regional_manager'));
+          syncEditGroupConfirmation();
         });
         document.getElementById('openAddUserModalBtn').addEventListener('click', () => {
           const activeMgrId = getActiveManagerId();
@@ -6908,6 +7207,16 @@
             isActive: true,
             createdAt: nowDateTimeEn()
           };
+          const duplicateGroup = superAdm && role === 'regional_manager'
+            ? document.getElementById('newUserDuplicateGroup').value.trim() : '';
+          if (duplicateGroup) {
+            try {
+              await saveManagerDuplicateGroup(newUser, duplicateGroup, document.getElementById('newUserGroupPassword').value, true);
+            } catch (error) {
+              showToast(error.message || 'تعذر حفظ مجموعة منع التكرار', false);
+              return;
+            }
+          }
           state.usersList.push(newUser);
           if (role === 'regional_manager') {
             let ws = state.managerWorkspaces.find(w => w.managerId === managerId);
@@ -6942,8 +7251,9 @@
           const role = document.getElementById('editUserRole').value;
           const newPwd = document.getElementById('chgPwdNewInput').value;
           const confirmPwd = document.getElementById('chgPwdConfirmInput').value;
-          const u = state.usersList.find(x => x.id === uid);
-          if (!u) return;
+          const account = state.usersList.find(x => x.id === uid);
+          if (!account) return;
+          const u = { ...account };
 
           if (!fullName || !username) {
             errEl.textContent = 'يرجى إدخال الاسم الكامل واسم المستخدم.';
@@ -6971,6 +7281,7 @@
 
           const isMainAdmin = u.username === 'admin' || u.id === 'USR-ADMIN-1';
           const prevRole = u.role;
+          const group = isSuperAdmin() && role === 'regional_manager' ? document.getElementById('editUserDuplicateGroup').value.trim() : '';
           u.fullName = fullName;
           u.username = username;
           if (!isMainAdmin && isSuperAdmin()) u.role = role;
@@ -6986,6 +7297,21 @@
             u.managerId = existingMgrId;
             u.regionName = newRegionName;
             u.maxStaff = newMaxStaff;
+          }
+
+          if (isSuperAdmin() && group !== (account.duplicateGroup || '')) {
+            try {
+              await saveManagerDuplicateGroup(u, group, document.getElementById('editUserGroupPassword').value,
+                prevRole !== 'regional_manager' && u.role === 'regional_manager');
+            } catch (error) {
+              errEl.textContent = error.message || 'تعذر حفظ مجموعة منع التكرار';
+              errEl.classList.remove('hidden');
+              return;
+            }
+          }
+
+          if (isSuperAdmin() && u.role === 'regional_manager') {
+            const { managerId: existingMgrId, regionName: newRegionName, maxStaff: newMaxStaff } = u;
             let ws = state.managerWorkspaces.find(w => w.managerId === existingMgrId);
             if (!ws) {
               ws = { managerId: existingMgrId, regionName: newRegionName, maxStaff: newMaxStaff, campaignTitle: u.campaignTitle || '', isActive: true, updatedAt: nowDateTimeEn() };
@@ -6998,6 +7324,7 @@
             syncRecordToCloud('manager_workspaces', ws, 'manager_id');
           }
 
+          Object.assign(account, u);
           if (state.currentUser && state.currentUser.id === u.id) {
             state.currentUser = { ...u };
             state.role = (u.role === 'admin' || u.role === 'regional_manager') ? 'admin' : 'employee';
@@ -7081,15 +7408,15 @@
           renderDonorsView();
           showToast('تمت إعادة ضبط البحث والتصفية');
         });
-        document.getElementById('benSelectAllHeader').addEventListener('change', (e) => { if (e.target.checked) state.displayedBeneficiaries.forEach(b => state.selectedBeneficiaryIds.add(b.nationalId)); else state.displayedBeneficiaries.forEach(b => state.selectedBeneficiaryIds.delete(b.nationalId)); renderBeneficiaries(); });
+        document.getElementById('benSelectAllHeader').addEventListener('change', (e) => { if (e.target.checked) state.displayedBeneficiaries.forEach(b => state.selectedBeneficiaryIds.add(selfRegPickerKey(b))); else state.displayedBeneficiaries.forEach(b => state.selectedBeneficiaryIds.delete(selfRegPickerKey(b))); renderBeneficiaries(); });
         document.getElementById('benClearSelectionBtn').addEventListener('click', () => { state.selectedBeneficiaryIds.clear(); renderBeneficiaries(); });
         document.getElementById('benSendToAidBtn').addEventListener('click', () => {
-          const ids = Array.from(state.selectedBeneficiaryIds);
+          const ids = selectedRegistrantIdsForWorkspace();
           if (!ids.length) return;
           openAidModal(ids);
         });
         document.getElementById('benSendToNeedyBtn')?.addEventListener('click', () => {
-          const ids = Array.from(state.selectedBeneficiaryIds);
+          const ids = selectedRegistrantIdsForWorkspace();
           if (!ids.length) return;
           state.needyPendingSendIds = ids;
           const count = document.getElementById('needyPendingCount');
@@ -7326,7 +7653,7 @@
 
         document.getElementById('benExportSelectedBtn').addEventListener('click', () => {
           if (state.role !== 'admin') return;
-          const list = state.beneficiaries.filter(b => state.selectedBeneficiaryIds.has(b.nationalId));
+          const list = state.beneficiaries.filter(b => state.selectedBeneficiaryIds.has(selfRegPickerKey(b)));
           if (!list.length) { showToast('لا توجد بيانات مستفيدين!', false); return; }
           openExportConfirmModal('تأكيد تصدير المحدد', `سيتم تصدير كشف المستفيدين المحددين (${list.length} مستفيد) بصيغة Excel (.xlsx). هل تود المتابعة؟`, () => exportBeneficiariesList(list, `كشف_مستفيدين_محددين_${todayISO()}`));
         });
@@ -7342,7 +7669,7 @@
           openExportConfirmModal('تأكيد تصدير سجل المستفيدين', `سيتم تصدير سجل المستفيدين الكامل (${state.beneficiaries.length} مستفيد) بصيغة Excel (.xlsx). هل تود المتابعة؟`, () => exportBeneficiariesList(state.beneficiaries, `كشف_المستفيدين_${todayISO()}`));
         });
         document.getElementById('benSendToTrainingBtn').addEventListener('click', () => {
-          const ids = Array.from(state.selectedBeneficiaryIds);
+          const ids = selectedRegistrantIdsForWorkspace();
           if (!ids.length) return;
           openTrainingNominateModal(ids);
         });

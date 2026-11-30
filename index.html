@@ -2056,7 +2056,15 @@
               <input type="text" inputmode="numeric" id="newUserMaxStaff" value="5" placeholder="5" class="app-input num-en text-center">
             </div>
           </div>
-
+          <div>
+            <label for="newUserDuplicateGroup" class="app-label">مجموعة منع التكرار</label>
+            <input type="text" id="newUserDuplicateGroup" list="duplicateGroupOptions" maxlength="80" placeholder="بدون تقييد (مستقل)" class="app-input">
+            <datalist id="duplicateGroupOptions"><option value="مجموعة 1"><option value="مجموعة 2"><option value="مجموعة 3"></datalist>
+          </div>
+          <div id="newUserGroupConfirmation" class="hidden">
+            <label for="newUserGroupPassword" class="app-label">كلمة مرور المشرف العام لتأكيد المجموعة</label>
+            <input type="password" id="newUserGroupPassword" autocomplete="current-password" class="app-input">
+          </div>
         </div>
         <div id="newUserAssignMgrWrap" class="hidden">
           <label class="app-label">تعيين تحت منطقة / فرع</label>
@@ -2107,7 +2115,14 @@
               <input type="text" inputmode="numeric" id="editUserMaxStaff" value="5" placeholder="5" class="app-input num-en text-center">
             </div>
           </div>
-
+          <div>
+            <label for="editUserDuplicateGroup" class="app-label">مجموعة منع التكرار</label>
+            <input type="text" id="editUserDuplicateGroup" list="duplicateGroupOptions" maxlength="80" placeholder="بدون تقييد (مستقل)" class="app-input">
+          </div>
+        </div>
+        <div id="editUserGroupConfirmation" class="hidden">
+          <label for="editUserGroupPassword" class="app-label">كلمة مرور المشرف العام لتأكيد تغيير المجموعة</label>
+          <input type="password" id="editUserGroupPassword" autocomplete="current-password" class="app-input">
         </div>
         <div>
           <label class="app-label">كلمة المرور الجديدة (اختياري — تُترك فارغة للإبقاء على الحالية)</label>
