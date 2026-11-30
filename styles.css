@@ -176,6 +176,7 @@
     table th, table td { font-size: 15.5px; line-height: 1.5; }
     nav .nav-btn, #navDropdownServicesMenu button, #navDropdownRequestsMenu button, #employeeBottomNav .emp-bottom-nav-btn { font-size: 0.96rem; }
     #headerNavDropdown .mobile-nav-btn { font-size: 1rem; }
+    #headerNavDropdown .sidebar-count { flex: 0 0 auto; font-size: 0.75rem; font-weight: 700; }
     #headerNavDropdown .mobile-nav-btn:hover { background-color: var(--surface-alt) !important; }
     #headerNavDropdown .mobile-nav-btn:focus-visible {
       outline: 2px solid var(--qatar-maroon);
@@ -660,6 +661,36 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .modal-card.animate-fadeIn { animation: none; }
+    }
+    @media screen {
+      #selfRegEditModal {
+        align-items: flex-start;
+        overflow-x: hidden;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      #selfRegEditModal > .modal-card {
+        max-height: none;
+        overflow: visible;
+      }
+      #selfRegEditModal .selfreg-modal-header {
+        border-start-start-radius: inherit;
+        border-start-end-radius: inherit;
+      }
+      #selfRegEditModal .selfreg-modal-footer {
+        position: sticky;
+        inset-block-end: 0;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        border-end-start-radius: inherit;
+        border-end-end-radius: inherit;
+      }
+      #selfRegEditModal .selfreg-footer-actions { display: flex; gap: 0.4rem; }
+      #selfRegEditModal .selfreg-modal-footer .app-btn { padding-inline: clamp(0.5rem, 2vw, 1rem); }
+      #selfRegSaveChangesBtn[hidden] { display: none !important; }
     }
     #selfRegEditModal .modal-card {
       background-color: var(--panel);

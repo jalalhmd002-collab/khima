@@ -565,22 +565,23 @@
         });
       }
 
-      async function idbGet(storeName, key) {
+      async function idbGet(storeName, key, { mirror = true } = {}) {
+        const fallback = () => mirror ? lsGetSafe(storeName + '_' + key) : null;
         try {
           const db = await openOfflineDB();
           return await new Promise((resolve) => {
             const tx = db.transaction(storeName, 'readonly');
             const req = tx.objectStore(storeName).get(key);
-            req.onsuccess = () => resolve(req.result ? req.result.value : lsGetSafe(storeName + '_' + key));
-            req.onerror = () => resolve(lsGetSafe(storeName + '_' + key));
+            req.onsuccess = () => resolve(req.result ? req.result.value : fallback());
+            req.onerror = () => resolve(fallback());
           });
         } catch (e) {
-          return lsGetSafe(storeName + '_' + key);
+          return fallback();
         }
       }
 
-      async function idbSet(storeName, key, value) {
-        lsSetSafe(storeName + '_' + key, value);
+      async function idbSet(storeName, key, value, { mirror = true } = {}) {
+        if (mirror) lsSetSafe(storeName + '_' + key, value);
         try {
           const db = await openOfflineDB();
           return await new Promise((resolve) => {
@@ -588,6 +589,7 @@
             tx.objectStore(storeName).put({ key, value });
             tx.oncomplete = () => resolve(true);
             tx.onerror = () => resolve(false);
+            tx.onabort = () => resolve(false);
           });
         } catch (e) {
           return false;
@@ -645,6 +647,9 @@
       }
 
       const AUDIT_LOG_LIMIT = 500;
+      const SESSION_STORAGE_KEY = 'tamkeen_manager_session';
+      const AUTH_SESSION_KEY = 'browser_session';
+      let currentSessionToken = null;
       let defaultPasswordHash;
       let pendingPasswordChange = null;
       let authGeneration = 0;
@@ -1628,7 +1633,8 @@
         const latestUser = staged.app_users?.find(user => user.id === syncUserId);
         if (latestUser && state.currentUser?.id === syncUserId) {
           if (latestUser.isActive === false) {
-            handleLogout();
+            lockManagerApp();
+            await idbSet('app_data', 'usersList', state.usersList);
             return false;
           } else {
             const previousManagerId = getActiveManagerId();
@@ -1825,7 +1831,7 @@
       function rememberActiveScreen() {
         if (!state.currentUser?.id) return;
         try {
-          sessionStorage.setItem(ACTIVE_SCREEN_STORAGE_KEY, JSON.stringify({
+          localStorage.setItem(ACTIVE_SCREEN_STORAGE_KEY, JSON.stringify({
             userId: state.currentUser.id,
             managerId: getActiveManagerId(),
             tabId: state.currentTab,
@@ -1838,7 +1844,7 @@
 
       function restoredScreen() {
         try {
-          const saved = JSON.parse(sessionStorage.getItem(ACTIVE_SCREEN_STORAGE_KEY));
+          const saved = JSON.parse(localStorage.getItem(ACTIVE_SCREEN_STORAGE_KEY));
           if (saved?.userId === state.currentUser?.id &&
               saved.managerId === getActiveManagerId() && canVisitScreen(saved.tabId)) {
             if (saved.tabId === 'records' && Object.hasOwn(recordsSectionRenderers, saved.recordsSection)) {
@@ -2275,11 +2281,9 @@
         document.querySelectorAll('.employee-only').forEach(el => {
           el.classList.toggle('hidden', isAdmin);
         });
-        const isSpecialAccount = !!(state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.role === 'regional_manager' || (state.currentUser.id !== 'USR-EMP-1' && state.currentUser.username !== 'employee')));
-        // headerLogoutBtn moved into JH dropdown
-        document.getElementById('mobileMenuLogoutBtn')?.classList.toggle('hidden', !isSpecialAccount);
+        document.getElementById('mobileMenuLogoutBtn')?.classList.toggle('hidden', !state.currentUser);
         const loginBtnTxt = document.getElementById('mobileMenuLoginBtnText');
-        if (loginBtnTxt) loginBtnTxt.textContent = isSpecialAccount ? 'تبديل الحساب' : 'تسجيل الدخول';
+        if (loginBtnTxt) loginBtnTxt.textContent = state.currentUser ? 'تبديل الحساب' : 'تسجيل الدخول';
         document.body.classList.add('pb-24', 'md:pb-6');
         updatePendingBadges();
       }
@@ -2476,7 +2480,34 @@
         return user.role === 'admin' || user.role === 'regional_manager' ? 'admin' : 'employee';
       }
 
-      async function completeUserLogin(userObj) {
+      function readBrowserSessionToken() {
+        try { return localStorage.getItem(SESSION_STORAGE_KEY); }
+        catch { return null; }
+      }
+
+      async function readBrowserSession() {
+        const token = readBrowserSessionToken();
+        if (!token) return null;
+        const [session, accounts] = await Promise.all([
+          idbGet('auth_session', AUTH_SESSION_KEY, { mirror: false }),
+          idbGet('app_data', 'usersList', { mirror: false })
+        ]);
+        if (session?.token !== token || token !== readBrowserSessionToken() || !Array.isArray(accounts)) return null;
+        const user = accounts.find(account => account?.id === session.userId);
+        return user && user.isActive !== false && ['admin', 'regional_manager', 'employee'].includes(user.role)
+          ? { user, token } : null;
+      }
+
+      async function persistBrowserSession(userId, generation) {
+        const token = Array.from(window.crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
+        if (!await idbSet('auth_session', AUTH_SESSION_KEY, { token, userId }, { mirror: false }) || generation !== authGeneration) return;
+        try {
+          localStorage.setItem(SESSION_STORAGE_KEY, token);
+          currentSessionToken = token;
+        } catch { /* Sign-in still works for the current page. */ }
+      }
+
+      async function completeUserLogin(userObj, { sessionToken = null } = {}) {
         const generation = ++authGeneration;
         resetInitialPasswordForm();
         if (!userObj.managerId) userObj.managerId = 'main';
@@ -2495,8 +2526,15 @@
         if (accountIndex < 0) state.usersList.push(userObj);
         else state.usersList[accountIndex] = userObj;
         redactOtherPasswordHashes();
-        await idbSet('app_data', 'usersList', state.usersList);
+        const storedAccount = !sessionToken && await idbSet('app_data', 'usersList', state.usersList);
         if (generation !== authGeneration) return;
+        if (sessionToken) {
+          if (readBrowserSessionToken() !== sessionToken) { lockManagerApp(); return; }
+          currentSessionToken = sessionToken;
+        } else if (storedAccount) {
+          await persistBrowserSession(userObj.id, generation);
+          if (generation !== authGeneration) return;
+        }
         document.getElementById('loginForm').reset();
         syncAllDynamicDropdowns();
         document.body.setAttribute('data-authenticated', '');
@@ -2516,7 +2554,14 @@
       }
 
       function handleLogout() {
+        try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch { /* Clear the IndexedDB session as well. */ }
+        void idbSet('auth_session', AUTH_SESSION_KEY, null, { mirror: false });
+        lockManagerApp();
+      }
+
+      function lockManagerApp() {
         ++authGeneration;
+        currentSessionToken = null;
         document.body.removeAttribute('data-authenticated');
         state.currentUser = null;
         state.role = null;
@@ -2602,7 +2647,10 @@
 
         const buildMenuAttr = r => {
           const ridStr = String(r.id ?? '');
-          const actions = [{ action: 'selfreg-edit', id: ridStr, label: 'معاينة / تعديل', type: 'edit' }];
+          const actions = [
+            { action: 'selfreg-read', id: ridStr, label: 'عرض للقراءة', type: 'view' },
+            { action: 'selfreg-edit', id: ridStr, label: 'تعديل', type: 'edit' }
+          ];
           if (state.role === 'admin') actions.push({ action: 'selfreg-delete', id: ridStr, label: 'حذف', type: 'delete' });
           return encodeURIComponent(JSON.stringify(actions));
         };
@@ -2837,12 +2885,9 @@
         form.querySelectorAll('input, select, textarea, button').forEach(control => {
           control.disabled = readOnly;
         });
-        document.getElementById('selfRegEnableEditBtn').classList.toggle('hidden', !readOnly);
-        for (const id of ['selfRegSaveChangesBtn', 'selfRegCancelEditBtn']) {
-          const button = document.getElementById(id);
-          button.classList.toggle('hidden', readOnly);
-          button.disabled = readOnly;
-        }
+        const saveButton = document.getElementById('selfRegSaveChangesBtn');
+        saveButton.hidden = readOnly;
+        saveButton.disabled = readOnly;
       }
 
       function openSelfRegEditModal(id, { readOnly = false } = {}) {
@@ -2852,13 +2897,15 @@
         renderSelfRegEditFields(selfRegCardSnapshot);
         setSelfRegReadOnly(readOnly);
         openModal('selfRegEditModal');
+        const overlay = document.getElementById('selfRegEditModal');
+        overlay.scrollTop = 0;
+        overlay.querySelector('[data-close-modal]').focus({ preventScroll: true });
       }
 
       async function saveSelfRegEditForm(e) {
         e.preventDefault();
         const form = document.getElementById('selfRegEditForm');
         const saveBtn = document.getElementById('selfRegSaveChangesBtn');
-        const cancelBtn = document.getElementById('selfRegCancelEditBtn');
         if (!selfRegCardSnapshot || form.dataset.readOnly === 'true' || saveBtn.disabled || !form.reportValidity()) return;
         const id = document.getElementById('selfRegEditId').value;
         const current = state.selfRegistrations.find(row => String(row.id) === id);
@@ -2894,7 +2941,7 @@
         r.updatedAt = nowDateTimeEn();
 
         const snapshot = selfRegCardSnapshot;
-        saveBtn.disabled = cancelBtn.disabled = true;
+        saveBtn.disabled = true;
         try {
           if (!await syncRecordToCloud('self_registrations', r, 'id')) {
             showToast('تعذر جدولة حفظ بطاقة الأسرة. يرجى المحاولة مرة أخرى.', false);
@@ -2907,7 +2954,7 @@
           refreshAllViews();
           showToast('تم حفظ تعديلات بطاقة الأسرة وجدولة مزامنتها');
         } finally {
-          if (selfRegCardSnapshot === snapshot) saveBtn.disabled = cancelBtn.disabled = false;
+          if (selfRegCardSnapshot === snapshot) saveBtn.disabled = false;
         }
       }
 
@@ -3972,10 +4019,15 @@
         const minFam = parseInt(document.getElementById('benFilterFamilyMin').value, 10);
         const maxFam = parseInt(document.getElementById('benFilterFamilyMax').value, 10);
 
+        const managerId = getActiveManagerId();
+        const visibleRegistrants = !state.currentUser ? [] : isSuperAdmin() ? state.beneficiaries :
+          state.beneficiaries.filter(row => (row.managerId || 'main') === managerId);
+        document.getElementById('mobileMenuRegistrantsCount').textContent = String(visibleRegistrants.length);
+
         const registrations = getSelfRegPickerRecords();
         const countFor = beneficiary => readFamilyCount(beneficiary) ??
           (beneficiary.pendingDbUpdate ? null : readFamilyCount(registrations.get(selfRegPickerKey(beneficiary))));
-        const filtered = state.beneficiaries.filter(b => {
+        const filtered = visibleRegistrants.filter(b => {
           const matchSearch = !search || normAr(b.nationalId).includes(search) || normAr(b.fullName).includes(search) ||
             (b.phone && normAr(b.phone).includes(search)) || (b.address && normAr(b.address).includes(search)) ||
             (b.healthStatus && normAr(b.healthStatus).includes(search)) || (b.education && normAr(b.education).includes(search));
@@ -6301,6 +6353,7 @@
             openModal('bulkImportModal');
           } else if (action === 'open-aid-modal') openAidModal();
           else if (action === 'open-workshop-modal') openWorkshopModal();
+          else if (action === 'selfreg-read') openSelfRegEditModal(id, { readOnly: true });
           else if (action === 'selfreg-edit') openSelfRegEditModal(id);
           else if (action === 'selfreg-delete') {
             if (state.role !== 'admin') return;
@@ -6636,21 +6689,6 @@
 
         document.getElementById('loginForm').addEventListener('submit', handleLoginSubmit);
 
-        let brandTapCount = 0;
-        let brandTapTimer = null;
-        const brandEl = document.getElementById('headerBrandTitle');
-        if (brandEl) {
-          brandEl.addEventListener('click', () => {
-            brandTapCount++;
-            if (brandTapTimer) clearTimeout(brandTapTimer);
-            brandTapTimer = setTimeout(() => { brandTapCount = 0; }, 2000);
-            if (brandTapCount >= 5) {
-              brandTapCount = 0;
-              clearTimeout(brandTapTimer);
-              handleLogout();
-            }
-          });
-        }
         document.getElementById('initialPasswordForm').addEventListener('submit', handleInitialPasswordSubmit);
         document.getElementById('initialPasswordCancelBtn').addEventListener('click', resetInitialPasswordForm);
         document.getElementById('headerLogoutBtn')?.addEventListener('click', handleLogout);
@@ -7649,14 +7687,6 @@
           else if (action === 'edit') openSelfRegEditModal(id);
         });
         document.getElementById('selfRegEditForm')?.addEventListener('submit', saveSelfRegEditForm);
-        document.getElementById('selfRegEnableEditBtn').addEventListener('click', () => {
-          if (selfRegCardSnapshot) setSelfRegReadOnly(false);
-        });
-        document.getElementById('selfRegCancelEditBtn').addEventListener('click', () => {
-          if (!selfRegCardSnapshot) return;
-          renderSelfRegEditFields(selfRegCardSnapshot);
-          setSelfRegReadOnly(true);
-        });
         document.getElementById('selfRegEditWhatsapp')?.addEventListener('input', syncSelfRegWhatsappLink);
         document.getElementById('selfRegEditMaritalStatus')?.addEventListener('change', toggleSelfRegSpouseSection);
         document.querySelectorAll('input[name="selfRegHealthRadio"]').forEach(rad => rad.addEventListener('change', toggleSelfRegHealthDetails));
@@ -7761,16 +7791,20 @@
         clearDatabaseWarning.addEventListener('click', event => { if (event.target === clearDatabaseWarning) closeClearDatabaseWarning(); });
         document.getElementById('manualCloudSyncBtn').addEventListener('click', () => manualCloudSync(true));
 
-        async function clearLocalCacheAndReload() {
+        async function clearLocalCacheAndReload({ preserveAccount = true } = {}) {
           const db = await openOfflineDB();
+          const currentAccount = preserveAccount ? state.currentUser : null;
           await new Promise((resolve, reject) => {
-            const tx = db.transaction(['app_data', 'sync_queue', 'auth_session'], 'readwrite');
-            ['app_data', 'sync_queue', 'auth_session'].forEach(name => tx.objectStore(name).clear());
+            const tx = db.transaction(['app_data', 'sync_queue'], 'readwrite');
+            const appData = tx.objectStore('app_data');
+            appData.clear();
+            tx.objectStore('sync_queue').clear();
+            if (currentAccount) appData.put({ key: 'usersList', value: [currentAccount] });
             tx.oncomplete = resolve;
             tx.onerror = () => reject(tx.error || new Error('تعذر مسح الكاش المحلي'));
             tx.onabort = () => reject(tx.error || new Error('أُلغيت عملية مسح الكاش المحلي'));
           });
-          localStorage.clear();
+          Object.keys(localStorage).filter(key => key.startsWith(LS_PREFIX)).forEach(key => localStorage.removeItem(key));
           window.location.reload();
         }
         document.getElementById('clearLocalCacheBtn').addEventListener('click', event => {
@@ -7801,14 +7835,16 @@
               let users = await cloudClient.from('app_users').select('id,username');
               if (users.error) users = await cloudClient.from('app_users').select('*');
               if (users.error) throw users.error;
+              let preserveAccount = true;
               for (const user of (users.data || [])) {
                 const isDefault = user.username === 'admin' || user.username === 'employee' || user.id === 'USR-ADMIN-1' || user.id === 'USR-EMP-1';
                 if (!isDefault) {
                   const removed = await cloudClient.from('app_users').delete().eq('id', user.id);
                   if (removed.error) throw removed.error;
+                  if (user.id === state.currentUser?.id) preserveAccount = false;
                 }
               }
-              await clearLocalCacheAndReload();
+              await clearLocalCacheAndReload({ preserveAccount });
             } catch (error) {
               console.error('Cloud database cleanup failed:', error);
               button.disabled = false;
@@ -7882,7 +7918,6 @@
           errorBox.classList.remove('hidden');
           return;
         }
-        void idbSet('auth_session', 'current_user', null);
         state.workshops.forEach(w => { if (Array.isArray(w.attendeeIds)) w.attendeeCount = w.attendeeIds.length; });
 
         function initSplitDateDropdowns(root = document) {
@@ -7993,8 +8028,14 @@
         document.getElementById('bulkAidDate').value = today;
 
         bindEvents();
-        window.addEventListener('pagehide', () => {
-          if (state.currentUser || pendingPasswordChange) handleLogout();
+        const checkBrowserSession = () => {
+          if (currentSessionToken && readBrowserSessionToken() !== currentSessionToken) lockManagerApp();
+        };
+        window.addEventListener('storage', event => {
+          if (event.key === SESSION_STORAGE_KEY || event.key === null) checkBrowserSession();
+        });
+        window.addEventListener('pageshow', event => {
+          if (event.persisted) checkBrowserSession();
         });
         let lastIsMobile = window.innerWidth < 768;
         window.addEventListener('resize', () => {
@@ -8006,8 +8047,10 @@
         });
 
         updateSyncIndicatorUI();
+        const session = await readBrowserSession();
+        if (session) await completeUserLogin(session.user, { sessionToken: session.token });
         document.getElementById('loginSubmitBtn').disabled = false;
-        document.getElementById('loginUsername').focus();
+        if (!state.currentUser) document.getElementById('loginUsername').focus();
       });
     })();
   
