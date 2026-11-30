@@ -931,6 +931,7 @@
       let cloudRealtimeTimer = null;
       let cloudTablesChanged = new Set();
       let cloudSyncInitialized = false;
+      let initialCloudSyncPending = false;
       let initialCloudSyncTimer = null;
       let cloudSyncInterval = null;
       let lastCloudSyncAt = -Infinity;
@@ -1307,7 +1308,7 @@
         try {
           await idbEnqueue(table, 'upsert', key, value, record);
           refreshCloudStatus();
-          if (navigator.onLine && cloudClient) processSyncQueue();
+          processQueuedChangesInBackground();
           return true;
         } catch (error) { console.warn('Unable to enqueue cloud upsert:', error); return false; }
       }
@@ -1375,7 +1376,7 @@
         if (!CLOUD_TABLES[table] || value === undefined || value === null) return false;
         try {
           await idbEnqueue(table, 'delete', pk || CLOUD_TABLES[table].pk, value, null, managerId);
-          if (navigator.onLine && cloudClient) processSyncQueue();
+          processQueuedChangesInBackground();
           refreshCloudStatus();
           return true;
         } catch (error) { console.warn('Unable to enqueue cloud delete:', error); return false; }
@@ -1434,8 +1435,12 @@
         }
         if (generation !== authGeneration) return;
         cloudStateBaseline = current;
-        if (navigator.onLine && cloudClient) processSyncQueue();
+        processQueuedChangesInBackground();
         refreshCloudStatus();
+      }
+
+      function processQueuedChangesInBackground() {
+        if (!initialCloudSyncPending && navigator.onLine && cloudClient) void processSyncQueue();
       }
 
       async function syncFromCloud(onlyTables = SUPABASE_TABLES) {
@@ -1565,7 +1570,7 @@
       async function manualCloudSync(showMessage = true) {
         if (!navigator.onLine || !cloudClient) { cloudStatus('غير متصل بالإنترنت', 'rose'); if (showMessage) showToast('لا يوجد اتصال بالإنترنت؛ ستبقى البيانات محفوظة محلياً', false); return false; }
         cloudStatus('جاري المزامنة', 'green');
-        const ok = await syncFromCloud();
+        const ok = await (initialCloudSyncPending ? startInitialCloudSync() : syncFromCloud());
         if (showMessage) showToast(ok ? 'اكتملت مزامنة البيانات مع السحابة' : 'تعذرت المزامنة؛ بقيت التغييرات محفوظة في قائمة الانتظار', ok);
         return ok;
       }
@@ -1597,27 +1602,41 @@
       }
 
       async function initializeCloudSync() {
-        if (cloudSyncInitialized) return;
         cloudSyncInitialized = true;
+        let ok = false;
         if (cloudClient && navigator.onLine) {
-          const ok = await syncFromCloud();
+          ok = await syncFromCloud();
           if (!ok && !cloudStateBaseline) cloudStateBaseline = cloudStateRows();
           startCloudRealtime();
         } else if (!cloudStateBaseline) cloudStateBaseline = cloudStateRows();
         if (!cloudSyncInterval) cloudSyncInterval = setInterval(() => {
-          if (initialCloudSyncTimer === null && !document.hidden && navigator.onLine && cloudClient) manualCloudSync(false);
+          if (!initialCloudSyncPending && !document.hidden && navigator.onLine && cloudClient) manualCloudSync(false);
         }, 180000);
         window.addEventListener('online', async () => {
-          if (initialCloudSyncTimer !== null) return;
+          if (initialCloudSyncPending) return;
           await syncFromCloud();
           startCloudRealtime();
         });
         document.addEventListener('visibilitychange', () => {
-          if (initialCloudSyncTimer === null && !document.hidden && navigator.onLine && cloudClient && Date.now() - lastCloudSyncAt >= 60000) manualCloudSync(false);
+          if (!initialCloudSyncPending && !document.hidden && navigator.onLine && cloudClient && Date.now() - lastCloudSyncAt >= 60000) manualCloudSync(false);
         });
         window.addEventListener('offline', refreshCloudStatus);
-        document.getElementById('syncStatusIndicator')?.addEventListener('click', manualCloudSync);
         refreshCloudStatus();
+        return ok;
+      }
+
+      function clearInitialCloudSync() {
+        clearTimeout(initialCloudSyncTimer);
+        initialCloudSyncTimer = null;
+        initialCloudSyncPending = false;
+      }
+
+      function startInitialCloudSync() {
+        clearInitialCloudSync();
+        const sync = cloudSyncInitialized ? syncFromCloud() : initializeCloudSync();
+        if (navigator.onLine) startCloudRealtime();
+        loadCampaignLinks().catch(error => console.warn('Initial campaign_links load failed:', error));
+        return sync;
       }
 
       // ---------- Modals ----------
@@ -1962,7 +1981,15 @@
         if (activeTabRenderFrame !== null) return;
         activeTabRenderFrame = requestAnimationFrame(() => {
           activeTabRenderFrame = null;
-          if (document.body.hasAttribute('data-authenticated')) renderActiveTab();
+          if (!document.body.hasAttribute('data-authenticated')) return;
+          renderActiveTab();
+          if (initialCloudSyncPending && initialCloudSyncTimer === null) {
+            const generation = authGeneration;
+            initialCloudSyncTimer = setTimeout(() => {
+              if (generation !== authGeneration || !cloudClient) return;
+              startInitialCloudSync().catch(error => console.warn('Background cloud initialization failed:', error));
+            }, 5000);
+          }
         });
       }
 
@@ -2178,6 +2205,7 @@
 
       async function completeUserLogin(userObj, { sessionToken = null } = {}) {
         const generation = ++authGeneration;
+        clearInitialCloudSync();
         resetInitialPasswordForm();
         if (!userObj.managerId) userObj.managerId = 'main';
         if (state.currentUser?.id !== userObj.id) {
@@ -2191,6 +2219,7 @@
         state.currentUser = userObj;
         state.role = getSessionRole(userObj);
         cloudClient = userObj.localOnly ? null : supabaseClient;
+        initialCloudSyncPending = Boolean(cloudClient);
         const accountIndex = state.usersList.findIndex(user => user.id === userObj.id);
         if (accountIndex < 0) state.usersList.push(userObj);
         else state.usersList[accountIndex] = userObj;
@@ -2213,19 +2242,8 @@
         state.recordsSection = 'admin-actions';
         switchTab(restoredScreen());
         window.scrollTo(0, 0);
-        if (cloudClient) {
-          // Keep early edits eligible for the sync queue while the initial pull waits.
-          if (!cloudStateBaseline) cloudStateBaseline = cloudStateRows();
-          clearTimeout(initialCloudSyncTimer);
-          initialCloudSyncTimer = setTimeout(() => {
-            initialCloudSyncTimer = null;
-            if (generation !== authGeneration || !cloudClient) return;
-            const sync = cloudSyncInitialized ? syncFromCloud() : initializeCloudSync();
-            if (navigator.onLine) startCloudRealtime();
-            sync.catch(error => console.warn('Background cloud initialization failed:', error));
-            loadCampaignLinks().catch(error => console.warn('Initial campaign_links load failed:', error));
-          }, 5000);
-        }
+        // Capture a baseline so edits made during the delay enter the local sync queue.
+        if (cloudClient && !cloudStateBaseline) cloudStateBaseline = cloudStateRows();
         showToast(`مرحباً بك، ${userObj.fullName}`);
       }
 
@@ -2245,8 +2263,7 @@
         clearManagerFilters();
         if (cloudClient && cloudRealtimeChannel) void cloudClient.removeChannel(cloudRealtimeChannel);
         cloudRealtimeChannel = null;
-        clearTimeout(initialCloudSyncTimer);
-        initialCloudSyncTimer = null;
+        clearInitialCloudSync();
         clearTimeout(cloudRealtimeTimer);
         cloudTablesChanged.clear();
         cloudClient = null;
@@ -2732,6 +2749,7 @@
           showToast('تمت إعادة ضبط البحث والتصفية');
         });
         document.getElementById('manualCloudSyncBtn').addEventListener('click', () => manualCloudSync(true));
+        document.getElementById('syncStatusIndicator')?.addEventListener('click', () => manualCloudSync(true));
 
         bindRegistrantEvents();
         bindOperationsEvents();
