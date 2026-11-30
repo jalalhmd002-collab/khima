@@ -54,6 +54,54 @@
     }
     .modal-backdrop:not(.hidden, [hidden]) { display: flex; }
     button, a, [data-tab], [data-action], [data-records-section] { touch-action: manipulation; }
+    .list-pagination[hidden] { display: none !important; }
+    .list-pagination {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem 0.75rem;
+      padding: 0.45rem 0.6rem;
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      background: var(--panel);
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+    }
+    .pagination-controls, .pagination-numbers, .pagination-jump {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+    }
+    .list-pagination :is(button, input) {
+      min-block-size: 2rem;
+      min-inline-size: 2rem;
+      padding: 0.15rem 0.38rem;
+      border: 1px solid var(--border);
+      border-radius: 0.45rem;
+      background: var(--surface);
+      color: var(--text-primary);
+      font: inherit;
+    }
+    .list-pagination input { inline-size: 6.25rem; text-align: center; font-size: 1rem; }
+    .list-pagination input::placeholder { font-size: 0.75rem; }
+    .list-pagination button:disabled { opacity: 0.5; cursor: default; }
+    .list-pagination button[aria-current="page"] {
+      background: var(--qatar-maroon);
+      border-color: var(--qatar-maroon);
+      color: #fff;
+      font-weight: 700;
+    }
+    .list-pagination :is(button, input):focus-visible {
+      outline: 2px solid var(--text-primary);
+      outline-offset: 2px;
+    }
+    @media screen and (max-width: 767px) {
+      .list-pagination { justify-content: center; }
+      .list-pagination [data-page-summary] { inline-size: 100%; text-align: center; }
+    }
     :is(.modal-backdrop, [data-modal], #loginScreen, #headerNavDropdown, #globalActionMenu,
         #citizenBellMenu, #navDropdownServicesMenu, #navDropdownRequestsMenu,
         #currentScreenDropdown):is(.hidden, [hidden]),
