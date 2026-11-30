@@ -977,8 +977,6 @@
         ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
       let cloudClient = null;
       let cloudSyncRunning = null;
-      const CLOUD_PERMISSION_ERROR = 'خطأ صلاحيات في السحابة 401';
-      let cloudQueuePermissionErrorGeneration = null;
       let cloudRealtimeChannel = null;
       let cloudRealtimeTimer = null;
       let cloudTablesChanged = new Set();
@@ -1145,7 +1143,6 @@
         try { pending = (await idbQueueAll()).length; } catch (e) {}
         if (!navigator.onLine || !cloudClient) cloudStatus('غير متصل بالإنترنت', 'rose');
         else if (cloudSyncRunning) cloudStatus('جاري المزامنة', 'green');
-        else if (cloudQueuePermissionErrorGeneration === authGeneration) cloudStatus(CLOUD_PERMISSION_ERROR, 'rose');
         else if (pending) cloudStatus(`معلق (${pending})`, 'amber');
         else cloudStatus('متصل ومتزامن', 'green');
       }
@@ -1166,7 +1163,7 @@
       }
 
       function isCloudPermissionError({ error, status }) {
-        return Boolean(error) && (String(status) === '401' || ['401', '42501'].includes(String(error.code)));
+        return Boolean(error) && (String(error.status || status) === '401' || ['401', '42501'].includes(String(error.code)));
       }
 
       async function writeQueuedCitizenRecord(item, payload) {
@@ -1230,7 +1227,6 @@
         const generation = authGeneration;
         cloudSyncRunning = (async () => {
           cloudStatus('جاري المزامنة', 'green');
-          let permissionDenied = false;
           try {
             const queue = await idbQueueAll();
             for (const item of queue) {
@@ -1275,17 +1271,8 @@
                 }
               }
               if (result.error) {
-                if (isCloudPermissionError(result)) {
-                  if (generation !== authGeneration) return false;
-                  permissionDenied = true;
-                  if (cloudQueuePermissionErrorGeneration !== generation) {
-                    showToast(`${CLOUD_PERMISSION_ERROR}. بقيت التغييرات المرفوضة في قائمة الانتظار.`, false);
-                  }
-                  cloudQueuePermissionErrorGeneration = generation;
-                  continue;
-                }
-                if (item.table === 'campaign_links') {
-                  console.warn('Supabase campaign_links sync skipped (local fallback active):', result.error.message || result.error);
+                if (isCloudPermissionError(result) || item.table === 'campaign_links') {
+                  console.warn(`Supabase sync skipped for ${item.table}:`, result.error.message || result.error);
                   await idbDequeue(item);
                   continue;
                 }
@@ -1293,8 +1280,7 @@
               }
               await idbDequeue(item);
             }
-            if (!permissionDenied && generation === authGeneration) cloudQueuePermissionErrorGeneration = null;
-            return !permissionDenied;
+            return true;
           } catch (error) {
             console.warn('Supabase queue sync failed:', error);
             cloudStatus('معلق', 'rose');
@@ -1533,12 +1519,7 @@
         if (!navigator.onLine || !cloudClient) { cloudStatus('غير متصل بالإنترنت', 'rose'); if (showMessage) showToast('لا يوجد اتصال بالإنترنت؛ ستبقى البيانات محفوظة محلياً', false); return false; }
         cloudStatus('جاري المزامنة', 'green');
         const ok = await syncFromCloud();
-        if (showMessage) {
-          const failure = cloudQueuePermissionErrorGeneration === authGeneration
-            ? `${CLOUD_PERMISSION_ERROR}. بقيت التغييرات المرفوضة في قائمة الانتظار.`
-            : 'تعذرت المزامنة؛ بقيت التغييرات محفوظة في قائمة الانتظار';
-          showToast(ok ? 'اكتملت مزامنة البيانات مع السحابة' : failure, ok);
-        }
+        if (showMessage) showToast(ok ? 'اكتملت مزامنة البيانات مع السحابة' : 'تعذرت المزامنة؛ بقيت التغييرات محفوظة في قائمة الانتظار', ok);
         return ok;
       }
 
