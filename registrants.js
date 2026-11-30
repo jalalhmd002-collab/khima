@@ -1,6 +1,6 @@
 // Manager registrants, citizen data and staff requests
-window.dispatchEvent(new CustomEvent('tamkeen:registrants-ready', {
-    detail: function createTamkeenRegistrants(shared) {
+window.__tamkeenModules = window.__tamkeenModules || {};
+window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) {
       'use strict';
 
       const {
@@ -3048,5 +3048,4 @@ window.dispatchEvent(new CustomEvent('tamkeen:registrants-ready', {
         renderSelfRegistrationsView, selectedRegistrantIdsForWorkspace, selfRegPickerKey, setBeneficiaryViewMode,
         setSelfRegViewMode, syncCreatorFilterDropdown, updatePendingBadges,
       };
-    }
-}));
+};

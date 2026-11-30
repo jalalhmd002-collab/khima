@@ -1,6 +1,6 @@
 // Manager administration
-window.dispatchEvent(new CustomEvent('tamkeen:admin-ready', {
-    detail: function createTamkeenAdmin(shared) {
+window.__tamkeenModules = window.__tamkeenModules || {};
+window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
       'use strict';
 
       const {
@@ -1205,5 +1205,4 @@ window.dispatchEvent(new CustomEvent('tamkeen:admin-ready', {
         adminData: { BENEFICIARY_HEADERS, beneficiaryToRow, downloadCsv, downloadNativeExcel, openExportConfirmModal, triggerDownload },
         setOwnerAnnouncements, triggerDownload,
       };
-    }
-}));
+};

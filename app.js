@@ -1,5 +1,8 @@
-// PWA setup
-    (function initTamkeenPWA() {
+  (function () {
+    'use strict';
+
+    // PWA setup
+    function initTamkeenPWA() {
       const BRAND_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
         <defs>
           <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -66,11 +69,10 @@
       }
 
       void clearStalePwaShell();
-    })();
-  
+    }
 
-// Theme setup
-    (function initTamkeenTheme() {
+    // Theme setup
+    function initTamkeenTheme() {
       const THEME_KEY = 'tamkeen_color_theme_v1';
       function applyTheme(mode) {
         const isDark = mode === 'dark' || (mode !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -97,21 +99,15 @@
           });
         } catch (e) {}
       }
-    })();
-  
+    }
 
-// Manager application
-// The deferred modules register their factories before DOMContentLoaded.
-  (function () {
-    let createTamkeenAdmin;
-    let createTamkeenOperations;
-    window.addEventListener('tamkeen:admin-ready', event => { createTamkeenAdmin = event.detail; }, { once: true });
-    window.addEventListener('tamkeen:operations-ready', event => { createTamkeenOperations = event.detail; }, { once: true });
-
-    window.addEventListener('tamkeen:registrants-ready', function initializeManager(event) {
-      'use strict';
-      if (typeof createTamkeenAdmin !== 'function' || typeof createTamkeenOperations !== 'function') return;
-      const createTamkeenRegistrants = event.detail;
+    async function initializeManager({
+      admin: createTamkeenAdmin,
+      operations: createTamkeenOperations,
+      registrants: createTamkeenRegistrants
+    }) {
+      initTamkeenPWA();
+      initTamkeenTheme();
 
       const STORAGE_KEYS = {
         BENEFICIARIES: 'charity_beneficiaries_v3',
@@ -2879,172 +2875,196 @@
         audit: renderAuditLogView
       };
 
-      window.addEventListener('DOMContentLoaded', async () => {
-        syncOpenModalClass();
-        window.scrollTo(0, 0);
-        updatePwaInstallVisibility();
-        const backGuardState = { appBackGuard: true };
-        const showExitConfirmationOnBack = () => {
-          history.pushState(backGuardState, '', location.href);
-          openModal('exitConfirmModal');
-        };
+      syncOpenModalClass();
+      window.scrollTo(0, 0);
+      updatePwaInstallVisibility();
+      const backGuardState = { appBackGuard: true };
+      const showExitConfirmationOnBack = () => {
         history.pushState(backGuardState, '', location.href);
-        window.addEventListener('popstate', showExitConfirmationOnBack);
-        document.getElementById('cancelExitBtn').addEventListener('click', () => closeModal('exitConfirmModal'));
-        document.getElementById('exitConfirmModal').addEventListener('click', event => {
-          if (event.target === event.currentTarget) closeModal('exitConfirmModal');
-        });
-        document.getElementById('confirmExitBtn').addEventListener('click', () => {
-          closeModal('exitConfirmModal');
-          window.removeEventListener('popstate', showExitConfirmationOnBack);
-          history.go(-2);
-        });
-        try {
-          await loadStateFromIndexedDB();
-        } catch (error) {
-          const errorBox = document.getElementById('loginErrorMsg');
-          errorBox.textContent = 'تعذر تهيئة تسجيل الدخول. افتح المنصة عبر اتصال آمن ومتصفح يدعم التشفير.';
-          errorBox.classList.remove('hidden');
-          return;
-        }
-        state.workshops.forEach(w => { if (Array.isArray(w.attendeeIds)) w.attendeeCount = w.attendeeIds.length; });
-
-        function initSplitDateDropdowns(root = document) {
-          const valDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-          const curYear = new Date().getFullYear();
-          const pad2 = (n) => String(n).padStart(2, '0');
-          const monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-
-          root.querySelectorAll('input.split-date-input').forEach(input => {
-            if (input.dataset.splitDateInit === '1') return;
-            input.dataset.splitDateInit = '1';
-
-            const yearMin = parseInt(input.dataset.yearMin || '1920', 10);
-            const yearMax = parseInt(input.dataset.yearMax || String(curYear), 10);
-            const isRequired = input.dataset.required === 'true';
-
-            const wrap = document.createElement('div');
-            wrap.className = 'grid grid-cols-3 gap-1.5 split-date-group';
-            wrap.setAttribute('dir', 'rtl');
-
-            const makeSelect = (title, placeholder, optionsHtml) => {
-              const sel = document.createElement('select');
-              sel.className = 'app-input text-xs num-en px-1.5';
-              sel.dataset.selectTitle = title;
-              sel.setAttribute('aria-label', title);
-              if (isRequired) sel.required = true;
-              sel.innerHTML = `<option value="">${placeholder}</option>${optionsHtml}`;
-              return sel;
-            };
-
-            const daysHtml = Array.from({ length: 31 }, (_, i) => {
-              const v = pad2(i + 1);
-              return `<option value="${v}">${v}</option>`;
-            }).join('');
-            const monthsHtml = monthNames.map((name, i) => {
-              const v = pad2(i + 1);
-              return `<option value="${v}">${v} - ${name}</option>`;
-            }).join('');
-            const yearsArr = [];
-            for (let y = yearMax; y >= yearMin; y--) yearsArr.push(`<option value="${y}">${y}</option>`);
-
-            const daySel = makeSelect('يوم', 'يوم', daysHtml);
-            const monthSel = makeSelect('شهر', 'شهر', monthsHtml);
-            const yearSel = makeSelect('سنة', 'سنة', yearsArr.join(''));
-
-            wrap.appendChild(daySel);
-            wrap.appendChild(monthSel);
-            wrap.appendChild(yearSel);
-            input.insertAdjacentElement('afterend', wrap);
-
-            const syncDropdownsFromIso = (iso) => {
-              const raw = toEnDigits(String(iso || '')).trim();
-              const m = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-              if (m) {
-                const y = m[1], mo = pad2(parseInt(m[2], 10)), d = pad2(parseInt(m[3], 10));
-                if (!yearSel.querySelector(`option[value="${y}"]`)) {
-                  const opt = document.createElement('option');
-                  opt.value = y; opt.textContent = y;
-                  yearSel.appendChild(opt);
-                }
-                yearSel.value = y;
-                monthSel.value = mo;
-                daySel.value = d;
-              } else {
-                yearSel.value = '';
-                monthSel.value = '';
-                daySel.value = '';
-              }
-            };
-
-            const syncIsoFromDropdowns = () => {
-              const y = yearSel.value, m = monthSel.value;
-              let d = daySel.value;
-              if (y && m && d) {
-                const maxD = new Date(parseInt(y, 10), parseInt(m, 10), 0).getDate();
-                if (parseInt(d, 10) > maxD) {
-                  d = pad2(maxD);
-                  daySel.value = d;
-                }
-                valDesc.set.call(input, `${y}-${m}-${d}`);
-              } else {
-                valDesc.set.call(input, '');
-              }
-              input.dispatchEvent(new Event('change', { bubbles: true }));
-            };
-
-            [daySel, monthSel, yearSel].forEach(sel => sel.addEventListener('change', syncIsoFromDropdowns));
-
-            Object.defineProperty(input, 'value', {
-              configurable: true,
-              get() { return valDesc.get.call(this); },
-              set(v) {
-                const next = v == null ? '' : String(v);
-                valDesc.set.call(this, next);
-                syncDropdownsFromIso(next);
-              }
-            });
-
-            if (valDesc.get.call(input)) syncDropdownsFromIso(valDesc.get.call(input));
-          });
-        }
-
-        window.__tamkeenInitSplitDates = initSplitDateDropdowns;
-        initSplitDateDropdowns();
-        const today = todayISO();
-        document.getElementById('aidDate').value = today;
-        document.getElementById('wsDate').value = today;
-        document.getElementById('bulkAidDate').value = today;
-
-        bindEvents();
-        document.addEventListener('visibilitychange', () => {
-          if (document.hidden) void flushPendingStateSave();
-        });
-        window.addEventListener('pagehide', () => { void flushPendingStateSave(); });
-        const checkBrowserSession = () => {
-          if (currentSessionToken && readBrowserSessionToken() !== currentSessionToken) lockManagerApp();
-        };
-        window.addEventListener('storage', event => {
-          if (event.key === SESSION_STORAGE_KEY || event.key === null) checkBrowserSession();
-        });
-        window.addEventListener('pageshow', event => {
-          if (event.persisted) checkBrowserSession();
-        });
-        let lastIsMobile = window.innerWidth < 768;
-        window.addEventListener('resize', () => {
-          const isMobile = window.innerWidth < 768;
-          if (isMobile !== lastIsMobile) {
-            lastIsMobile = isMobile;
-            if (state.currentUser) applyResponsiveViewModes();
-          }
-        });
-
-        updateSyncIndicatorUI();
-        const session = await readBrowserSession();
-        if (session) await completeUserLogin(session.user, { sessionToken: session.token });
-        document.getElementById('loginSubmitBtn').disabled = false;
-        if (!state.currentUser) document.getElementById('loginUsername').focus();
+        openModal('exitConfirmModal');
+      };
+      history.pushState(backGuardState, '', location.href);
+      window.addEventListener('popstate', showExitConfirmationOnBack);
+      document.getElementById('cancelExitBtn').addEventListener('click', () => closeModal('exitConfirmModal'));
+      document.getElementById('exitConfirmModal').addEventListener('click', event => {
+        if (event.target === event.currentTarget) closeModal('exitConfirmModal');
       });
-    }, { once: true });
+      document.getElementById('confirmExitBtn').addEventListener('click', () => {
+        closeModal('exitConfirmModal');
+        window.removeEventListener('popstate', showExitConfirmationOnBack);
+        history.go(-2);
+      });
+      try {
+        await loadStateFromIndexedDB();
+      } catch (error) {
+        const errorBox = document.getElementById('loginErrorMsg');
+        errorBox.textContent = 'تعذر تهيئة تسجيل الدخول. افتح المنصة عبر اتصال آمن ومتصفح يدعم التشفير.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+      state.workshops.forEach(w => { if (Array.isArray(w.attendeeIds)) w.attendeeCount = w.attendeeIds.length; });
+
+      function initSplitDateDropdowns(root = document) {
+        const valDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+        const curYear = new Date().getFullYear();
+        const pad2 = (n) => String(n).padStart(2, '0');
+        const monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+        root.querySelectorAll('input.split-date-input').forEach(input => {
+          if (input.dataset.splitDateInit === '1') return;
+          input.dataset.splitDateInit = '1';
+
+          const yearMin = parseInt(input.dataset.yearMin || '1920', 10);
+          const yearMax = parseInt(input.dataset.yearMax || String(curYear), 10);
+          const isRequired = input.dataset.required === 'true';
+
+          const wrap = document.createElement('div');
+          wrap.className = 'grid grid-cols-3 gap-1.5 split-date-group';
+          wrap.setAttribute('dir', 'rtl');
+
+          const makeSelect = (title, placeholder, optionsHtml) => {
+            const sel = document.createElement('select');
+            sel.className = 'app-input text-xs num-en px-1.5';
+            sel.dataset.selectTitle = title;
+            sel.setAttribute('aria-label', title);
+            if (isRequired) sel.required = true;
+            sel.innerHTML = `<option value="">${placeholder}</option>${optionsHtml}`;
+            return sel;
+          };
+
+          const daysHtml = Array.from({ length: 31 }, (_, i) => {
+            const v = pad2(i + 1);
+            return `<option value="${v}">${v}</option>`;
+          }).join('');
+          const monthsHtml = monthNames.map((name, i) => {
+            const v = pad2(i + 1);
+            return `<option value="${v}">${v} - ${name}</option>`;
+          }).join('');
+          const yearsArr = [];
+          for (let y = yearMax; y >= yearMin; y--) yearsArr.push(`<option value="${y}">${y}</option>`);
+
+          const daySel = makeSelect('يوم', 'يوم', daysHtml);
+          const monthSel = makeSelect('شهر', 'شهر', monthsHtml);
+          const yearSel = makeSelect('سنة', 'سنة', yearsArr.join(''));
+
+          wrap.appendChild(daySel);
+          wrap.appendChild(monthSel);
+          wrap.appendChild(yearSel);
+          input.insertAdjacentElement('afterend', wrap);
+
+          const syncDropdownsFromIso = (iso) => {
+            const raw = toEnDigits(String(iso || '')).trim();
+            const m = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+            if (m) {
+              const y = m[1], mo = pad2(parseInt(m[2], 10)), d = pad2(parseInt(m[3], 10));
+              if (!yearSel.querySelector(`option[value="${y}"]`)) {
+                const opt = document.createElement('option');
+                opt.value = y; opt.textContent = y;
+                yearSel.appendChild(opt);
+              }
+              yearSel.value = y;
+              monthSel.value = mo;
+              daySel.value = d;
+            } else {
+              yearSel.value = '';
+              monthSel.value = '';
+              daySel.value = '';
+            }
+          };
+
+          const syncIsoFromDropdowns = () => {
+            const y = yearSel.value, m = monthSel.value;
+            let d = daySel.value;
+            if (y && m && d) {
+              const maxD = new Date(parseInt(y, 10), parseInt(m, 10), 0).getDate();
+              if (parseInt(d, 10) > maxD) {
+                d = pad2(maxD);
+                daySel.value = d;
+              }
+              valDesc.set.call(input, `${y}-${m}-${d}`);
+            } else {
+              valDesc.set.call(input, '');
+            }
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+          };
+
+          [daySel, monthSel, yearSel].forEach(sel => sel.addEventListener('change', syncIsoFromDropdowns));
+
+          Object.defineProperty(input, 'value', {
+            configurable: true,
+            get() { return valDesc.get.call(this); },
+            set(v) {
+              const next = v == null ? '' : String(v);
+              valDesc.set.call(this, next);
+              syncDropdownsFromIso(next);
+            }
+          });
+
+          if (valDesc.get.call(input)) syncDropdownsFromIso(valDesc.get.call(input));
+        });
+      }
+
+      window.__tamkeenInitSplitDates = initSplitDateDropdowns;
+      initSplitDateDropdowns();
+      const today = todayISO();
+      document.getElementById('aidDate').value = today;
+      document.getElementById('wsDate').value = today;
+      document.getElementById('bulkAidDate').value = today;
+
+      bindEvents();
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) void flushPendingStateSave();
+      });
+      window.addEventListener('pagehide', () => { void flushPendingStateSave(); });
+      const checkBrowserSession = () => {
+        if (currentSessionToken && readBrowserSessionToken() !== currentSessionToken) lockManagerApp();
+      };
+      window.addEventListener('storage', event => {
+        if (event.key === SESSION_STORAGE_KEY || event.key === null) checkBrowserSession();
+      });
+      window.addEventListener('pageshow', event => {
+        if (event.persisted) checkBrowserSession();
+      });
+      let lastIsMobile = window.innerWidth < 768;
+      window.addEventListener('resize', () => {
+        const isMobile = window.innerWidth < 768;
+        if (isMobile !== lastIsMobile) {
+          lastIsMobile = isMobile;
+          if (state.currentUser) applyResponsiveViewModes();
+        }
+      });
+
+      updateSyncIndicatorUI();
+      const session = await readBrowserSession();
+      if (session) await completeUserLogin(session.user, { sessionToken: session.token });
+      document.getElementById('loginSubmitBtn').disabled = false;
+      if (!state.currentUser) document.getElementById('loginUsername').focus();
+    }
+
+    let managerStarted = false;
+
+    function startManager() {
+      if (managerStarted || document.readyState === 'loading') return;
+      const modules = window.__tamkeenModules;
+      const missing = ['admin', 'operations', 'registrants'].filter(name => typeof modules?.[name] !== 'function');
+      if (missing.length) {
+        if (document.readyState === 'complete') {
+          const errorBox = document.getElementById('loginErrorMsg');
+          errorBox.textContent = 'تعذر تحميل ملفات المنصة. يرجى إعادة تحميل الصفحة.';
+          errorBox.classList.remove('hidden');
+          console.error('Tamkeen modules failed to load:', missing.join(', '));
+        }
+        return;
+      }
+      managerStarted = true;
+      void initializeManager(modules);
+    }
+
+    startManager();
+    if (!managerStarted && document.readyState !== 'complete') {
+      window.addEventListener('DOMContentLoaded', startManager, { once: true });
+      // The load event also covers module scripts that finish after DOMContentLoaded.
+      window.addEventListener('load', startManager, { once: true });
+    }
   })();
   

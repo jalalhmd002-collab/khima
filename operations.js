@@ -1,6 +1,6 @@
 // Manager field operations
-window.dispatchEvent(new CustomEvent('tamkeen:operations-ready', {
-    detail: function createTamkeenOperations(shared) {
+window.__tamkeenModules = window.__tamkeenModules || {};
+window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
       'use strict';
 
       const {
@@ -2641,5 +2641,4 @@ window.dispatchEvent(new CustomEvent('tamkeen:operations-ready', {
         runAdvancedReport, setAidViewMode, setDonorsViewMode, setNeedyViewMode, setReportViewMode,
         setWorkshopViewMode, syncDonorDropdowns,
       };
-    }
-}));
+};
