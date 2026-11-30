@@ -283,7 +283,7 @@
         needyPendingSendIds: [],
         customLookups: JSON.parse(JSON.stringify(DEFAULT_LOOKUPS)),
         addonsSubTab: 'aid',
-        role: 'admin',
+        role: null,
         currentTab: 'dashboard',
         recordsSection: 'admin-actions',
         benViewMode: 'table',
@@ -538,16 +538,8 @@
       }
 
       async function hashPassword(plain) {
-        const text = String(plain || '');
-        if (window.crypto && window.crypto.subtle) {
-          try {
-            const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-            return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-          } catch (e) {}
-        }
-        let h = 5381;
-        for (let i = 0; i < text.length; i++) h = ((h << 5) + h) + text.charCodeAt(i);
-        return 'fb_' + (h >>> 0).toString(16);
+        const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(plain));
+        return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
       }
 
       const IDB_NAME = 'TamkeenCommunityOfflineDB_v1';
@@ -654,6 +646,8 @@
 
       const AUDIT_LOG_LIMIT = 500;
       let defaultPasswordHash;
+      let pendingPasswordChange = null;
+      let authGeneration = 0;
 
       function capAuditLogs() {
         if (state.auditLogs.length <= AUDIT_LOG_LIMIT) return;
@@ -661,18 +655,10 @@
         state.auditLogs.length = AUDIT_LOG_LIMIT;
       }
 
-      function isDefaultLoginAccount(user) {
-        return (user.id === 'USR-ADMIN-1' && user.username === 'admin') ||
-          (user.id === 'USR-EMP-1' && user.username === 'employee');
-      }
-
       function redactOtherPasswordHashes() {
         if (!state.currentUser || isSuperAdmin()) return;
         for (const user of state.usersList) {
           if (user.id === state.currentUser.id) continue;
-          if (isDefaultLoginAccount(user) && user.passwordHash) {
-            user.usesDefaultPassword = user.passwordHash === defaultPasswordHash || user.passwordHash === '123456';
-          }
           user.passwordHash = '';
           delete user.password_hash;
         }
@@ -729,28 +715,18 @@
         state.managerWorkspaces = Array.isArray(mgrWs) ? mgrWs : [];
         state.campaignLinks = Array.isArray(campLinks) ? campLinks : [];
 
-        if (state.usersList.length === 0) {
+        if (usrs === null && vals.every(value => value === null)) {
           state.usersList = [
             {
               id: 'USR-ADMIN-1',
               username: 'admin',
               passwordHash: defaultPasswordHash,
+              localOnly: true,
               fullName: 'المشرف العام',
               role: 'admin',
               managerId: 'main',
               regionName: 'الإدارة العامة',
               maxStaff: 100,
-              isActive: true,
-              createdAt: nowDateTimeEn()
-            },
-            {
-              id: 'USR-EMP-1',
-              username: 'employee',
-              passwordHash: defaultPasswordHash,
-              fullName: 'الموظف',
-              role: 'employee',
-              managerId: 'main',
-              regionName: 'الإدارة العامة',
               isActive: true,
               createdAt: nowDateTimeEn()
             }
@@ -770,21 +746,6 @@
             isActive: true,
             updatedAt: nowDateTimeEn()
           });
-        } else if (!state.usersList.some(u => u.id === 'USR-EMP-1' || u.username === 'employee')) {
-          state.usersList.push({
-            id: 'USR-EMP-1',
-            username: 'employee',
-            passwordHash: defaultPasswordHash,
-            fullName: 'الموظف',
-            role: 'employee',
-            isActive: true,
-            createdAt: nowDateTimeEn()
-          });
-          await idbSet('app_data', 'usersList', state.usersList);
-        }
-        if (!state.usersList.some(u => u.id === 'USR-ADMIN-1' || u.username === 'admin')) {
-          state.usersList.push({ id: 'USR-ADMIN-1', username: 'admin', passwordHash: defaultPasswordHash, fullName: 'مدير النظام', role: 'admin', isActive: true, createdAt: nowDateTimeEn() });
-          await idbSet('app_data', 'usersList', state.usersList);
         }
       }
 
@@ -920,6 +881,8 @@
         });
       }
       async function loadCampaignLinks(showErrorToast = false) {
+        if (!state.currentUser) return [];
+        const generation = authGeneration;
         if (!cloudClient || !navigator.onLine) {
           renderCampaignLinksView();
           return state.campaignLinks || [];
@@ -936,6 +899,7 @@
             if (!isSuperAdmin()) fb = fb.eq('manager_id', activeMgrId);
             ({ data, error } = await fb);
           }
+          if (generation !== authGeneration) return [];
           if (error) {
             console.warn('loadCampaignLinks Supabase error:', error);
             if (showErrorToast) showToast(`تعذر جلب الروابط من Supabase: ${error.message || 'خطأ غير معروف'}`, false);
@@ -1009,9 +973,12 @@
         audit_logs: { stateKey: 'auditLogs', pk: 'id', columns: 'id,action_type,entity_type,entity_id,summary,actor_id,actor_name,actor_role,created_at,manager_id' },
         app_settings: { stateKey: 'customLookups', pk: 'key', columns: 'key,value' }
       };
-      const cloudClient = (window.supabase && typeof window.supabase.createClient === 'function')
+      const supabaseClient = (window.supabase && typeof window.supabase.createClient === 'function')
         ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+      let cloudClient = null;
       let cloudSyncRunning = null;
+      const CLOUD_PERMISSION_ERROR = 'خطأ صلاحيات في السحابة 401';
+      let cloudQueuePermissionErrorGeneration = null;
       let cloudRealtimeChannel = null;
       let cloudRealtimeTimer = null;
       let cloudTablesChanged = new Set();
@@ -1178,6 +1145,7 @@
         try { pending = (await idbQueueAll()).length; } catch (e) {}
         if (!navigator.onLine || !cloudClient) cloudStatus('غير متصل بالإنترنت', 'rose');
         else if (cloudSyncRunning) cloudStatus('جاري المزامنة', 'green');
+        else if (cloudQueuePermissionErrorGeneration === authGeneration) cloudStatus(CLOUD_PERMISSION_ERROR, 'rose');
         else if (pending) cloudStatus(`معلق (${pending})`, 'amber');
         else cloudStatus('متصل ومتزامن', 'green');
       }
@@ -1197,6 +1165,10 @@
         }));
       }
 
+      function isCloudPermissionError({ error, status }) {
+        return Boolean(error) && (String(status) === '401' || ['401', '42501'].includes(String(error.code)));
+      }
+
       async function writeQueuedCitizenRecord(item, payload) {
         const { table, pk, pkValue } = item;
         const knownRegistration = table === 'self_registrations' && item.record._rawKeys?.length;
@@ -1210,22 +1182,24 @@
         for (let attempt = 0; attempt < 3; attempt++) {
           const latest = await cloudClient.from(table).select(pk + ',updated_at').eq(pk, pkValue).maybeSingle();
           if (latest.error) {
-            if (['42703', 'PGRST204'].includes(latest.error.code) && /\bupdated_at\b/i.test(latest.error.message || '')) {
-              // Older schemas cannot compare row versions.
-              delete payload.updated_at;
-              if (knownRegistration) {
-                delete payload.id;
-                const result = await writeFamilyCountCompatible(table, [payload], ([row]) =>
-                  cloudClient.from(table).update(row).eq(pk, pkValue).select(pk).maybeSingle()
-                );
-                if (!result.error && !result.data) throw new Error('لم يتم تحديث طلب التسجيل الذاتي في السحابة');
-                return result;
-              }
-              return writeFamilyCountCompatible(table, [payload], rows =>
-                cloudClient.from(table).upsert(rows, { onConflict: pk })
+            const code = String(latest.error.code);
+            const message = latest.error.message || '';
+            const columnError = ['42703', 'PGRST204'].includes(code) || /\bcolumn\b.*\b(?:does not exist|not found)\b|\b(?:could not find|unknown)\b.*\bcolumn\b/i.test(message);
+            if (isCloudPermissionError(latest) ||
+                !(String(latest.status) === '400' || ['400', 'PGRST116'].includes(code) || columnError)) return latest;
+
+            // Older schemas cannot compare row versions or store the timestamp.
+            if (columnError && /\bupdated_at\b/i.test(message)) delete payload.updated_at;
+            if (knownRegistration) {
+              const { [pk]: primaryKey, ...fields } = payload;
+              const result = await writeFamilyCountCompatible(table, [fields], ([row]) =>
+                cloudClient.from(table).update(row).eq(pk, pkValue).select(pk).maybeSingle()
               );
+              return !result.error && !result.data ? { staleCitizenEdit: true } : result;
             }
-            return latest;
+            return writeFamilyCountCompatible(table, [payload], rows =>
+              cloudClient.from(table).upsert(rows, { onConflict: pk })
+            );
           }
 
           if (latest.data) {
@@ -1239,7 +1213,7 @@
             });
             if (result.error || result.data) return result;
           } else {
-            if (knownRegistration) throw new Error('لم يتم تحديث طلب التسجيل الذاتي في السحابة');
+            if (knownRegistration) return { staleCitizenEdit: true };
             const result = await writeFamilyCountCompatible(table, [payload], rows =>
               cloudClient.from(table).upsert(rows, { onConflict: pk, ignoreDuplicates: true }).select(pk).maybeSingle()
             );
@@ -1253,11 +1227,19 @@
       async function processSyncQueue() {
         if (!cloudClient || !navigator.onLine) { await refreshCloudStatus(); return false; }
         if (cloudSyncRunning) return cloudSyncRunning;
+        const generation = authGeneration;
         cloudSyncRunning = (async () => {
           cloudStatus('جاري المزامنة', 'green');
+          let permissionDenied = false;
           try {
             const queue = await idbQueueAll();
             for (const item of queue) {
+              if (generation !== authGeneration) return false;
+              if (item.table === 'app_users' && (item.record?.localOnly || item.operation === 'seed' ||
+                [defaultPasswordHash, '123456'].includes(cloudPick(item.record, 'passwordHash', 'password_hash')))) {
+                await idbDequeue(item);
+                continue;
+              }
               if (item.record && typeof item.record === 'object') {
                 ['familyCount', 'family_count', 'familySize', 'family_size', 'attendeeCount', 'attendee_count'].forEach(k => {
                   if (item.record[k] === '' || item.record[k] === undefined) {
@@ -1274,27 +1256,34 @@
                   result = await writeQueuedCitizenRecord(item, payload);
                   if (result.staleCitizenEdit) {
                     await idbDequeue(item);
-                    showToast('تم تجاهل تحديث قديم لحماية بيانات المواطن الأحدث');
+                    showToast('تم تجاوز تحديث غير صالح لأن السجل السحابي غير متاح أو توجد نسخة أحدث');
                     continue;
                   }
                 } else if (item.table === 'app_users' && !payload.password_hash) {
                   // Updating account metadata must never reset a redacted password.
                   delete payload.id;
                   result = await cloudClient.from(item.table).update(payload).eq(item.pk, item.pkValue);
-                } else if (item.table === 'app_users' && item.operation === 'seed') {
-                  result = await cloudClient.from(item.table).upsert([payload], { onConflict: item.pk, ignoreDuplicates: true });
                 } else {
                   result = await writeFamilyCountCompatible(item.table, [payload], rows =>
                     cloudClient.from(item.table).upsert(rows, { onConflict: item.pk })
                   );
                 }
-                if (result.error && item.table === 'aid_records' && payload && 'source_type' in payload) {
+                if (result.error && !isCloudPermissionError(result) && item.table === 'aid_records' && payload && 'source_type' in payload) {
                   const fallbackPayload = { ...payload };
                   delete fallbackPayload.source_type;
                   result = await cloudClient.from(item.table).upsert([fallbackPayload], { onConflict: item.pk });
                 }
               }
               if (result.error) {
+                if (isCloudPermissionError(result)) {
+                  if (generation !== authGeneration) return false;
+                  permissionDenied = true;
+                  if (cloudQueuePermissionErrorGeneration !== generation) {
+                    showToast(`${CLOUD_PERMISSION_ERROR}. بقيت التغييرات المرفوضة في قائمة الانتظار.`, false);
+                  }
+                  cloudQueuePermissionErrorGeneration = generation;
+                  continue;
+                }
                 if (item.table === 'campaign_links') {
                   console.warn('Supabase campaign_links sync skipped (local fallback active):', result.error.message || result.error);
                   await idbDequeue(item);
@@ -1304,7 +1293,8 @@
               }
               await idbDequeue(item);
             }
-            return true;
+            if (!permissionDenied && generation === authGeneration) cloudQueuePermissionErrorGeneration = null;
+            return !permissionDenied;
           } catch (error) {
             console.warn('Supabase queue sync failed:', error);
             cloudStatus('معلق', 'rose');
@@ -1318,7 +1308,7 @@
       }
 
       async function syncRecordToCloud(table, record, pk) {
-        if (!CLOUD_TABLES[table] || !record) return false;
+        if (!CLOUD_TABLES[table] || !record || (table === 'app_users' && record.localOnly)) return false;
         const key = pk || CLOUD_TABLES[table].pk;
         const row = toCloudRow(table, record);
         const value = row && row[key];
@@ -1394,7 +1384,7 @@
 
       function cloudStateRows() {
         const rows = {
-          manager_workspaces: state.managerWorkspaces || [], campaign_links: state.campaignLinks || [], app_users: state.usersList || [], beneficiaries: state.beneficiaries || [], aid_records: state.aidRecords || [], workshops: state.workshops || [], needy_families: state.needyFamilies || [], donors: state.donors || [], aid_templates: state.aidTemplates || [], trainers: state.trainers || [], pending_requests: state.pendingRequests || [], self_registrations: state.selfRegistrations || [], audit_logs: state.auditLogs || [], app_settings: [{ key: 'custom_lookups', value: state.customLookups || {} }]
+          manager_workspaces: state.managerWorkspaces || [], campaign_links: state.campaignLinks || [], app_users: state.usersList.filter(user => !user.localOnly), beneficiaries: state.beneficiaries || [], aid_records: state.aidRecords || [], workshops: state.workshops || [], needy_families: state.needyFamilies || [], donors: state.donors || [], aid_templates: state.aidTemplates || [], trainers: state.trainers || [], pending_requests: state.pendingRequests || [], self_registrations: state.selfRegistrations || [], audit_logs: state.auditLogs || [], app_settings: [{ key: 'custom_lookups', value: state.customLookups || {} }]
         };
         return JSON.parse(JSON.stringify(rows));
       }
@@ -1437,14 +1427,15 @@
 
       async function syncFromCloud(onlyTables = SUPABASE_TABLES) {
         if (!cloudClient || !navigator.onLine) return false;
+        const generation = authGeneration;
         const syncUserId = state.currentUser?.id;
         if (onlyTables === SUPABASE_TABLES) void loadCitizenNotifications();
         const queueOk = await processSyncQueue();
-        if (!queueOk) return false;
-        let remoteAppUserIds = null;
+        if (!queueOk || generation !== authGeneration) return false;
         let remoteSettingsExists = null;
         const staged = {};
         for (const table of onlyTables) {
+          if (generation !== authGeneration) return false;
           const spec = CLOUD_TABLES[table];
           if (!spec) continue;
           try {
@@ -1458,7 +1449,7 @@
             if (table === 'audit_logs') q = q.order('created_at', { ascending: false }).limit(AUDIT_LOG_LIMIT);
             let response = await q;
             if (table === 'app_users' && response.error?.code === '42501') continue;
-            if (response.error) {
+            if (response.error && table !== 'app_users') {
               let fb = table === 'app_settings'
                 ? cloudClient.from(table).select('*').eq('key', 'custom_lookups')
                 : cloudClient.from(table).select('*');
@@ -1470,7 +1461,6 @@
             if (response.error) throw response.error;
             if (table === 'app_users') {
               if (!response.data?.length) continue;
-              remoteAppUserIds = new Set(response.data.map(row => String(row.id)));
             }
             if (table === 'app_settings') remoteSettingsExists = (response.data || []).some(row => row.key === 'custom_lookups');
             const rows = (response.data || []).map(row => fromCloudRow(table, row));
@@ -1483,7 +1473,7 @@
             return false;
           }
         }
-        if (syncUserId !== state.currentUser?.id) return false;
+        if (generation !== authGeneration) return false;
         if (staged.pending_requests) {
           void rememberBellMessages([...state.pendingRequests, ...staged.pending_requests]);
           staged.pending_requests = staged.pending_requests.filter(row => row.requestType !== 'employee_note')
@@ -1496,12 +1486,7 @@
             const cachedDefaults = state.usersList.filter(u => u.id === 'USR-ADMIN-1' || u.id === 'USR-EMP-1' || u.username === 'admin' || u.username === 'employee');
             const current = state.currentUser;
             const remoteCurrent = rows.find(user => user.id === current?.id);
-            if (remoteCurrent && !current.passwordHash) {
-              // A session verified through the RPC does not acquire a password hash during sync.
-              delete remoteCurrent.passwordHash;
-              delete remoteCurrent.password_hash;
-              if (current.usesDefaultPassword) remoteCurrent.usesDefaultPassword = true;
-            }
+            if (remoteCurrent && current.passwordHash) remoteCurrent.passwordHash = current.passwordHash;
             state.usersList = current && !remoteCurrent ? [...rows, current] : rows;
             for (const cached of cachedDefaults) {
               if (!state.usersList.some(u => u.id === cached.id || u.username === cached.username)) state.usersList.push(cached);
@@ -1512,33 +1497,20 @@
             state[spec.stateKey] = rows.filter(r => (r.managerId || 'main') === activeMgrId);
           } else state[spec.stateKey] = rows;
         }
-        const standardAccounts = state.usersList.filter(u => u.id === 'USR-ADMIN-1' || u.id === 'USR-EMP-1' || u.username === 'admin' || u.username === 'employee');
-        let queuedDefaultAccount = false;
-        for (const account of standardAccounts) {
-          if (account.id && account.username && remoteAppUserIds && !remoteAppUserIds.has(String(account.id))) {
-            const seedHash = account.passwordHash || (account.usesDefaultPassword ? defaultPasswordHash : '');
-            if (!seedHash) continue;
-            await idbEnqueue('app_users', 'seed', 'id', account.id, { ...account, passwordHash: seedHash });
-            queuedDefaultAccount = true;
-          }
-        }
         if (remoteSettingsExists === false && onlyTables.includes('app_settings')) {
           await idbEnqueue('app_settings', 'upsert', 'key', 'custom_lookups', { key: 'custom_lookups', value: state.customLookups });
-          queuedDefaultAccount = true;
+          if (!await processSyncQueue()) return false;
         }
-        if (queuedDefaultAccount) {
-          const defaultsUploaded = await processSyncQueue();
-          if (!defaultsUploaded) return false;
-        }
+        if (generation !== authGeneration) return false;
         const latestUser = staged.app_users?.find(user => user.id === syncUserId);
         if (latestUser && state.currentUser?.id === syncUserId) {
           if (latestUser.isActive === false) {
-            await completeUserLogin(getDefaultEmployeeUser());
+            handleLogout();
+            return false;
           } else {
             const previousManagerId = getActiveManagerId();
             state.currentUser = latestUser;
             state.role = getSessionRole(latestUser);
-            await idbSet('auth_session', 'current_user', latestUser);
             updateRoleUI();
             if (getActiveManagerId() !== previousManagerId || !canVisitScreen(state.currentTab)) {
               switchTab('dashboard');
@@ -1546,6 +1518,7 @@
           }
         }
         await saveStateToIndexedDB();
+        if (generation !== authGeneration) return false;
         cloudStateBaseline = cloudStateRows();
         if (onlyTables.includes('app_settings') && !document.getElementById('welcomeModal')?.classList.contains('hidden')) {
           const msgEl = document.getElementById('welcomeMessageText');
@@ -1560,7 +1533,12 @@
         if (!navigator.onLine || !cloudClient) { cloudStatus('غير متصل بالإنترنت', 'rose'); if (showMessage) showToast('لا يوجد اتصال بالإنترنت؛ ستبقى البيانات محفوظة محلياً', false); return false; }
         cloudStatus('جاري المزامنة', 'green');
         const ok = await syncFromCloud();
-        if (showMessage) showToast(ok ? 'اكتملت مزامنة البيانات مع السحابة' : 'تعذرت المزامنة؛ بقيت التغييرات محفوظة في قائمة الانتظار', ok);
+        if (showMessage) {
+          const failure = cloudQueuePermissionErrorGeneration === authGeneration
+            ? `${CLOUD_PERMISSION_ERROR}. بقيت التغييرات المرفوضة في قائمة الانتظار.`
+            : 'تعذرت المزامنة؛ بقيت التغييرات محفوظة في قائمة الانتظار';
+          showToast(ok ? 'اكتملت مزامنة البيانات مع السحابة' : failure, ok);
+        }
         return ok;
       }
 
@@ -1731,6 +1709,7 @@
       const ACTIVE_SCREEN_STORAGE_KEY = 'tamkeen_admin_active_screen';
 
       function canVisitScreen(tabId) {
+        if (!state.currentUser) return false;
         if (typeof tabId !== 'string' || !document.getElementById(`tab-${tabId}`)?.classList.contains('tab-content')) return false;
         const item = document.getElementById(`nav-mobile-${tabId}`);
         if (item?.classList.contains('admin-only')) return state.role === 'admin';
@@ -2230,6 +2209,21 @@
 
       async function handleLoginSubmit(e) {
         e.preventDefault();
+        const submit = document.getElementById('loginSubmitBtn');
+        if (submit.disabled || state.currentUser || pendingPasswordChange) return;
+        submit.disabled = true;
+        try {
+          await verifyLogin();
+        } catch (error) {
+          const errEl = document.getElementById('loginErrorMsg');
+          errEl.textContent = 'تعذر تسجيل الدخول. تأكد من فتح المنصة عبر اتصال آمن.';
+          errEl.classList.remove('hidden');
+        } finally {
+          submit.disabled = false;
+        }
+      }
+
+      async function verifyLogin() {
         const errEl = document.getElementById('loginErrorMsg');
         errEl.classList.add('hidden');
         const username = document.getElementById('loginUsername').value.trim();
@@ -2242,16 +2236,12 @@
         };
         const inactiveMessage = 'تم إيقاف هذا الحساب من قبل مدير النظام.';
         const unavailableMessage = 'تعذر التحقق من بيانات الدخول.';
+        const localUser = state.usersList.find(u => u.username === username);
 
-        if (navigator.onLine) {
-          if (!cloudClient) {
-            showLoginError(unavailableMessage);
-            return;
-          }
-
+        if (navigator.onLine && supabaseClient) {
           let result;
           try {
-            result = await cloudClient.rpc('verify_app_login', {
+            result = await supabaseClient.rpc('verify_app_login', {
               p_username: username,
               p_password_hash: pwdHash
             });
@@ -2272,31 +2262,26 @@
                 is_active: profile.isActive ?? profile.is_active,
                 created_at: profile.createdAt ?? profile.created_at
               });
-              delete user.passwordHash;
-              if (isDefaultLoginAccount(user)) user.usesDefaultPassword = pwdHash === defaultPasswordHash;
-
-              const idx = state.usersList.findIndex(account => account.id === user.id);
-              if (idx >= 0) state.usersList[idx] = user;
-              else state.usersList.push(user);
-              await completeUserLogin(user, { saveUserCache: true });
+               await finishVerifiedLogin({ ...user, passwordHash: pwdHash }, true);
               return;
             }
-            if (data?.reason === 'inactive') showLoginError(inactiveMessage);
-            else if (data?.reason === 'invalid_credentials') showLoginError();
-            else showLoginError(unavailableMessage);
-            return;
-          }
-
-          const networkError = status === 0 || (!status && (error.name === 'NetworkError' ||
-            /failed to fetch|fetch failed|network ?error|network request failed|load failed/i.test(error.message || '')));
-          if (navigator.onLine && error.code !== 'PGRST202' && !networkError) {
-            showLoginError(unavailableMessage);
-            return;
+            if (!localUser?.localOnly || data?.reason !== 'invalid_credentials') {
+              if (data?.reason === 'inactive') showLoginError(inactiveMessage);
+              else if (data?.reason === 'invalid_credentials') showLoginError();
+              else showLoginError(unavailableMessage);
+              return;
+            }
+          } else {
+            const networkError = status === 0 || (!status && (error.name === 'NetworkError' ||
+              /failed to fetch|fetch failed|network ?error|network request failed|load failed/i.test(error.message || '')));
+            if (navigator.onLine && error.code !== 'PGRST202' && !networkError) {
+              showLoginError(unavailableMessage);
+              return;
+            }
           }
         }
 
-        const localUser = state.usersList.find(u => u.username === username);
-        if (!localUser) {
+        if (!localUser || pwdHash !== localUser.passwordHash) {
           showLoginError();
           return;
         }
@@ -2304,21 +2289,84 @@
           showLoginError(inactiveMessage);
           return;
         }
-        const cachedDefaultLogin = !localUser.passwordHash && localUser.usesDefaultPassword &&
-          isDefaultLoginAccount(localUser) && pwdHash === defaultPasswordHash;
-        if (!cachedDefaultLogin && (!localUser.passwordHash ||
-          (localUser.passwordHash !== pwdHash && localUser.passwordHash !== password))) {
-          showLoginError();
+        await finishVerifiedLogin(localUser, false);
+      }
+
+      async function finishVerifiedLogin(user, verifiedOnline) {
+        if (user.passwordHash === defaultPasswordHash) {
+          if (!verifiedOnline && !user.localOnly) {
+            const errorBox = document.getElementById('loginErrorMsg');
+            errorBox.textContent = 'اتصل بالإنترنت لتغيير كلمة المرور الافتراضية لهذا الحساب.';
+            errorBox.classList.remove('hidden');
+            return;
+          }
+          pendingPasswordChange = { user, verifiedOnline };
+          document.getElementById('loginForm').reset();
+          document.getElementById('loginForm').hidden = true;
+          document.getElementById('initialPasswordForm').hidden = false;
+          document.getElementById('initialNewPassword').focus();
           return;
         }
-        await completeUserLogin(cachedDefaultLogin ? { ...localUser, passwordHash: pwdHash } : localUser);
+        await completeUserLogin(user);
+      }
+
+      function resetInitialPasswordForm() {
+        pendingPasswordChange = null;
+        const form = document.getElementById('initialPasswordForm');
+        form.reset();
+        form.hidden = true;
+        document.getElementById('initialPasswordError').hidden = true;
+        document.getElementById('loginForm').hidden = false;
+      }
+
+      async function handleInitialPasswordSubmit(e) {
+        e.preventDefault();
+        const submit = document.getElementById('initialPasswordSubmitBtn');
+        if (!pendingPasswordChange || submit.disabled) return;
+        const { user, verifiedOnline } = pendingPasswordChange;
+        const password = document.getElementById('initialNewPassword').value;
+        const errorBox = document.getElementById('initialPasswordError');
+        if (password.trim().length < 12 || password !== document.getElementById('initialConfirmPassword').value) {
+          errorBox.textContent = 'أدخل كلمة مرور مطابقة في الحقلين بطول 12 حرفاً على الأقل.';
+          errorBox.hidden = false;
+          return;
+        }
+
+        const cancel = document.getElementById('initialPasswordCancelBtn');
+        submit.disabled = cancel.disabled = true;
+        errorBox.hidden = true;
+        try {
+          const passwordHash = await hashPassword(password);
+          if (verifiedOnline) {
+            const { data, error } = await supabaseClient.from('app_users').update({ password_hash: passwordHash })
+              .eq('id', user.id).eq('password_hash', defaultPasswordHash).eq('is_active', true).select('id').maybeSingle();
+            if (error || !data) throw new Error('Password update was not confirmed');
+          }
+          const updated = { ...user, passwordHash, localOnly: !verifiedOnline };
+          const accounts = [...state.usersList.filter(account => account.id !== user.id), updated];
+          const persisted = await idbSet('app_data', 'usersList', accounts);
+          if (!verifiedOnline && !persisted) {
+            const cached = await idbGet('app_data', 'usersList');
+            if (!cached?.some(account => account.id === user.id && account.passwordHash === passwordHash)) {
+              throw new Error('Password update was not stored');
+            }
+          }
+          await completeUserLogin(updated);
+        } catch (error) {
+          errorBox.textContent = 'تعذر تأكيد حفظ كلمة المرور الجديدة. أعد المحاولة أو ارجع إلى تسجيل الدخول.';
+          errorBox.hidden = false;
+        } finally {
+          submit.disabled = cancel.disabled = false;
+        }
       }
 
       function getSessionRole(user) {
         return user.role === 'admin' || user.role === 'regional_manager' ? 'admin' : 'employee';
       }
 
-      async function completeUserLogin(userObj, { resumeSession = false, saveUserCache = false } = {}) {
+      async function completeUserLogin(userObj) {
+        const generation = ++authGeneration;
+        resetInitialPasswordForm();
         if (!userObj.managerId) userObj.managerId = 'main';
         if (state.currentUser?.id !== userObj.id) {
           citizenNotifications = [];
@@ -2330,41 +2378,48 @@
         }
         state.currentUser = userObj;
         state.role = getSessionRole(userObj);
-        const cachedAccount = state.usersList.find(user => user.id === userObj.id);
-        if (cachedAccount && !cachedAccount.passwordHash && userObj.passwordHash) cachedAccount.passwordHash = userObj.passwordHash;
-        await idbSet('auth_session', 'current_user', userObj);
-        if (saveUserCache || !isSuperAdmin()) {
-          redactOtherPasswordHashes();
-          lsSetSafe('app_data_usersList', state.usersList);
-          await idbSet('app_data', 'usersList', state.usersList);
-        }
-        closeModal('loginScreen');
+        cloudClient = userObj.localOnly ? null : supabaseClient;
+        const accountIndex = state.usersList.findIndex(user => user.id === userObj.id);
+        if (accountIndex < 0) state.usersList.push(userObj);
+        else state.usersList[accountIndex] = userObj;
+        redactOtherPasswordHashes();
+        await idbSet('app_data', 'usersList', state.usersList);
+        if (generation !== authGeneration) return;
         document.getElementById('loginForm').reset();
+        syncAllDynamicDropdowns();
+        document.body.setAttribute('data-authenticated', '');
         updateRoleUI();
+        applyResponsiveViewModes();
         state.recordsSection = 'admin-actions';
-        switchTab(resumeSession ? restoredScreen() : 'dashboard');
+        switchTab(restoredScreen());
         window.scrollTo(0, 0);
         refreshAllViews();
-        if (cloudSyncInitialized && cloudClient && navigator.onLine) {
-          syncFromCloud().catch(() => {});
+        if (cloudClient) {
+          const sync = cloudSyncInitialized ? syncFromCloud() : initializeCloudSync();
+          if (navigator.onLine) startCloudRealtime();
+          sync.catch(error => console.warn('Background cloud initialization failed:', error));
         }
+        loadCampaignLinks().catch(error => console.warn('Initial campaign_links load failed:', error));
         showToast(`مرحباً بك، ${userObj.fullName}`);
       }
 
-      function getDefaultEmployeeUser() {
-        return state.usersList.find(u => (u.id === 'USR-EMP-1' || u.username === 'employee') && u.isActive !== false) || {
-          id: 'USR-EMP-1',
-          username: 'employee',
-          fullName: 'الموظف',
-          role: 'employee',
-          isActive: true
-        };
-      }
-
-      async function handleLogout() {
+      function handleLogout() {
+        ++authGeneration;
+        document.body.removeAttribute('data-authenticated');
+        state.currentUser = null;
+        state.role = null;
+        if (cloudClient && cloudRealtimeChannel) void cloudClient.removeChannel(cloudRealtimeChannel);
+        cloudRealtimeChannel = null;
+        clearTimeout(cloudRealtimeTimer);
+        cloudTablesChanged.clear();
+        cloudClient = null;
+        cloudStateBaseline = null;
         closeGlobalActionMenu();
-        const empUser = getDefaultEmployeeUser();
-        await completeUserLogin(empUser);
+        document.querySelectorAll('[data-modal]').forEach(modal => closeModal(modal.id));
+        resetInitialPasswordForm();
+        document.getElementById('loginForm').reset();
+        document.getElementById('loginErrorMsg').classList.add('hidden');
+        document.getElementById('loginUsername').focus();
       }
 
       // ---------- Self Registrations (طلبات التسجيل الذاتي) ----------
@@ -4647,7 +4702,7 @@
                 <td class="p-2.5 font-bold text-slate-800">${escapeHtml(b.fullName)}</td>
                 <td class="p-2.5 text-center"><span class="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 num-en">${escapeHtml(b.nationalId)}</span></td>
                 <td class="p-2.5 text-center text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
-                <td class="p-2.5 text-center text-slate-700 font-bold num-en">${(b.familyCount ? b.familyCount : '-')}</td>
+                <td class="p-2.5 text-center text-slate-700 font-bold num-en">${escapeHtml(readFamilyCount(b) ?? '-')}</td>
               </tr>`;
           }).join('');
         }
@@ -5025,7 +5080,7 @@
             <td class="p-2 font-extrabold num-en">${escapeHtml(r.nationalId)}</td>
             <td class="p-2 font-semibold text-slate-800">${escapeHtml(r.fullName || '-')}</td>
             <td class="p-2 num-en">${escapeHtml(r.phone || '-')}</td>
-            <td class="p-2 num-en">${r.familyCount || '-'}</td>
+            <td class="p-2 num-en">${escapeHtml(readFamilyCount(r) ?? '-')}</td>
             <td class="p-2">${escapeHtml(r.healthStatus || '-')}</td>
             <td class="p-2">${r.isExisting ? '<span class="bg-sky-100 text-sky-800 px-2 py-0.5 rounded font-bold">موجود (تحديث)</span>' : '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">جديد (إضافة)</span>'}</td>
           </tr>`).join('');
@@ -5257,30 +5312,53 @@
       }
 
       // ---------- Backup & Restore ----------
+      function omitBackupCredentials(key, value) {
+        return /^(?:password|password_?hash|usesDefaultPassword|localOnly)$/i.test(key) ? undefined : value;
+      }
+
+      function parseBackup(text) {
+        const template = document.createElement('template');
+        return JSON.parse(text, (key, value) => {
+          if (key === '__proto__' || key === 'constructor' || key === 'prototype') return undefined;
+          value = omitBackupCredentials(key, value);
+          if (typeof value !== 'string' || !value.includes('<')) return value;
+          template.innerHTML = value;
+          template.content.querySelectorAll('script, style, template, noscript, iframe, object, embed, svg, math')
+            .forEach(node => node.remove());
+          return template.content.textContent;
+        });
+      }
+
       function exportBackup() {
+        if (!state.currentUser || state.role !== 'admin') return;
         const backup = { fileType: 'tamkeen_full_backup', exportedAt: new Date().toISOString(), version: '5.0', beneficiaries: state.beneficiaries, aidRecords: state.aidRecords, workshops: state.workshops, aidTemplates: state.aidTemplates, trainers: state.trainers, needyFamilies: state.needyFamilies, donors: state.donors, customLookups: state.customLookups, pendingRequests: state.pendingRequests, auditLogs: state.auditLogs, usersList: state.usersList };
-        triggerDownload(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' }), `النسخة_الاحتياطية_الأساسية_${todayISO()}.json`);
+        triggerDownload(new Blob([JSON.stringify(backup, omitBackupCredentials, 2)], { type: 'application/json;charset=utf-8' }), `النسخة_الاحتياطية_الأساسية_${todayISO()}.json`);
         showToast('تم تنزيل النسخة الاحتياطية الأساسية بنجاح');
       }
 
       function importBackup(e) {
         const file = e.target.files[0]; if (!file) return;
+        if (!state.currentUser || state.role !== 'admin') return;
+        const generation = authGeneration;
         const reader = new FileReader();
         reader.onload = (evt) => {
           try {
-            const imported = JSON.parse(evt.target.result);
-            if (!Array.isArray(imported.beneficiaries)) { showToast('تنسيق ملف النسخة الاحتياطية غير صالح', false); return; }
+            if (generation !== authGeneration) return;
+            const imported = parseBackup(evt.target.result);
+            if (!Array.isArray(imported?.beneficiaries)) { showToast('تنسيق ملف النسخة الاحتياطية غير صالح', false); return; }
             const removesLookupItems = Object.keys(DEFAULT_LOOKUPS).some(key => {
               const incoming = imported.customLookups?.[key];
               const current = state.customLookups[key];
               return Array.isArray(incoming) && Array.isArray(current) && current.some(item => !incoming.includes(item));
             });
             const merge = () => {
+              if (generation !== authGeneration || state.role !== 'admin') return;
               try {
                 let added = 0, updated = 0;
                 const benMap = new Map(state.beneficiaries.map(b => [b.nationalId, b]));
                 imported.beneficiaries.forEach(item => {
-                  if (!item.nationalId) return;
+                  if (!item || !['string', 'number'].includes(typeof item.nationalId) || !item.nationalId) return;
+                  item.familyCount = readFamilyCount(item);
                   if (benMap.has(item.nationalId)) { Object.assign(benMap.get(item.nationalId), item); updated++; }
                   else { state.beneficiaries.push(item); benMap.set(item.nationalId, item); added++; }
                 });
@@ -5292,7 +5370,6 @@
                 if (Array.isArray(imported.donors)) { const s = new Set(state.donors.map(d => d.id)); imported.donors.forEach(d => { if (d.id && !s.has(d.id)) { state.donors.push(d); s.add(d.id); } }); }
                 if (Array.isArray(imported.pendingRequests)) { const s = new Set(state.pendingRequests.map(r => r.id)); imported.pendingRequests.forEach(r => { if (r.id && !s.has(r.id)) { state.pendingRequests.push(r); s.add(r.id); } }); }
                 if (Array.isArray(imported.auditLogs)) { const s = new Set(state.auditLogs.map(l => l.id)); imported.auditLogs.forEach(l => { if (l.id && !s.has(l.id)) { state.auditLogs.push(l); s.add(l.id); } }); }
-                if (Array.isArray(imported.usersList)) { const s = new Set(state.usersList.map(u => u.id)); imported.usersList.forEach(u => { if (u.id && !s.has(u.id)) { state.usersList.push(u); s.add(u.id); } }); }
                 if (imported.customLookups && typeof imported.customLookups === 'object') { Object.keys(DEFAULT_LOOKUPS).forEach(k => { if (Array.isArray(imported.customLookups[k])) state.customLookups[k] = imported.customLookups[k]; }); if (typeof imported.customLookups.welcomeMessage === 'string') state.customLookups.welcomeMessage = imported.customLookups.welcomeMessage; syncAllDynamicDropdowns(); }
                 persistAll(); refreshAllViews();
                 showToast(`تم الدمج بنجاح: إضافة ${added} وتحديث ${updated} مستفيد.`);
@@ -5437,7 +5514,7 @@
                 <td class="p-3.5"><span class="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 num-en">${escapeHtml(b.nationalId)}</span></td>
                 <td class="p-3.5 font-bold text-slate-900"><button type="button" data-action="view-profile" data-id="${escapeHtml(b.nationalId)}" class="text-rose-700 hover:underline text-right">${escapeHtml(b.fullName)}</button></td>
                 <td class="p-3.5 text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
-                <td class="p-3.5 font-bold text-slate-700"><span class="num-en">${(b.familyCount ? b.familyCount : '-')}</span> أفراد</td>
+                <td class="p-3.5 font-bold text-slate-700"><span class="num-en">${escapeHtml(readFamilyCount(b) ?? '-')}</span> أفراد</td>
                 <td class="p-3.5 text-slate-600">${escapeHtml(b.healthStatus || 'سليم')} (${escapeHtml(b.maritalStatus || '-')})</td>
                 <td class="p-3.5 text-slate-500">${escapeHtml(b.address || '-')}</td>
                 <td class="p-2.5">
@@ -5465,7 +5542,7 @@
                     ${actions.length ? renderThreeDotsBtn(actions) : ''}
                   </div>
                   <div class="text-xs text-slate-700 space-y-1 mt-1">
-                    <div><span class="text-slate-400">الهاتف:</span> <span class="num-en">${escapeHtml(b.phone || '-')}</span> · <span class="text-slate-400">الأسرة:</span> <span class="num-en">${(b.familyCount ? b.familyCount : '-')}</span> · <span>${escapeHtml(b.healthStatus || 'سليم')}</span></div>
+                    <div><span class="text-slate-400">الهاتف:</span> <span class="num-en">${escapeHtml(b.phone || '-')}</span> · <span class="text-slate-400">الأسرة:</span> <span class="num-en">${escapeHtml(readFamilyCount(b) ?? '-')}</span> · <span>${escapeHtml(b.healthStatus || 'سليم')}</span></div>
                     <div class="truncate"><span class="text-slate-400">الصعوبة:</span> <span>${escapeHtml(difficultyLevel || '-')}</span> · <span class="text-slate-400">العنوان:</span> <span>${escapeHtml(b.address || '-')}</span></div>
                   </div>
                 </div>
@@ -6337,21 +6414,16 @@
             if (brandTapCount >= 5) {
               brandTapCount = 0;
               clearTimeout(brandTapTimer);
-              document.getElementById('loginErrorMsg').classList.add('hidden');
-              document.getElementById('loginForm').reset();
-              openModal('loginScreen');
+              handleLogout();
             }
           });
         }
-        document.getElementById('loginBackToEmployeeBtn').addEventListener('click', () => {
-          closeModal('loginScreen');
-        });
+        document.getElementById('initialPasswordForm').addEventListener('submit', handleInitialPasswordSubmit);
+        document.getElementById('initialPasswordCancelBtn').addEventListener('click', resetInitialPasswordForm);
         document.getElementById('headerLogoutBtn')?.addEventListener('click', handleLogout);
         document.getElementById('mobileMenuLoginBtn')?.addEventListener('click', () => {
           closeMobileHeaderDropdown();
-          document.getElementById('loginErrorMsg')?.classList.add('hidden');
-          document.getElementById('loginForm')?.reset();
-          openModal('loginScreen');
+          handleLogout();
         });
         document.getElementById('mobileMenuLogoutBtn').addEventListener('click', handleLogout);
         document.getElementById('approvalsStatusFilter').addEventListener('change', renderApprovalsView);
@@ -6621,7 +6693,6 @@
           if (state.currentUser && state.currentUser.id === u.id) {
             state.currentUser = { ...u };
             state.role = (u.role === 'admin' || u.role === 'regional_manager') ? 'admin' : 'employee';
-            await idbSet('auth_session', 'current_user', state.currentUser);
             updateRoleUI();
           }
 
@@ -7016,7 +7087,7 @@
               <td class="num-en">${escapeHtml(b.phone || '-')}</td>
               <td class="num-en">${escapeHtml(b.dob || '-')}</td>
               <td>${escapeHtml(b.maritalStatus || '-')}</td>
-              <td class="num-en">${(b.familyCount ? b.familyCount : '-')}</td>
+              <td class="num-en">${escapeHtml(readFamilyCount(b) ?? '-')}</td>
               <td>${escapeHtml(b.education || '-')}</td>
               <td>${escapeHtml(b.address || '-')}</td>
               <td>${escapeHtml(b.healthStatus || 'سليم')}</td>
@@ -7660,9 +7731,15 @@
           window.removeEventListener('popstate', showExitConfirmationOnBack);
           history.go(-2);
         });
-        await loadStateFromIndexedDB();
-        syncAllDynamicDropdowns();
-        syncCreatorFilterDropdown();
+        try {
+          await loadStateFromIndexedDB();
+        } catch (error) {
+          const errorBox = document.getElementById('loginErrorMsg');
+          errorBox.textContent = 'تعذر تهيئة تسجيل الدخول. افتح المنصة عبر اتصال آمن ومتصفح يدعم التشفير.';
+          errorBox.classList.remove('hidden');
+          return;
+        }
+        void idbSet('auth_session', 'current_user', null);
         state.workshops.forEach(w => { if (Array.isArray(w.attendeeIds)) w.attendeeCount = w.attendeeIds.length; });
 
         function initSplitDateDropdowns(root = document) {
@@ -7773,34 +7850,21 @@
         document.getElementById('bulkAidDate').value = today;
 
         bindEvents();
-        applyResponsiveViewModes();
+        window.addEventListener('pagehide', () => {
+          if (state.currentUser || pendingPasswordChange) handleLogout();
+        });
         let lastIsMobile = window.innerWidth < 768;
         window.addEventListener('resize', () => {
           const isMobile = window.innerWidth < 768;
           if (isMobile !== lastIsMobile) {
             lastIsMobile = isMobile;
-            applyResponsiveViewModes();
+            if (state.currentUser) applyResponsiveViewModes();
           }
         });
 
         updateSyncIndicatorUI();
-        const savedSession = await idbGet('auth_session', 'current_user');
-        let startupUser = getDefaultEmployeeUser();
-        let resumeSession = false;
-        if (savedSession && savedSession.id && ['admin', 'regional_manager', 'employee'].includes(savedSession.role)) {
-          const latestUser = state.usersList.find(u => u.id === savedSession.id);
-          if (latestUser ? latestUser.isActive !== false : savedSession.isActive !== false) {
-            startupUser = latestUser
-              ? { ...latestUser, passwordHash: latestUser.passwordHash || savedSession.passwordHash }
-              : savedSession;
-            resumeSession = true;
-          }
-        }
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        await completeUserLogin(startupUser, { resumeSession });
-        renderCampaignLinksView();
-        loadCampaignLinks().catch(error => console.warn('Initial campaign_links load failed:', error));
-        requestAnimationFrame(() => { initializeCloudSync().catch(error => console.warn('Background cloud initialization failed:', error)); });
+        document.getElementById('loginSubmitBtn').disabled = false;
+        document.getElementById('loginUsername').focus();
       });
     })();
   

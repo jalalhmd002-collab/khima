@@ -26,12 +26,18 @@
   <script async src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" onload="window.dispatchEvent(new Event('tamkeen-qr-loaded'))"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
+  <style>
+    body:not([data-authenticated]) > :not(#loginScreen) { display: none !important; }
+    body[data-authenticated] > #loginScreen { display: none !important; }
+    #loginScreen { display: flex; position: fixed; inset: 0; align-items: center; justify-content: center; }
+    #loginScreen form[hidden] { display: none !important; }
+  </style>
   
 </head>
 <body class="bg-[#f1f5f9] text-slate-800 antialiased min-h-screen flex flex-col pb-6">
 
   <!-- Login Screen -->
-  <div id="loginScreen" class="hidden fixed inset-0 z-[100] bg-[#f1f5f9] flex items-center justify-center">
+  <div id="loginScreen" class="fixed inset-0 z-[100] bg-[#f1f5f9] flex items-center justify-center">
     <div class="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-rose-900 shadow-xl w-full p-6 space-y-5 animate-fadeIn modal-card max-w-lg max-h-[85vh] overflow-hidden flex flex-col">
       <div class="text-center space-y-1.5">
         <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 text-rose-900 border border-rose-200 flex items-center justify-center">
@@ -50,12 +56,22 @@
           <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="••••••••" class="app-input num-en">
         </div>
         <div id="loginErrorMsg" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs"></div>
-        <button type="submit" id="loginSubmitBtn" class="app-btn w-full border border-rose-900 text-rose-900 hover:border-rose-900">دخول إلى المنصة</button>
+        <button type="submit" id="loginSubmitBtn" disabled class="app-btn w-full border border-rose-900 text-rose-900 hover:border-rose-900">دخول إلى المنصة</button>
+      </form>
+
+      <form id="initialPasswordForm" hidden class="space-y-3.5 text-xs text-right min-h-0 flex-1 overflow-y-auto">
+        <p>يلزم تغيير كلمة المرور الافتراضية قبل فتح لوحة التحكم.</p>
+        <label class="app-label" for="initialNewPassword">كلمة المرور الجديدة (12 حرفاً على الأقل)</label>
+        <input type="password" id="initialNewPassword" required minlength="12" autocomplete="new-password" class="app-input">
+        <label class="app-label" for="initialConfirmPassword">تأكيد كلمة المرور الجديدة</label>
+        <input type="password" id="initialConfirmPassword" required minlength="12" autocomplete="new-password" class="app-input">
+        <div id="initialPasswordError" hidden role="alert" class="text-rose-700"></div>
+        <button type="submit" id="initialPasswordSubmitBtn" class="app-btn w-full border border-rose-900 text-rose-900">حفظ كلمة المرور والدخول</button>
+        <button type="button" id="initialPasswordCancelBtn" class="text-rose-900 hover:underline">العودة إلى تسجيل الدخول</button>
       </form>
 
       <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px] text-slate-500 flex-wrap">
         <span id="loginNetBadge" class="num-en">نظام مستقل بالكامل</span>
-        <button type="button" id="loginBackToEmployeeBtn" class="text-rose-900 hover:underline">العودة لحساب الموظف</button>
       </div>
     </div>
   </div>
