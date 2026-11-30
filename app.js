@@ -886,6 +886,7 @@
       let cloudRealtimeTimer = null;
       let cloudTablesChanged = new Set();
       let cloudSyncInitialized = false;
+      let initialCloudSyncTimer = null;
       let cloudSyncInterval = null;
       let lastCloudSyncAt = -Infinity;
       let cloudStateBaseline = null;
@@ -1559,11 +1560,15 @@
           startCloudRealtime();
         } else if (!cloudStateBaseline) cloudStateBaseline = cloudStateRows();
         if (!cloudSyncInterval) cloudSyncInterval = setInterval(() => {
-          if (!document.hidden && navigator.onLine && cloudClient) manualCloudSync(false);
+          if (initialCloudSyncTimer === null && !document.hidden && navigator.onLine && cloudClient) manualCloudSync(false);
         }, 180000);
-        window.addEventListener('online', async () => { await syncFromCloud(); startCloudRealtime(); });
+        window.addEventListener('online', async () => {
+          if (initialCloudSyncTimer !== null) return;
+          await syncFromCloud();
+          startCloudRealtime();
+        });
         document.addEventListener('visibilitychange', () => {
-          if (!document.hidden && navigator.onLine && cloudClient && Date.now() - lastCloudSyncAt >= 60000) manualCloudSync(false);
+          if (initialCloudSyncTimer === null && !document.hidden && navigator.onLine && cloudClient && Date.now() - lastCloudSyncAt >= 60000) manualCloudSync(false);
         });
         window.addEventListener('offline', refreshCloudStatus);
         document.getElementById('syncStatusIndicator')?.addEventListener('click', manualCloudSync);
@@ -1909,12 +1914,9 @@
       let activeTabRenderFrame = null;
       function scheduleActiveTabRender() {
         if (activeTabRenderFrame !== null) return;
-        // Give the browser a paint with the newly visible tab before rebuilding its content.
         activeTabRenderFrame = requestAnimationFrame(() => {
-          activeTabRenderFrame = requestAnimationFrame(() => {
-            activeTabRenderFrame = null;
-            if (document.body.hasAttribute('data-authenticated')) renderActiveTab();
-          });
+          activeTabRenderFrame = null;
+          if (document.body.hasAttribute('data-authenticated')) renderActiveTab();
         });
       }
 
@@ -2165,19 +2167,18 @@
         state.recordsSection = 'admin-actions';
         switchTab(restoredScreen());
         window.scrollTo(0, 0);
-        const startBackgroundSync = () => {
-          if (generation !== authGeneration || !cloudClient) return;
-          const sync = cloudSyncInitialized ? syncFromCloud() : initializeCloudSync();
-          if (navigator.onLine) startCloudRealtime();
-          sync.catch(error => console.warn('Background cloud initialization failed:', error));
-          loadCampaignLinks().catch(error => console.warn('Initial campaign_links load failed:', error));
-        };
-        if (cloudClient && pwaInstallState.isStandalone && !cloudSyncInitialized) {
+        if (cloudClient) {
           // Keep early edits eligible for the sync queue while the initial pull waits.
-          cloudStateBaseline = cloudStateRows();
-          setTimeout(startBackgroundSync, 2000);
-        } else {
-          startBackgroundSync();
+          if (!cloudStateBaseline) cloudStateBaseline = cloudStateRows();
+          clearTimeout(initialCloudSyncTimer);
+          initialCloudSyncTimer = setTimeout(() => {
+            initialCloudSyncTimer = null;
+            if (generation !== authGeneration || !cloudClient) return;
+            const sync = cloudSyncInitialized ? syncFromCloud() : initializeCloudSync();
+            if (navigator.onLine) startCloudRealtime();
+            sync.catch(error => console.warn('Background cloud initialization failed:', error));
+            loadCampaignLinks().catch(error => console.warn('Initial campaign_links load failed:', error));
+          }, 5000);
         }
         showToast(`مرحباً بك، ${userObj.fullName}`);
       }
@@ -2197,6 +2198,8 @@
         state.role = null;
         if (cloudClient && cloudRealtimeChannel) void cloudClient.removeChannel(cloudRealtimeChannel);
         cloudRealtimeChannel = null;
+        clearTimeout(initialCloudSyncTimer);
+        initialCloudSyncTimer = null;
         clearTimeout(cloudRealtimeTimer);
         cloudTablesChanged.clear();
         cloudClient = null;

@@ -449,8 +449,11 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
         if (state.aidSelectedIds.size === 0) { showToast('يرجى اختيار مستفيد واحد على الأقل من زر إدارة واختيار الأسماء', false); return; }
         const editId = document.getElementById('aidEditId').value;
         const previous = state.role === 'admin' && state.aidRecords.find(a => a.id === editId);
-        if (previous) {
-          openConfirmModal('تحذير: تأكيد الحذف', `سيتم حذف سجلات المساعدة السابقة «${previous.description}» واستبدالها بالبيانات المحدّثة. هل تريد المتابعة؟`, () => saveAidChanges(editId));
+        const removedCount = previous
+          ? getAidBatchRecipients(previous).filter(row => !state.aidSelectedIds.has(row.nationalId)).length
+          : 0;
+        if (removedCount > 0) {
+          openConfirmModal('تأكيد إزالة المستفيدين', `سيتم إزالة ${removedCount} مستفيد من سجل هذه المساعدة. هل تريد المتابعة؟`, () => saveAidChanges(editId));
           return;
         }
         saveAidChanges(editId);
@@ -494,31 +497,40 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
         }
         const orig = editId !== 'new' ? state.aidRecords.find(a => a.id === editId) : null;
         const managerId = orig ? orig.managerId || 'main' : getActiveManagerId();
-        if (editId !== 'new') {
-          if (orig) {
-            const oldBatch = state.aidRecords.filter(x => sameAidBatch(x, orig));
-            oldBatch.forEach(r => deleteRecordFromCloud('aid_records', 'id', r.id));
-            state.aidRecords = state.aidRecords.filter(x => !sameAidBatch(x, orig));
-            selectedList.forEach((nid, i) => {
-              const b = registrantInWorkspace(nid, managerId);
-              if (!b) return;
-              state.aidRecords.push({ id: `AID-${Date.now()}-${i}`, nationalId: b.nationalId, beneficiaryName: b.fullName, beneficiaryPhone: toEnDigits(b.phone || ''), type, date, aidName, templateId, description, amount, staff, donorId, notes, sourceType: 'direct', managerId });
-            });
-            showToast(`تم تحديث المساعدة (${selectedList.length} مستفيد)`);
-          }
-        } else {
-          let added = 0;
-          selectedList.forEach((nid, i) => {
-            const b = registrantInWorkspace(nid);
-            if (!b) return;
-            state.aidRecords.push({ id: `AID-${Date.now()}-${i}`, nationalId: b.nationalId, beneficiaryName: b.fullName, beneficiaryPhone: toEnDigits(b.phone || ''), type, date, aidName, templateId, description, amount, staff, donorId, notes, sourceType: 'direct', managerId: getActiveManagerId() });
-            added++;
+        const fields = { type, date, aidName, templateId, description, amount, staff, donorId, notes, sourceType: orig?.sourceType || 'direct', managerId };
+        const selectedToAdd = new Set(selectedList);
+        const savedRows = [];
+        if (orig) {
+          const oldBatch = new Set(state.aidRecords.filter(row => sameAidBatch(row, orig)));
+          state.aidRecords = state.aidRecords.filter(row => {
+            if (!oldBatch.has(row)) return true;
+            if (!state.aidSelectedIds.has(row.nationalId)) {
+              deleteRecordFromCloud('aid_records', 'id', row.id);
+              return false;
+            }
+            selectedToAdd.delete(row.nationalId);
+            const beneficiary = registrantInWorkspace(row.nationalId, managerId);
+            Object.assign(row, fields);
+            if (beneficiary) {
+              row.beneficiaryName = beneficiary.fullName;
+              row.beneficiaryPhone = toEnDigits(beneficiary.phone || '');
+            }
+            savedRows.push(row);
+            return true;
           });
-          showToast(`تم تسجيل المساعدة لـ ${added} مستفيد بنجاح`);
+        }
+        if (orig || editId === 'new') {
+          Array.from(selectedToAdd).forEach((nid, i) => {
+            const b = registrantInWorkspace(nid, managerId);
+            if (!b) return;
+            const row = { ...fields, id: `AID-${Date.now()}-${i}`, nationalId: b.nationalId, beneficiaryName: b.fullName, beneficiaryPhone: toEnDigits(b.phone || '') };
+            state.aidRecords.push(row);
+            savedRows.push(row);
+          });
+          showToast(orig ? `تم تحديث المساعدة (${savedRows.length} مستفيد)` : `تم تسجيل المساعدة لـ ${savedRows.length} مستفيد بنجاح`);
         }
         recordAuditLog(editId === 'new' ? 'إضافة' : 'تعديل', 'المساعدات', description, `${editId === 'new' ? 'تسجيل' : 'تعديل'} مساعدة (${description}) لـ ${selectedList.length} مستفيد`);
-        state.aidRecords.filter(row => sameAidBatch(row, { managerId, date, description, type }))
-          .forEach(row => syncRecordToCloud('aid_records', row, 'id'));
+        savedRows.forEach(row => syncRecordToCloud('aid_records', row, 'id'));
         ensureAidInAddons(aidName, type, date, amount, notes);
         clearPersonSelections();
         persistAll(); closeModal('aidModal'); renderAidView(); renderDashboard(); runAdvancedReport();
@@ -641,8 +653,8 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
         const editId = document.getElementById('wsEditId').value;
         const workshop = state.role === 'admin' && state.workshops.find(w => w.id === editId);
         const removedCount = workshop ? (workshop.attendeeIds || []).filter(id => !state.wsSelectedIds.has(id)).length : 0;
-        if (removedCount) {
-          openConfirmModal('تحذير: تأكيد الحذف', `سيتم حذف ${removedCount} من المشاركين من سجل حضور هذا التدريب. هل تريد المتابعة؟`, () => saveWorkshopChanges(editId));
+        if (removedCount > 0) {
+          openConfirmModal('تأكيد إزالة المشاركين', `سيتم إزالة ${removedCount} من المشاركين من سجل حضور هذا التدريب. هل تريد المتابعة؟`, () => saveWorkshopChanges(editId));
           return;
         }
         saveWorkshopChanges(editId);
