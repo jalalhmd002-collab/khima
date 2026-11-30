@@ -53,7 +53,15 @@
       backdrop-filter: blur(4px);
     }
     .modal-backdrop:not(.hidden, [hidden]) { display: flex; }
-    :is(.modal-backdrop, #loginScreen):is(.hidden, [hidden]) { display: none !important; }
+    button, a, [data-tab], [data-action], [data-records-section] { touch-action: manipulation; }
+    :is(.modal-backdrop, [data-modal], #loginScreen, #headerNavDropdown, #globalActionMenu,
+        #citizenBellMenu, #navDropdownServicesMenu, #navDropdownRequestsMenu,
+        #currentScreenDropdown):is(.hidden, [hidden]),
+    body[data-authenticated] > #loginScreen {
+      display: none !important;
+      pointer-events: none !important;
+      visibility: hidden;
+    }
 
     @media screen {
       html { overflow-y: auto; }
@@ -84,7 +92,7 @@
     }
 
     @media screen and (min-width: 768px) {
-      html:has(:is(.modal-backdrop, #loginScreen):not(.hidden, [hidden], .hidden *, [hidden] *)) {
+      html.has-open-modal {
         overflow-y: hidden;
       }
     }
@@ -104,13 +112,6 @@
       html { overscroll-behavior-y: auto; }
       body { touch-action: auto; }
       body > main { min-width: 0; }
-
-      :is(.modal-backdrop, #loginScreen, [data-modal], #headerNavDropdown, #globalActionMenu,
-          #citizenBellMenu, #currentScreenDropdown):is(.hidden, [hidden]),
-      body[data-authenticated] > #loginScreen {
-        display: none !important;
-        pointer-events: none;
-      }
 
       .mobile-filter-toggle {
         display: inline-flex !important;
@@ -191,9 +192,6 @@
     html.dark #recordsNav [aria-pressed="true"] {
       background-color: var(--surface) !important;
       color: var(--text-primary);
-    }
-    @media (width < 768px) {
-      #headerNavDropdown.hidden { display: none !important; }
     }
     @media screen and (min-width: 768px) {
       body { padding-right: 16rem; }
@@ -976,12 +974,12 @@
 
 /* Compact dashboard announcement card. */
 .dashboard-control-grid { display: grid; gap: 1rem; align-items: stretch; }
-.dashboard-control-grid:has(#dashboardCampaignCard:not(.hidden)) .dashboard-heading {
+.dashboard-control-grid.has-announcement-editor .dashboard-heading {
   align-content: center;
   flex-wrap: wrap;
 }
 @media (min-width: 1024px) {
-  .dashboard-control-grid:has(#dashboardCampaignCard:not(.hidden)) {
+  .dashboard-control-grid.has-announcement-editor {
     grid-template-columns: minmax(0, .82fr) minmax(0, 1.4fr);
   }
 }
@@ -1008,19 +1006,19 @@
 }
 .dashboard-campaign-actions button:disabled { opacity: .5; cursor: not-allowed; }
 @media (min-width: 641px) {
-  .dashboard-campaign-fields:has(#clExternalLinkField:not([hidden])) {
+  .dashboard-campaign-fields.has-announcement-link {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
 
 /* Employee Requests uses its own slate theme, including dialogs opened from this view. */
 @media screen {
-  body:has(> main > #tab-approvals:not(.hidden)),
-  body:has(> main > #tab-approvals:not(.hidden)) > main {
+  body.is-approvals-tab,
+  body.is-approvals-tab > main {
     background-color: #0f172a !important;
   }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) {
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) {
     --requests-base: #0f172a;
     --requests-surface: #1e293b;
     --requests-border: #334155;
@@ -1034,49 +1032,49 @@
 
   #tab-approvals { background-color: var(--requests-base); }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where([class*="bg-"], .modal-card, .rounded-xl) {
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where([class*="bg-"], .modal-card, .rounded-xl) {
     background-color: var(--requests-surface) !important;
   }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(th, td, [class*="border-"], [class~="border"],
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(th, td, [class*="border-"], [class~="border"],
     .divide-y > :not([hidden]) ~ :not([hidden])) {
     border-color: var(--requests-border) !important;
   }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where([class*="text-slate-"], [class*="text-rose-"], [class*="text-purple-"],
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where([class*="text-slate-"], [class*="text-rose-"], [class*="text-purple-"],
     [class*="text-sky-"], [class*="text-emerald-"], [class*="text-amber-"]) {
     color: var(--requests-text) !important;
   }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(.text-slate-400, .text-slate-500, .text-slate-600) {
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(.text-slate-400, .text-slate-500, .text-slate-600) {
     color: var(--requests-muted) !important;
   }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(table, tbody, tbody td, span.rounded-full.border, input, select, textarea, option) {
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(table, tbody, tbody td, span.rounded-full.border, input, select, textarea, option) {
     background-color: var(--requests-base) !important;
   }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(thead, thead th, tbody tr.bg-amber-50\/70 td, tbody tr:hover td) {
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(thead, thead th, tbody tr.bg-amber-50\/70 td, tbody tr:hover td) {
     background-color: var(--requests-surface) !important;
   }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(input, select, textarea, option) {
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(input, select, textarea, option) {
     border-color: var(--requests-border) !important;
     color: var(--requests-text) !important;
   }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(input, textarea)::placeholder { color: var(--requests-muted); }
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(input, textarea)::placeholder { color: var(--requests-muted); }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(input, select, textarea, button):focus-visible {
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(input, select, textarea, button):focus-visible {
     outline: 2px solid var(--requests-muted);
     outline-offset: 2px;
   }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(.custom-select-opt:hover, .custom-select-opt.bg-emerald-50\/70) {
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(.custom-select-opt:hover, .custom-select-opt.bg-emerald-50\/70) {
     background-color: var(--requests-base) !important;
   }
 
-  :is(#tab-approvals, body:has(#tab-approvals:not(.hidden)) :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(.custom-select-opt .bg-emerald-600) {
+  :is(#tab-approvals, body.is-approvals-tab :is(#customSelectModal, #confirmDeleteModal, #confirmExportModal, #exitConfirmModal)) :where(.custom-select-opt .bg-emerald-600) {
     background-color: var(--requests-muted) !important;
   }
 }

@@ -575,6 +575,22 @@
       let localEditRevision = 0;
       let stateSaveVersion = 0;
       const STATE_SAVE_VERSION_KEY = 'stateSaveVersion';
+      const BULK_STATE_FALLBACK_KEY = 'app_data_bulkStateFallback';
+      const BULK_STATE_FALLBACK_VERSION_KEY = 'app_data_bulkStateFallbackVersion';
+      const MIRRORED_STATE_KEYS = new Set(['usersList', 'customLookups', 'managerWorkspaces', 'campaignLinks']);
+      const STATE_DATA_KEYS = ['beneficiaries', 'aidRecords', 'workshops', 'aidTemplates', 'trainers', 'needyFamilies', 'donors', 'customLookups', 'pendingRequests', 'selfRegistrations', 'auditLogs', 'usersList', 'managerWorkspaces', 'campaignLinks'];
+
+      async function writeAppDataSnapshot(items, version) {
+        const db = await openOfflineDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('app_data', 'readwrite');
+          const store = tx.objectStore('app_data');
+          items.forEach(([key, value]) => store.put({ key, value }));
+          store.put({ key: STATE_SAVE_VERSION_KEY, value: version });
+          tx.oncomplete = resolve;
+          tx.onabort = () => reject(tx.error);
+        });
+      }
 
       function saveStateToIndexedDB({ queueChanges = false } = {}) {
         stateSavePending = true;
@@ -592,39 +608,16 @@
         const generation = authGeneration;
         capAuditLogs();
         redactOtherPasswordHashes();
-        const items = structuredClone([
-          ['beneficiaries', state.beneficiaries],
-          ['aidRecords', state.aidRecords],
-          ['workshops', state.workshops],
-          ['aidTemplates', state.aidTemplates],
-          ['trainers', state.trainers],
-          ['needyFamilies', state.needyFamilies],
-          ['donors', state.donors],
-          ['customLookups', state.customLookups],
-          ['pendingRequests', state.pendingRequests],
-          ['selfRegistrations', state.selfRegistrations],
-          ['auditLogs', state.auditLogs],
-          ['usersList', state.usersList],
-          ['managerWorkspaces', state.managerWorkspaces],
-          ['campaignLinks', state.campaignLinks]
-        ]);
-        const cloudSnapshot = baseline ? cloudStateRows() : null;
+        const items = structuredClone(STATE_DATA_KEYS.map(key => [key, state[key]]));
+        const cloudSnapshot = baseline ? cloudStateRows(Object.fromEntries(items)) : null;
         const version = stateSaveVersion = Math.max(Date.now(), stateSaveVersion + 1);
-        // Mirror synchronously so an edit in the trailing window survives leaving the page.
-        if (items.map(([key, value]) => lsSetSafe('app_data_' + key, value)).every(Boolean)) {
-          lsSetSafe('app_data_' + STATE_SAVE_VERSION_KEY, version);
-        }
         stateSaveRunning = stateSaveRunning.then(async () => {
           try {
-            const db = await openOfflineDB();
-            await new Promise((resolve, reject) => {
-              const tx = db.transaction('app_data', 'readwrite');
-              const store = tx.objectStore('app_data');
-              items.forEach(([key, value]) => store.put({ key, value }));
-              store.put({ key: STATE_SAVE_VERSION_KEY, value: version });
-              tx.oncomplete = resolve;
-              tx.onabort = () => reject(tx.error);
-            });
+            await writeAppDataSnapshot(items, version);
+            for (const [key, value] of items) {
+              if (MIRRORED_STATE_KEYS.has(key)) lsSetSafe('app_data_' + key, value);
+            }
+            lsSetSafe('app_data_' + STATE_SAVE_VERSION_KEY, version);
           } catch (error) {
             console.warn('Unable to save state to IndexedDB:', error);
           }
@@ -635,13 +628,48 @@
       }
 
       async function loadStateFromIndexedDB() {
-        const keys = ['beneficiaries', 'aidRecords', 'workshops', 'aidTemplates', 'trainers', 'needyFamilies', 'donors', 'customLookups', 'pendingRequests', 'selfRegistrations', 'auditLogs', 'usersList', 'managerWorkspaces', 'campaignLinks'];
         const mirrorVersion = Number(lsGetSafe('app_data_' + STATE_SAVE_VERSION_KEY)) || 0;
         const databaseVersion = Number(await idbGet('app_data', STATE_SAVE_VERSION_KEY, { mirror: false })) || 0;
-        stateSaveVersion = Math.max(mirrorVersion, databaseVersion);
-        const recoverMirror = mirrorVersion > databaseVersion;
-        const vals = await Promise.all([...keys, BELL_MESSAGES_KEY].map(key =>
-          recoverMirror && key !== 'usersList' && key !== BELL_MESSAGES_KEY ? lsGetSafe('app_data_' + key) : idbGet('app_data', key)));
+        const legacyKeys = new Set();
+        try {
+          const storedKeys = new Set(Object.keys(localStorage));
+          for (const key of STATE_DATA_KEYS) {
+            if (!MIRRORED_STATE_KEYS.has(key) && storedKeys.has(LS_PREFIX + 'app_data_' + key)) legacyKeys.add(key);
+          }
+        } catch { /* IndexedDB can still load without access to localStorage. */ }
+        const fallbackVersion = lsGetSafe(BULK_STATE_FALLBACK_VERSION_KEY);
+        const bulkFallback = fallbackVersion > databaseVersion ? lsGetSafe(BULK_STATE_FALLBACK_KEY) : null;
+        const recoverLegacyMirror = legacyKeys.size > 0 && fallbackVersion === null && mirrorVersion > databaseVersion;
+        stateSaveVersion = Math.max(mirrorVersion, databaseVersion, Number(fallbackVersion) || 0);
+        const localRequests = legacyKeys.has('pendingRequests') ? lsGetSafe('app_data_pendingRequests') : null;
+        const vals = await Promise.all([...STATE_DATA_KEYS, BELL_MESSAGES_KEY].map(async key => {
+          if (key === 'usersList' || key === BELL_MESSAGES_KEY) return idbGet('app_data', key);
+          if (bulkFallback?.version === fallbackVersion && bulkFallback.data) {
+            if (Object.hasOwn(bulkFallback.data, key)) return bulkFallback.data[key];
+            if (MIRRORED_STATE_KEYS.has(key)) return lsGetSafe('app_data_' + key) ?? idbGet('app_data', key);
+          }
+          const mirror = MIRRORED_STATE_KEYS.has(key);
+          const legacyValue = () => key === 'pendingRequests' ? localRequests : lsGetSafe('app_data_' + key);
+          if (recoverLegacyMirror && (mirror || legacyKeys.has(key))) {
+            const value = legacyValue();
+            if (value !== null) return value;
+          }
+          const value = await idbGet('app_data', key, { mirror });
+          return value === null && legacyKeys.has(key) ? legacyValue() : value;
+        }));
+        if (legacyKeys.size || fallbackVersion !== null) {
+          try {
+            // Import old browser copies once and clean them up only after IndexedDB commits.
+            const items = STATE_DATA_KEYS.map((key, index) => [key, vals[index]])
+              .filter(([key, value]) => key !== 'usersList' && value !== null);
+            await writeAppDataSnapshot(items, stateSaveVersion);
+            for (const key of legacyKeys) localStorage.removeItem(LS_PREFIX + 'app_data_' + key);
+            localStorage.removeItem(LS_PREFIX + BULK_STATE_FALLBACK_KEY);
+            localStorage.removeItem(LS_PREFIX + BULK_STATE_FALLBACK_VERSION_KEY);
+          } catch (error) {
+            console.warn('Unable to migrate the legacy local cache to IndexedDB:', error);
+          }
+        }
         const [ben, aid, ws, tpl, trn, needy, dnr, lkp, reqs, selfRegs, logs, usrs, mgrWs, campLinks, bellMessages] = vals;
         state.beneficiaries = Array.isArray(ben) ? ben : [];
         state.aidRecords = Array.isArray(aid) ? aid : [];
@@ -654,7 +682,6 @@
         state.pendingRequests = Array.isArray(reqs) ? reqs : [];
         mergeBellMessageRows(state.bellMessages, bellMessages);
         mergeBellMessageRows(state.bellMessages, lsGetSafe('app_data_' + BELL_MESSAGES_KEY));
-        const localRequests = lsGetSafe('app_data_pendingRequests');
         await rememberBellMessages(Array.isArray(localRequests) ? state.pendingRequests.concat(localRequests) : state.pendingRequests);
         state.selfRegistrations = Array.isArray(selfRegs) ? selfRegs : [];
         state.auditLogs = Array.isArray(logs) ? logs : [];
@@ -781,7 +808,10 @@
         }
 
         card.classList.toggle('hidden', !ownerId);
-        document.getElementById('clExternalLinkField').hidden = !allowsLink;
+        card.closest('.dashboard-control-grid').classList.toggle('has-announcement-editor', Boolean(ownerId));
+        const linkField = document.getElementById('clExternalLinkField');
+        linkField.hidden = !allowsLink;
+        linkField.closest('.dashboard-campaign-fields').classList.toggle('has-announcement-link', allowsLink);
         if (!campaignEditor.dirty && !campaignEditor.busy) {
           const item = ownerId ? ownerAnnouncement(ownerId) : null;
           message.value = item?.topicTitle || '';
@@ -1438,12 +1468,13 @@
         } catch (error) { console.warn('Unable to enqueue cloud delete:', error); return false; }
       }
 
-      function cloudStateRows() {
+      function cloudStateRows(snapshot) {
+        const data = snapshot || state;
         const rows = {
-          manager_workspaces: state.managerWorkspaces || [], campaign_links: state.campaignLinks || [], app_users: state.usersList.filter(user => !user.localOnly), beneficiaries: state.beneficiaries || [], aid_records: state.aidRecords || [], workshops: state.workshops || [], needy_families: state.needyFamilies || [], donors: state.donors || [], aid_templates: state.aidTemplates || [], trainers: state.trainers || [], pending_requests: state.pendingRequests || [], self_registrations: state.selfRegistrations || [], audit_logs: state.auditLogs || [], app_settings: [{ key: 'custom_lookups', value: state.customLookups || {} }]
+          manager_workspaces: data.managerWorkspaces || [], campaign_links: data.campaignLinks || [], app_users: data.usersList.filter(user => !user.localOnly), beneficiaries: data.beneficiaries || [], aid_records: data.aidRecords || [], workshops: data.workshops || [], needy_families: data.needyFamilies || [], donors: data.donors || [], aid_templates: data.aidTemplates || [], trainers: data.trainers || [], pending_requests: data.pendingRequests || [], self_registrations: data.selfRegistrations || [], audit_logs: data.auditLogs || [], app_settings: [{ key: 'custom_lookups', value: data.customLookups || {} }]
         };
         rows.beneficiaries = rows.beneficiaries.map(({ isNewlyAdded, pendingDbUpdate, reviewedDbVersions, ...row }) => row);
-        return JSON.parse(JSON.stringify(rows));
+        return snapshot ? rows : structuredClone(rows);
       }
       function cloudPkFor(table, row) { return CLOUD_TABLES[table].pk === 'key' ? 'custom_lookups' : cloudPick(row, CLOUD_TABLES[table].pk, ({ national_id: 'nationalId', id: 'id', manager_id: 'managerId' })[CLOUD_TABLES[table].pk]); }
       async function queueStateDiff(current, generation, fallbackBaseline) {
@@ -1726,15 +1757,24 @@
         }, 30000);
       }
 
+      function syncOpenModalClass() {
+        const authenticated = document.body.hasAttribute('data-authenticated');
+        const selector = authenticated ? '.modal-backdrop:not(.hidden, [hidden])' : '#loginScreen:not(.hidden, [hidden])';
+        const isOpen = Array.from(document.querySelectorAll(selector)).some(el => !el.closest('.hidden, [hidden]'));
+        document.documentElement.classList.toggle('has-open-modal', isOpen);
+      }
+
       function openModal(id) {
         const el = document.getElementById(id);
         if (!el) return;
         el.classList.remove('hidden');
+        syncOpenModalClass();
         el.querySelectorAll('.overflow-y-auto, .overflow-auto').forEach(container => { container.scrollTop = 0; });
       }
       function closeModal(id) {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
+        syncOpenModalClass();
         if (id === 'confirmDeleteModal') state.pendingConfirmAction = null;
         if (id === 'confirmExportModal') state.pendingExportAction = null;
         if (id === 'profileModal') state.viewingProfileId = null;
@@ -1820,7 +1860,7 @@
           panel.classList.toggle('hidden', !selected);
           if (selected && sectionChanged && getResponsiveViewMode() === 'cards') resetToolDrawers(panel, true);
         });
-        recordsSectionRenderers[section]();
+        scheduleActiveTabRender({ resetRecordsPage: true });
       }
 
       function switchTab(tabId) {
@@ -1830,6 +1870,9 @@
         if (!canVisitScreen(tabId)) tabId = 'dashboard';
         const tabChanged = state.currentTab !== tabId;
         state.currentTab = tabId;
+        document.body.classList.toggle('is-approvals-tab', tabId === 'approvals');
+        closeAllHeaderMenus();
+        closeGlobalActionMenu();
         if (tabId !== 'records') rememberActiveScreen();
 
         const theme = TAB_THEMES[tabId] || TAB_THEMES.dashboard;
@@ -1838,10 +1881,9 @@
         header.classList.add(theme.headerBorder);
         document.getElementById('headerIconBox').className = `p-2 rounded-xl border shrink-0 transition-colors cursor-pointer ${theme.iconBg}`;
 
-        document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
         const activeTab = document.getElementById(`tab-${tabId}`);
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.toggle('hidden', el !== activeTab));
         if (activeTab) {
-          activeTab.classList.remove('hidden');
           if (tabChanged && getResponsiveViewMode() === 'cards') resetToolDrawers(activeTab, true);
         }
 
@@ -1902,7 +1944,7 @@
         }
 
         if (tabId === 'records') showRecordsSection(legacySection || state.recordsSection);
-        else renderActiveTab();
+        else scheduleActiveTabRender();
       }
 
 
@@ -2228,7 +2270,24 @@
         updatePendingBadges();
       }
 
-      function renderActiveTab() {
+      let activeTabRenderFrame = null;
+      let resetRecordsPageOnRender = false;
+
+      function scheduleActiveTabRender({ resetRecordsPage = false } = {}) {
+        resetRecordsPageOnRender ||= resetRecordsPage;
+        if (activeTabRenderFrame !== null) return;
+        // Give the browser a paint with the newly visible tab before rebuilding its content.
+        activeTabRenderFrame = requestAnimationFrame(() => {
+          activeTabRenderFrame = requestAnimationFrame(() => {
+            activeTabRenderFrame = null;
+            const keepRecordsPage = !resetRecordsPageOnRender;
+            resetRecordsPageOnRender = false;
+            if (document.body.hasAttribute('data-authenticated')) renderActiveTab(keepRecordsPage);
+          });
+        });
+      }
+
+      function renderActiveTab(keepRecordsPage = true) {
         switch (state.currentTab) {
           case 'dashboard': renderDashboard(); renderCampaignLinksView(); break;
           case 'beneficiaries': syncCreatorFilterDropdown(); renderBeneficiaries(); break;
@@ -2240,7 +2299,7 @@
           case 'addons': renderAddons(); break;
           case 'self-registrations': renderSelfRegistrationsView(); break;
           case 'approvals': renderApprovalsView(); break;
-          case 'records': recordsSectionRenderers[state.recordsSection]?.(true); break;
+          case 'records': recordsSectionRenderers[state.recordsSection]?.(keepRecordsPage); break;
           case 'my-requests': renderMyRequestsView(); break;
           case 'users': renderUsersView(); break;
           case 'backup': void refreshCloudStatus(); break;
@@ -2249,7 +2308,7 @@
 
       function refreshAllViews() {
         updatePendingBadges();
-        renderActiveTab();
+        scheduleActiveTabRender();
         const picker = document.getElementById('selfRegPickerModal');
         if (picker && !picker.classList.contains('hidden') && canUseSelfRegPicker()) renderSelfRegPicker();
       }
@@ -2483,6 +2542,7 @@
         document.getElementById('loginForm').reset();
         syncAllDynamicDropdowns();
         document.body.setAttribute('data-authenticated', '');
+        syncOpenModalClass();
         updateRoleUI();
         applyResponsiveViewModes(false);
         state.recordsSection = 'admin-actions';
@@ -2516,8 +2576,13 @@
         cloudTablesChanged.clear();
         cloudClient = null;
         cloudStateBaseline = null;
+        closeAllHeaderMenus();
         closeGlobalActionMenu();
+        if (activeTabRenderFrame !== null) cancelAnimationFrame(activeTabRenderFrame);
+        activeTabRenderFrame = null;
+        resetRecordsPageOnRender = false;
         document.querySelectorAll('[data-modal]').forEach(modal => closeModal(modal.id));
+        syncOpenModalClass();
         resetInitialPasswordForm();
         document.getElementById('loginForm').reset();
         document.getElementById('loginErrorMsg').classList.add('hidden');
@@ -6144,16 +6209,33 @@
       }
 
       // ---------- Events ----------
+      const desktopSidebar = window.matchMedia('(min-width: 768px)');
+
+      function resetHeaderNavigation() {
+        document.getElementById('headerNavDropdown')?.classList.toggle('hidden', !desktopSidebar.matches);
+        document.getElementById('headerIconBox')?.setAttribute('aria-expanded', 'false');
+      }
+
+      function closeMobileHeaderDropdown() {
+        if (!desktopSidebar.matches) resetHeaderNavigation();
+      }
+
+      function closeAllHeaderMenus(exceptMenuId = null) {
+        if (exceptMenuId !== 'headerNavDropdown') closeMobileHeaderDropdown();
+        [
+          ['navDropdownServicesMenu', 'navDropdownServicesBtn'],
+          ['navDropdownRequestsMenu', 'navDropdownRequestsBtn'],
+          ['citizenBellMenu', 'citizenBellBtn']
+        ].forEach(([menuId, btnId]) => {
+          if (menuId === exceptMenuId) return;
+          document.getElementById(menuId)?.classList.add('hidden');
+          document.getElementById(btnId)?.setAttribute('aria-expanded', 'false');
+        });
+      }
+
       function bindEvents() {
-        const desktopSidebar = window.matchMedia('(min-width: 768px)');
-        const resetMobileHeaderDropdown = () => {
-          document.getElementById('headerNavDropdown')?.classList.add('hidden');
-          document.getElementById('headerIconBox')?.setAttribute('aria-expanded', 'false');
-        };
-        const closeMobileHeaderDropdown = () => {
-          if (!desktopSidebar.matches) resetMobileHeaderDropdown();
-        };
-        desktopSidebar.addEventListener('change', resetMobileHeaderDropdown);
+        resetHeaderNavigation();
+        desktopSidebar.addEventListener('change', resetHeaderNavigation);
         document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
           if (typeof window.__tamkeenToggleTheme === 'function') {
             const mode = window.__tamkeenToggleTheme();
@@ -6194,19 +6276,6 @@
             document.getElementById('beneficiariesTableWrapper')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             return;
           }
-
-          const closeAllHeaderMenus = (exceptMenuId = null) => {
-            if (exceptMenuId !== 'headerNavDropdown') closeMobileHeaderDropdown();
-            [
-              ['navDropdownServicesMenu', 'navDropdownServicesBtn'],
-              ['navDropdownRequestsMenu', 'navDropdownRequestsBtn'],
-              ['citizenBellMenu', 'citizenBellBtn']
-            ].forEach(([menuId, btnId]) => {
-              if (menuId === exceptMenuId) return;
-              document.getElementById(menuId)?.classList.add('hidden');
-              document.getElementById(btnId)?.setAttribute('aria-expanded', 'false');
-            });
-          };
 
           const citizenBellToggle = e.target.closest('#citizenBellBtn');
           if (citizenBellToggle && (canManageCitizenRequests() || state.currentUser?.role === 'employee')) {
@@ -6271,7 +6340,6 @@
           }
           const tabBtn = e.target.closest('[data-tab]');
           if (tabBtn) {
-            closeAllHeaderMenus();
             switchTab(tabBtn.dataset.tab);
             return;
           }
@@ -7865,6 +7933,7 @@
 
       if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
       window.addEventListener('DOMContentLoaded', async () => {
+        syncOpenModalClass();
         window.scrollTo(0, 0);
         updatePwaInstallVisibility();
         const backGuardState = { appBackGuard: true };
