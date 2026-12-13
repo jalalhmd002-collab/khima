@@ -1854,16 +1854,16 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       }
 
       // Registrant import and export
-      const citizenSpreadsheetColumns = {
+      const citizenSpreadsheetColumns = Object.entries({
         nationalId: 'رقم الهوية', fullName: 'الاسم', requestType: 'نوع الطلب',
         phone: 'الهاتف', whatsapp: 'الواتساب', dob: 'تاريخ الميلاد',
         maritalStatus: 'الحالة الاجتماعية', spouse: 'بيانات الزوج/ة',
         familyCount: 'عدد أفراد الأسرة', familyMembers: 'أفراد الأسرة',
         address: 'العنوان', healthStatus: 'الوضع الصحي', notes: 'ملاحظات', createdAt: 'تاريخ التسجيل'
-      };
+      });
 
       function exportSelfRegExcel(list) {
-        const headers = Object.values(citizenSpreadsheetColumns);
+        const headers = citizenSpreadsheetColumns.map(([, label]) => label);
         const rows = list.map(r => {
           const membersStr = Array.isArray(r.familyMembers) && r.familyMembers.length
             ? r.familyMembers.map(formatFamilyMemberText).join(' | ')
@@ -1877,7 +1877,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           const reqTypeLabel = (r.requestType || r.request_type) === 'update' ? 'تعديل' : 'جديد';
           const healthFull = [r.healthStatus, r.healthDetails].filter(Boolean).join(' - ');
           const values = { ...r, requestType: reqTypeLabel, spouse: spouseStr, familyMembers: membersStr, healthStatus: healthFull };
-          return Object.keys(citizenSpreadsheetColumns).map(key => values[key] ?? '');
+          return citizenSpreadsheetColumns.map(([key]) => values[key] ?? '');
         });
         shared.adminData.downloadNativeExcel(headers, rows, `طلبات_التسجيل_الذاتي_${todayISO()}`, 'طلبات التسجيل الذاتي');
         showToast('تم تصدير كشف طلبات التسجيل الذاتي الكامل (.xlsx)');
@@ -1890,9 +1890,21 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         return Number.isFinite(date.getTime()) && date.toISOString().startsWith(iso) ? iso : '';
       }
 
+      function citizenImportFamilyCount(data, familyMembers) {
+        // Only accept whole decimal counts that fit a database integer.
+        const count = /^\d+(?:[.٫]0+)?$/.test(data.familyCount)
+          ? Number(data.familyCount.replace('٫', '.')) : NaN;
+        if (Number.isInteger(count) && count > 0 && count <= 2147483647) return count;
+
+        // The citizen form stores the applicant and spouse separately from dependents.
+        const hasSpouse = ['متزوج/متزوجة', 'متزوج', 'متزوجة'].includes(data.maritalStatus) ||
+          /(?:^|\|)\s*(?:الاسم|الهوية|الميلاد|الهاتف):\s*[^\s|]/.test(data.spouse);
+        return 1 + Number(hasSpouse) + familyMembers.length;
+      }
+
       function parseCitizenImportRows(sheet, managerId) {
         const [headers = [], ...body] = sheet;
-        const columns = Object.entries(citizenSpreadsheetColumns);
+        const columns = citizenSpreadsheetColumns;
         if (headers.length !== columns.length || columns.some(([, label], index) =>
           String(headers[index] ?? '').replace(/^\uFEFF/, '') !== label) ||
           body.some(row => row.slice(columns.length).some(cell => String(cell ?? '').trim()))) {
@@ -1914,7 +1926,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           const created = data.createdAt;
           const createdDate = citizenImportDate(created);
           const createdTime = /^\d{4}-\d{2}-\d{2}[T ]/.test(created) ? Date.parse(created) : NaN;
-          const familyMembers = data.familyMembers.split(/\s*\|\s*/).filter(Boolean).map(value => {
+          const familyMembers = data.familyMembers.split(/\s*\|\s*/).filter(value => value && value !== '-').map(value => {
             const formatted = /^(.*?) \((.+)\)$/.exec(value);
             if (!formatted) return { full_name: value };
             const details = formatted[2].split(' - ');
@@ -1937,6 +1949,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
             spouseNationalId: spouse('الهوية:'),
             spouseDob: citizenImportDate(spouse('الميلاد:')),
             spousePhone: spouse('الهاتف:'),
+            familyCount: citizenImportFamilyCount(data, familyMembers),
             familyMembers, healthStatus, healthDetails: healthDetails.join(' - '),
             createdAt: Number.isFinite(createdTime) ? new Date(createdTime).toISOString() : (createdDate || now),
             updatedAt: now
@@ -1964,11 +1977,9 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         for (const [field, columns] of Object.entries(citizenImportFields)) {
           const value = incoming[field];
           if (citizenImportValueIsEmpty(value) || !citizenImportValueIsEmpty(existing[field])) continue;
-          const count = field === 'familyCount' ? readFamilyCount(incoming) : null;
-          if (field === 'familyCount' && (!Number.isInteger(count) || count < 0)) continue;
           for (const column of columns) {
             if (Object.hasOwn(current, column) && citizenImportValueIsEmpty(current[column])) {
-              patch[column] = field === 'familyCount' ? count : value;
+              patch[column] = value;
             }
           }
         }
