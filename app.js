@@ -2809,7 +2809,7 @@
         normalizeChildrenArr, nowDateTimeEn, openConfirmModal, openModal, persistAll, printModalCard,
         readFamilyCount, recordAuditLog, refreshAllViews, rememberBellMessages, renderDashboard, renderManagerBadge, renderPagedMarkup,
         renderThreeDotsBtn, saveStateToIndexedDB, showToast, switchTab, syncFromCloud, syncRecordToCloud,
-        toEnDigits, todayISO,
+        toCloudRow, toEnDigits, todayISO, writeFamilyCountCompatible,
         get adminData() { return adminData; },
         get authGeneration() { return authGeneration; },
         get citizenNotifications() { return citizenNotifications; },

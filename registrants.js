@@ -10,7 +10,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         normalizeChildrenArr, nowDateTimeEn, openConfirmModal, openModal, persistAll, printModalCard,
         readFamilyCount, recordAuditLog, refreshAllViews, rememberBellMessages, renderDashboard, renderManagerBadge, renderPagedMarkup,
         renderThreeDotsBtn, saveStateToIndexedDB, showToast, switchTab, syncFromCloud, syncRecordToCloud,
-        toEnDigits, todayISO,
+        toCloudRow, toEnDigits, todayISO, writeFamilyCountCompatible,
       } = shared;
 
       // Duplicate prevention
@@ -1854,19 +1854,16 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       }
 
       // Registrant import and export
+      const citizenSpreadsheetColumns = {
+        nationalId: 'رقم الهوية', fullName: 'الاسم', requestType: 'نوع الطلب',
+        phone: 'الهاتف', whatsapp: 'الواتساب', dob: 'تاريخ الميلاد',
+        maritalStatus: 'الحالة الاجتماعية', spouse: 'بيانات الزوج/ة',
+        familyCount: 'عدد أفراد الأسرة', familyMembers: 'أفراد الأسرة',
+        address: 'العنوان', healthStatus: 'الوضع الصحي', notes: 'ملاحظات', createdAt: 'تاريخ التسجيل'
+      };
+
       function exportSelfRegExcel(list) {
-        const statusLabels = {
-          pending: 'قيد الانتظار',
-          approved: 'مقبول',
-          rejected: 'مرفوض',
-          transferred: 'تم الترحيل للمسجلين'
-        };
-        const headers = [
-          'رقم الهوية', 'الاسم', 'نوع الطلب', 'الهاتف', 'الواتساب', 'تاريخ الميلاد',
-          'الحالة الاجتماعية', 'بيانات الزوج/ة',
-          'عدد أفراد الأسرة', 'أفراد الأسرة',
-          'العنوان', 'الوضع الصحي', 'ملاحظات', 'حالة الطلب', 'تاريخ التسجيل'
-        ];
+        const headers = Object.values(citizenSpreadsheetColumns);
         const rows = list.map(r => {
           const membersStr = Array.isArray(r.familyMembers) && r.familyMembers.length
             ? r.familyMembers.map(formatFamilyMemberText).join(' | ')
@@ -1879,16 +1876,194 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           ].filter(Boolean).join(' | ');
           const reqTypeLabel = (r.requestType || r.request_type) === 'update' ? 'تعديل' : 'جديد';
           const healthFull = [r.healthStatus, r.healthDetails].filter(Boolean).join(' - ');
-          const statusLabel = statusLabels[r.status] || statusLabels.pending;
-          return [
-            r.nationalId || '', r.fullName || '', reqTypeLabel, r.phone || '', r.whatsapp || '', r.dob || '',
-            r.maritalStatus || '', spouseStr,
-            r.familyCount ?? '', membersStr,
-            r.address || '', healthFull, r.notes || '', statusLabel, r.createdAt || ''
-          ];
+          const values = { ...r, requestType: reqTypeLabel, spouse: spouseStr, familyMembers: membersStr, healthStatus: healthFull };
+          return Object.keys(citizenSpreadsheetColumns).map(key => values[key] ?? '');
         });
         shared.adminData.downloadNativeExcel(headers, rows, `طلبات_التسجيل_الذاتي_${todayISO()}`, 'طلبات التسجيل الذاتي');
         showToast('تم تصدير كشف طلبات التسجيل الذاتي الكامل (.xlsx)');
+      }
+
+      function citizenImportDate(value) {
+        const dmy = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(value);
+        const iso = formatIsoDate(dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : value);
+        const date = new Date(iso);
+        return Number.isFinite(date.getTime()) && date.toISOString().startsWith(iso) ? iso : '';
+      }
+
+      function parseCitizenImportRows(sheet, managerId) {
+        const [headers = [], ...body] = sheet;
+        const columns = Object.entries(citizenSpreadsheetColumns);
+        if (headers.length !== columns.length || columns.some(([, label], index) =>
+          String(headers[index] ?? '').replace(/^\uFEFF/, '') !== label) ||
+          body.some(row => row.slice(columns.length).some(cell => String(cell ?? '').trim()))) {
+          throw new Error('تنسيق الملف لا يطابق كشف بيانات المواطنين. صدّر الكشف من هذه الشاشة وعدّل البيانات مع إبقاء أسماء الأعمدة وترتيبها كما هي.');
+        }
+        const records = new Map();
+        let skipped = 0;
+        for (const row of body) {
+          if (!row.some(cell => String(cell ?? '').trim())) continue;
+          const data = Object.fromEntries(columns.map(([key], index) => [key, toEnDigits(row[index] ?? '').trim()]));
+          data.nationalId = data.nationalId.replace(/\s+/g, '');
+          if (!/^\d{5,}$/.test(data.nationalId) || records.has(data.nationalId)) {
+            skipped++;
+            continue;
+          }
+          const parts = data.spouse.split(/\s*\|\s*/);
+          const spouse = label => parts.find(part => part.startsWith(label))?.slice(label.length).trim() || '';
+          const [healthStatus, ...healthDetails] = data.healthStatus.split(' - ');
+          const created = data.createdAt;
+          const createdDate = citizenImportDate(created);
+          const createdTime = /^\d{4}-\d{2}-\d{2}[T ]/.test(created) ? Date.parse(created) : NaN;
+          const familyMembers = data.familyMembers.split(/\s*\|\s*/).filter(Boolean).map(value => {
+            const formatted = /^(.*?) \((.+)\)$/.exec(value);
+            if (!formatted) return { full_name: value };
+            const details = formatted[2].split(' - ');
+            const member = { full_name: formatted[1] };
+            const other = [];
+            for (const detail of details) {
+              if (detail.startsWith('هوية:')) member.national_id = detail.slice(5).trim();
+              else if (detail.startsWith('العمر:')) member.age = detail.slice(6).trim();
+              else if (citizenImportDate(detail)) member.dob = citizenImportDate(detail);
+              else other.push(detail);
+            }
+            if (other.length) member.relation = other.join(' - ');
+            return member;
+          });
+          const now = new Date().toISOString();
+          records.set(data.nationalId, {
+            ...data, managerId, status: 'pending', requestType: data.requestType === 'تعديل' ? 'update' : 'new',
+            dob: citizenImportDate(data.dob),
+            spouseName: spouse('الاسم:'),
+            spouseNationalId: spouse('الهوية:'),
+            spouseDob: citizenImportDate(spouse('الميلاد:')),
+            spousePhone: spouse('الهاتف:'),
+            familyMembers, healthStatus, healthDetails: healthDetails.join(' - '),
+            createdAt: Number.isFinite(createdTime) ? new Date(createdTime).toISOString() : (createdDate || now),
+            updatedAt: now
+          });
+        }
+        return { rows: [...records.values()], skipped };
+      }
+
+      const citizenImportFields = {
+        fullName: ['full_name'], phone: ['phone'], whatsapp: ['whatsapp', 'whatsapp_number'],
+        dob: ['dob', 'birth_date'], maritalStatus: ['marital_status'], familyCount: ['family_count', 'family_size'],
+        address: ['address'], healthStatus: ['health_status'], healthDetails: ['health_details'], notes: ['notes'],
+        spouseName: ['spouse_name'], spouseNationalId: ['spouse_national_id', 'spouse_id'],
+        spouseDob: ['spouse_dob'], spousePhone: ['spouse_phone'], familyMembers: ['family_members']
+      };
+
+      function citizenImportValueIsEmpty(value) {
+        return value == null || (typeof value === 'string' && !value.trim()) ||
+          (Array.isArray(value) && !value.length);
+      }
+
+      async function fillMissingCitizenImportFields(client, current, incoming) {
+        const existing = fromCloudRow('self_registrations', current);
+        const patch = {};
+        for (const [field, columns] of Object.entries(citizenImportFields)) {
+          const value = incoming[field];
+          if (citizenImportValueIsEmpty(value) || !citizenImportValueIsEmpty(existing[field])) continue;
+          const count = field === 'familyCount' ? readFamilyCount(incoming) : null;
+          if (field === 'familyCount' && (!Number.isInteger(count) || count < 0)) continue;
+          for (const column of columns) {
+            if (Object.hasOwn(current, column) && citizenImportValueIsEmpty(current[column])) {
+              patch[column] = field === 'familyCount' ? count : value;
+            }
+          }
+        }
+        if (!Object.keys(patch).length) return null;
+        const versioned = Object.hasOwn(current, 'updated_at');
+        if (versioned) patch.updated_at = new Date().toISOString();
+        let update = client.from('self_registrations').update(patch)
+          .eq('manager_id', incoming.managerId).eq('national_id', incoming.nationalId);
+        // Keep fields empty through the write so a concurrent edit cannot be overwritten.
+        for (const key of Object.keys(patch)) {
+          const previous = current[key];
+          update = previous == null ? update.is(key, null) :
+            Array.isArray(previous) ? update.filter(key, 'eq', JSON.stringify(previous)) : update.eq(key, previous);
+        }
+        const { data, error } = await update.select('*').maybeSingle();
+        if (error) throw error;
+        return data;
+      }
+
+      async function importSelfRegExcel(file) {
+        if (!canManageCitizenRequests()) return;
+        const client = shared.cloudClient;
+        if (!client || !navigator.onLine) { showToast('يلزم الاتصال بقاعدة البيانات لاستيراد بيانات المواطنين.', false); return; }
+        if (!/\.(xlsx|xls|csv)$/i.test(file.name)) { showToast('اختر ملف إكسل أو CSV صالحاً.', false); return; }
+        if (!/\.csv$/i.test(file.name) && !window.XLSX) { showToast('مكتبة إكسل غير متاحة حالياً. أعد تحميل الصفحة وحاول مجدداً.', false); return; }
+        const button = document.getElementById('importSelfRegExcelBtn');
+        if (button.disabled) return;
+        const generation = shared.authGeneration;
+        const managerId = getActiveManagerId();
+        const isCurrent = () => generation === shared.authGeneration && managerId === getActiveManagerId() && canManageCitizenRequests();
+        button.disabled = true;
+        let imported = 0, updated = 0, skipped = 0;
+        const acceptSavedRows = (data, action) => {
+          const saved = data.map(row => fromCloudRow('self_registrations', row));
+          const savedKeys = new Set(saved.map(selfRegPickerKey));
+          state.selfRegistrations = [...saved, ...state.selfRegistrations.filter(row => !savedKeys.has(selfRegPickerKey(row)))];
+          const baseline = shared.cloudStateBaseline?.self_registrations;
+          if (baseline) shared.cloudStateBaseline.self_registrations = [...structuredClone(saved), ...baseline.filter(row => !savedKeys.has(selfRegPickerKey(row)))];
+          // Save each committed change locally even if a later request fails.
+          recordAuditLog(action, 'self_registrations', managerId, `حفظ ${saved.length} سجل مواطن من إكسل`);
+          refreshAllViews();
+        };
+        try {
+          const parsed = parseCitizenImportRows(await readSpreadsheetFileToRows(file, { dateNF: 'yyyy-mm-dd', csvDelimiter: ',' }), managerId);
+          const { rows } = parsed;
+          skipped = parsed.skipped;
+          if (!isCurrent()) return;
+          if (!rows.length) { showToast('لا توجد صفوف صالحة للاستيراد.', false); return; }
+          const existing = new Map();
+          for (let start = 0; start < rows.length; start += 100) {
+            const { data, error } = await client.from('self_registrations').select('*')
+              .eq('manager_id', managerId).in('national_id', rows.slice(start, start + 100).map(row => row.nationalId));
+            if (!isCurrent()) return;
+            if (error) throw error;
+            for (const row of data) existing.set(toEnDigits(row.national_id).trim(), row);
+          }
+          const candidates = rows.filter(row => !existing.has(row.nationalId) && row.fullName);
+          const statuses = await checkRegistrantRows(candidates);
+          if (!isCurrent()) return;
+          const eligible = candidates.filter(row => statuses.get(selfRegPickerKey(row)) === 'new');
+          skipped += rows.length - existing.size - eligible.length;
+          for (const row of rows) {
+            const current = existing.get(row.nationalId);
+            if (!current) continue;
+            const saved = await fillMissingCitizenImportFields(client, current, row);
+            if (!isCurrent()) return;
+            if (saved) {
+              updated++;
+              acceptSavedRows([saved], 'تعديل');
+            } else skipped++;
+          }
+          const payload = eligible.map(row => {
+            const { id, ...fields } = toCloudRow('self_registrations', row);
+            return { ...fields, manager_id: managerId, created_at: row.createdAt };
+          });
+          for (let start = 0; start < payload.length; start += 100) {
+            if (!isCurrent()) return;
+            const { data, error } = await writeFamilyCountCompatible('self_registrations', payload.slice(start, start + 100),
+              batch => client.from('self_registrations').insert(batch).select('*'));
+            if (!isCurrent()) return;
+            if (error) throw error;
+            imported += data.length;
+            acceptSavedRows(data, 'إضافة');
+          }
+          const groupConflict = [...statuses.values()].includes('duplicate_group');
+          showToast(`تمت إضافة ${imported} سجل جديد، واستكمال ${updated} سجل، وتجاوز ${skipped} صف بلا تغيير.${groupConflict ? ' ' + DUPLICATE_GROUP_MESSAGE : ''}`, imported + updated > 0);
+        } catch (error) {
+          if (isCurrent()) {
+            const reason = error.code === '23505' ? registrationConflictMessage(error.message === DUPLICATE_GROUP_MESSAGE ? 'duplicate_group' : 'registration_here') :
+              error instanceof Error ? error.message : 'تعذر حفظ البيانات في قاعدة البيانات.';
+            showToast(`تمت إضافة ${imported} سجل واستكمال ${updated} سجل قبل توقف الاستيراد. ${reason}`, false);
+          }
+        } finally {
+          button.disabled = false;
+        }
       }
 
       async function applyPickerExcelRows(parsedRows) {
@@ -1933,7 +2108,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         result.push(current.trim()); return result;
       }
 
-      function readSpreadsheetFileToRows(file) {
+      function readSpreadsheetFileToRows(file, { csvDelimiter, ...workbookOptions } = {}) {
         return new Promise((resolve, reject) => {
           const name = file.name.toLowerCase();
           if ((name.endsWith('.xlsx') || name.endsWith('.xls')) && typeof window.XLSX !== 'undefined') {
@@ -1941,7 +2116,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
             reader.onerror = () => reject(new Error('فشل قراءة الملف'));
             reader.onload = (evt) => {
               try {
-                const wb = window.XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+                const wb = window.XLSX.read(new Uint8Array(evt.target.result), { type: 'array', ...workbookOptions });
                 resolve(window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }));
               } catch (err) { reject(err); }
             };
@@ -1950,8 +2125,23 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
             const reader = new FileReader();
             reader.onerror = () => reject(new Error('فشل قراءة الملف'));
             reader.onload = (evt) => {
-              const lines = String(evt.target.result).split(/\r?\n/).filter(l => l.trim().length > 0);
-              resolve(lines.map(l => l.includes('\t') ? splitDelimitedLine(l, '\t') : l.includes(',') ? splitDelimitedLine(l, ',') : l.includes(';') ? splitDelimitedLine(l, ';') : l.trim().split(/\s{2,}/)));
+              const lines = String(evt.target.result).split(/\r?\n/);
+              if (csvDelimiter) {
+                const rows = [];
+                let pending = [], inQuotes = false;
+                for (const line of lines) {
+                  pending.push(line);
+                  if ((line.match(/"/g)?.length || 0) % 2) inQuotes = !inQuotes;
+                  if (!inQuotes) {
+                    rows.push(splitDelimitedLine(pending.join('\n'), csvDelimiter));
+                    pending = [];
+                  }
+                }
+                if (inQuotes) reject(new Error('الملف يحتوي على خلية CSV غير مكتملة.'));
+                else resolve(rows);
+                return;
+              }
+              resolve(lines.filter(l => l.trim()).map(l => l.includes('\t') ? splitDelimitedLine(l, '\t') : l.includes(',') ? splitDelimitedLine(l, ',') : l.includes(';') ? splitDelimitedLine(l, ';') : l.trim().split(/\s{2,}/)));
             };
             reader.readAsText(file);
           }
@@ -2580,6 +2770,15 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         });
         document.getElementById('bulkPasteTextarea').addEventListener('input', parseBulkInput);
         document.getElementById('bulkConfirmBtn').addEventListener('click', executeBulkImport);
+        const selfRegExcelInput = document.getElementById('selfRegExcelInput');
+        document.getElementById('importSelfRegExcelBtn').addEventListener('click', () => {
+          if (canManageCitizenRequests()) selfRegExcelInput.click();
+        });
+        selfRegExcelInput.addEventListener('change', () => {
+          const file = selfRegExcelInput.files[0];
+          selfRegExcelInput.value = '';
+          if (file) void importSelfRegExcel(file);
+        });
         document.getElementById('exportSelfRegExcelBtn')?.addEventListener('click', () => {
           const list = getFilteredSelfRegistrations();
           if (!list.length) { showToast('لا توجد طلبات لتصديرها!', false); return; }
