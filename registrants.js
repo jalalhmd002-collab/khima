@@ -10,7 +10,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         normalizeChildrenArr, nowDateTimeEn, openConfirmModal, openModal, persistAll, printModalCard,
         readFamilyCount, recordAuditLog, refreshAllViews, rememberBellMessages, renderDashboard, renderManagerBadge, renderPagedMarkup,
         renderThreeDotsBtn, saveStateToIndexedDB, showToast, switchTab, syncFromCloud, syncRecordToCloud,
-        toCloudRow, toEnDigits, todayISO, writeFamilyCountCompatible,
+        toEnDigits, todayISO,
       } = shared;
 
       // Duplicate prevention
@@ -1967,45 +1967,73 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         return { rows: [...records.values()], skipped };
       }
 
-      const citizenImportFields = {
-        fullName: ['full_name'], phone: ['phone'], whatsapp: ['whatsapp', 'whatsapp_number'],
-        dob: ['dob', 'birth_date'], maritalStatus: ['marital_status'], familyCount: ['family_count', 'family_size'],
-        address: ['address'], healthStatus: ['health_status'], healthDetails: ['health_details'], notes: ['notes'],
-        spouseName: ['spouse_name'], spouseNationalId: ['spouse_national_id', 'spouse_id'],
-        spouseDob: ['spouse_dob'], spousePhone: ['spouse_phone'], familyMembers: ['family_members']
-      };
+      // Only these spreadsheet fields are writable in self_registrations.
+      const citizenImportFields = Object.entries({
+        fullName: 'full_name', phone: 'phone', whatsapp: 'whatsapp', dob: 'dob',
+        maritalStatus: 'marital_status', familyCount: 'family_size', address: 'address',
+        healthStatus: 'health_status', healthDetails: 'health_details', notes: 'notes',
+        spouseName: 'spouse_name', spouseNationalId: 'spouse_id', spouseDob: 'spouse_dob',
+        familyMembers: 'family_members'
+      });
+
+      function citizenImportInsert(row) {
+        const fields = Object.fromEntries(citizenImportFields.map(([field, column]) => [column, row[field]]));
+        return {
+          ...fields, dob: row.dob || null, spouse_dob: row.spouseDob || null,
+          manager_id: row.managerId, national_id: row.nationalId,
+          request_type: row.requestType, status: 'pending',
+          created_at: row.createdAt, updated_at: row.updatedAt
+        };
+      }
+
+      async function saveCitizenImport(rows, write, { missing, isCurrent }) {
+        // Each retry removes one additional column from every row in this import.
+        while (isCurrent()) {
+          const batch = rows.map(row => Object.fromEntries(
+            Object.entries(row).filter(([key]) => !missing.has(key))
+          ));
+          const { data, error } = await write(batch);
+          if (!error) return data;
+          if (error.code !== 'PGRST204') throw error;
+          const column = /could not find the ['"]([a-z_][a-z0-9_]*)['"] column of ['"]self_registrations['"]/i.exec(error.message)?.[1];
+          // Never lose the workspace or identity, or retry an unrelated error.
+          if (!column || ['manager_id', 'national_id'].includes(column) ||
+              !batch.some(row => Object.hasOwn(row, column))) throw error;
+          missing.add(column);
+        }
+        return null;
+      }
 
       function citizenImportValueIsEmpty(value) {
         return value == null || (typeof value === 'string' && !value.trim()) ||
           (Array.isArray(value) && !value.length);
       }
 
-      async function fillMissingCitizenImportFields(client, current, incoming) {
+      async function fillMissingCitizenImportFields(client, current, incoming, context) {
         const existing = fromCloudRow('self_registrations', current);
         const patch = {};
-        for (const [field, columns] of Object.entries(citizenImportFields)) {
+        for (const [field, column] of citizenImportFields) {
           const value = incoming[field];
           if (citizenImportValueIsEmpty(value) || !citizenImportValueIsEmpty(existing[field])) continue;
-          for (const column of columns) {
-            if (Object.hasOwn(current, column) && citizenImportValueIsEmpty(current[column])) {
-              patch[column] = value;
-            }
+          if (Object.hasOwn(current, column) && citizenImportValueIsEmpty(current[column])) {
+            patch[column] = value;
           }
         }
         if (!Object.keys(patch).length) return null;
         const versioned = Object.hasOwn(current, 'updated_at');
         if (versioned) patch.updated_at = new Date().toISOString();
-        let update = client.from('self_registrations').update(patch)
-          .eq('manager_id', incoming.managerId).eq('national_id', incoming.nationalId);
-        // Keep fields empty through the write so a concurrent edit cannot be overwritten.
-        for (const key of Object.keys(patch)) {
-          const previous = current[key];
-          update = previous == null ? update.is(key, null) :
-            Array.isArray(previous) ? update.filter(key, 'eq', JSON.stringify(previous)) : update.eq(key, previous);
-        }
-        const { data, error } = await update.select('*').maybeSingle();
-        if (error) throw error;
-        return data;
+        return saveCitizenImport([patch], ([fields]) => {
+          if (!Object.keys(fields).some(key => key !== 'updated_at')) return { data: null };
+          let update = client.from('self_registrations').update(fields)
+            .eq('manager_id', incoming.managerId).eq('national_id', incoming.nationalId);
+          // Rebuild the concurrency guards for the remaining columns on every attempt.
+          for (const key of Object.keys(fields)) {
+            const previous = current[key];
+            update = previous == null ? update.is(key, null) :
+              Array.isArray(previous) ? update.filter(key, 'eq', JSON.stringify(previous)) : update.eq(key, previous);
+          }
+          return update.select('*').maybeSingle();
+        }, context);
       }
 
       async function importSelfRegExcel(file) {
@@ -2019,6 +2047,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         const generation = shared.authGeneration;
         const managerId = getActiveManagerId();
         const isCurrent = () => generation === shared.authGeneration && managerId === getActiveManagerId() && canManageCitizenRequests();
+        const context = { missing: new Set(), isCurrent };
         button.disabled = true;
         let imported = 0, updated = 0, skipped = 0;
         const acceptSavedRows = (data, action) => {
@@ -2053,28 +2082,25 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           for (const row of rows) {
             const current = existing.get(row.nationalId);
             if (!current) continue;
-            const saved = await fillMissingCitizenImportFields(client, current, row);
+            const saved = await fillMissingCitizenImportFields(client, current, row, context);
             if (!isCurrent()) return;
             if (saved) {
               updated++;
               acceptSavedRows([saved], 'تعديل');
             } else skipped++;
           }
-          const payload = eligible.map(row => {
-            const { id, ...fields } = toCloudRow('self_registrations', row);
-            return { ...fields, manager_id: managerId, created_at: row.createdAt };
-          });
-          for (let start = 0; start < payload.length; start += 100) {
+          for (let start = 0; start < eligible.length; start += 100) {
             if (!isCurrent()) return;
-            const { data, error } = await writeFamilyCountCompatible('self_registrations', payload.slice(start, start + 100),
-              batch => client.from('self_registrations').insert(batch).select('*'));
+            const payload = eligible.slice(start, start + 100).map(citizenImportInsert);
+            const data = await saveCitizenImport(payload,
+              batch => client.from('self_registrations').insert(batch).select('*'), context);
             if (!isCurrent()) return;
-            if (error) throw error;
             imported += data.length;
             acceptSavedRows(data, 'إضافة');
           }
           const groupConflict = [...statuses.values()].includes('duplicate_group');
-          showToast(`تمت إضافة ${imported} سجل جديد، واستكمال ${updated} سجل، وتجاوز ${skipped} صف بلا تغيير.${groupConflict ? ' ' + DUPLICATE_GROUP_MESSAGE : ''}`, imported + updated > 0);
+          const omitted = context.missing.size ? ` لم تُحفظ الأعمدة غير المتاحة: ${[...context.missing].join('، ')}.` : '';
+          showToast(`تمت إضافة ${imported} سجل جديد، واستكمال ${updated} سجل، وتجاوز ${skipped} صف بلا تغيير.${groupConflict ? ' ' + DUPLICATE_GROUP_MESSAGE : ''}${omitted}`, imported + updated > 0);
         } catch (error) {
           if (isCurrent()) {
             const reason = error?.message || 'تعذر حفظ البيانات في قاعدة البيانات.';
