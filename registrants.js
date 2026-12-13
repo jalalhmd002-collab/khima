@@ -340,11 +340,20 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         if (!canManageCitizenRequests() || !shared.cloudClient || !navigator.onLine) return;
         const user = state.currentUser;
         try {
-          let query = shared.cloudClient.from('admin_notifications')
-            .select('id,manager_id,national_id,citizen_name,message,created_at')
-            .order('created_at', { ascending: false }).limit(40);
-          if (!isSuperAdmin()) query = query.eq('manager_id', getActiveManagerId());
-          const { data, error } = await query;
+          const managerId = isSuperAdmin() ? null : getActiveManagerId();
+          const fetchNotices = sort => {
+            const columns = 'id,manager_id,national_id,citizen_name,message';
+            const query = shared.cloudClient.from('admin_notifications')
+              .select(sort === 'created_at' ? columns + ',created_at' : columns)
+              .order(sort, { ascending: false }).limit(40);
+            return managerId === null ? query : query.eq('manager_id', managerId);
+          };
+          let response = await fetchNotices('created_at');
+          if (response.error && /\bcreated_at\b/i.test(response.error.message) &&
+              (response.status === 400 || ['42703', 'PGRST204'].includes(response.error.code))) {
+            response = await fetchNotices('id');
+          }
+          const { data, error } = response;
           if (error) throw error;
           if (state.currentUser?.id !== user.id || !canManageCitizenRequests()) return;
           shared.citizenNotifications = (data || []).filter(row => /^(حدّث المواطن بياناته مباشرة|قام المواطن بتحديث بياناته الأسرية)/.test(row.message));
@@ -2068,8 +2077,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           showToast(`تمت إضافة ${imported} سجل جديد، واستكمال ${updated} سجل، وتجاوز ${skipped} صف بلا تغيير.${groupConflict ? ' ' + DUPLICATE_GROUP_MESSAGE : ''}`, imported + updated > 0);
         } catch (error) {
           if (isCurrent()) {
-            const reason = error.code === '23505' ? registrationConflictMessage(error.message === DUPLICATE_GROUP_MESSAGE ? 'duplicate_group' : 'registration_here') :
-              error instanceof Error ? error.message : 'تعذر حفظ البيانات في قاعدة البيانات.';
+            const reason = error?.message || 'تعذر حفظ البيانات في قاعدة البيانات.';
             showToast(`تمت إضافة ${imported} سجل واستكمال ${updated} سجل قبل توقف الاستيراد. ${reason}`, false);
           }
         } finally {
@@ -2085,8 +2093,8 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         try {
           const managerId = shared.pickerWorkspace();
           checked = await filterRegistrantImport(parsedRows.map(row => ({ ...row, managerId })));
-        } catch {
-          if (generation === shared.authGeneration) showToast('تعذر فحص تكرار أرقام الهوية', false);
+        } catch (error) {
+          if (generation === shared.authGeneration) showToast(error?.message || 'تعذر فحص تكرار أرقام الهوية', false);
           return;
         }
         if (generation !== shared.authGeneration || pickerTarget !== state.pickerTarget) return;
@@ -2408,8 +2416,8 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         let checked;
         try {
           checked = await filterRegistrantImport(rows.map(row => ({ ...row, managerId: getActiveManagerId() })));
-        } catch {
-          if (generation === shared.authGeneration) showToast('تعذر فحص تكرار أرقام الهوية', false);
+        } catch (error) {
+          if (generation === shared.authGeneration) showToast(error?.message || 'تعذر فحص تكرار أرقام الهوية', false);
           return;
         } finally {
           if (generation === shared.authGeneration && state.parsedBulkRows === rows) confirmButton.disabled = false;

@@ -451,7 +451,7 @@
 
       function showToast(msg, isSuccess = true) {
         const toast = document.getElementById('toast');
-        document.getElementById('toastMsg').textContent = toEnDigits(msg);
+        document.getElementById('toastMsg').textContent = isSuccess ? toEnDigits(msg) : msg;
         document.getElementById('toastIcon').textContent = isSuccess ? '✓' : '✕';
         document.getElementById('toastIcon').className = isSuccess ? 'text-emerald-600 font-bold' : 'text-rose-600 font-bold';
         toast.className = `fixed top-4 left-1/2 -translate-x-1/2 z-[10001] bg-white border border-slate-200 border-t-4 text-xs px-4 py-2.5 rounded-2xl shadow-xl transition duration-300 flex items-center gap-2 ${isSuccess ? 'border-t-emerald-600 text-slate-900' : 'border-t-rose-600 text-rose-800'}`;
@@ -951,15 +951,10 @@
           toIntOrNull(row?.family_size) ?? toIntOrNull(row?._raw?.family_size);
       }
 
-      function familyCountCloudFields(row) {
+      function familyCountCloudFields(row, column = 'family_count') {
         const count = readFamilyCount(row);
-        const fields = { family_count: count, family_size: count };
-        if (Array.isArray(row._rawKeys) && row._rawKeys.length) {
-          for (const key of Object.keys(fields)) {
-            if (!row._rawKeys.includes(key)) delete fields[key];
-          }
-        }
-        return fields;
+        const known = row._rawKeys?.filter(key => key === 'family_count' || key === 'family_size');
+        return known?.length ? Object.fromEntries(known.map(key => [key, count])) : { [column]: count };
       }
 
       function toCloudRow(table, obj) {
@@ -984,18 +979,17 @@
             full_name: cloudPick(obj, 'fullName', 'full_name') || '',
             phone: obj.phone || '',
             whatsapp: obj.whatsapp || '',
-            dob: obj.dob || '',
+            dob: obj.dob || null,
             marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '',
-            ...familyCountCloudFields(obj),
+            ...familyCountCloudFields(obj, 'family_size'),
+            manager_id: mgrId,
             address: obj.address || '',
             health_status: cloudPick(obj, 'healthStatus', 'health_status') || '',
             health_details: cloudPick(obj, 'healthDetails', 'health_details') || '',
             notes: obj.notes || '',
             spouse_name: cloudPick(obj, 'spouseName', 'spouse_name') || '',
-            spouse_national_id: cloudPick(obj, 'spouseNationalId', 'spouse_national_id', 'spouse_id') || '',
             spouse_id: cloudPick(obj, 'spouseNationalId', 'spouse_national_id', 'spouse_id') || '',
             spouse_dob: cloudPick(obj, 'spouseDob', 'spouse_dob') || null,
-            spouse_phone: cloudPick(obj, 'spousePhone', 'spouse_phone') || '',
             family_members: cloudPick(obj, 'familyMembers', 'family_members') || [],
             request_type: cloudPick(obj, 'requestType', 'request_type') || 'new',
             status: obj.status || 'pending',
@@ -1005,7 +999,8 @@
             const filtered = {};
             obj._rawKeys.forEach(k => {
               if (base[k] !== undefined) filtered[k] = base[k];
-              else if (obj._raw && obj._raw[k] !== undefined) filtered[k] = obj._raw[k];
+              else if (k === 'spouse_phone') filtered[k] = obj.spousePhone ?? obj._raw?.[k];
+              else if (k === 'spouse_national_id') filtered[k] = base.spouse_id;
             });
             ['family_count', 'family_size'].forEach(k => {
               if (k in filtered) filtered[k] = toIntOrNull(filtered[k]);
@@ -1107,11 +1102,11 @@
 
         const missing = /\bfamily_(?:count|size)\b/i.exec(result.error.message || '')?.[0].toLowerCase();
         const alternate = missing === 'family_count' ? 'family_size' : 'family_count';
-        if (!missing || !rows.every(row => missing in row && alternate in row)) return result;
+        if (!missing || !rows.every(row => missing in row)) return result;
 
         return write(rows.map(row => {
-          const { [missing]: omitted, ...compatible } = row;
-          return compatible;
+          const { [missing]: count, ...compatible } = row;
+          return { ...compatible, [alternate]: count };
         }));
       }
 
@@ -1188,6 +1183,13 @@
         throw new Error('تغير سجل المواطن أثناء المزامنة. ستتم إعادة المحاولة.');
       }
 
+      let saveErrorRevision = 0;
+      function reportSaveError(error, generation) {
+        if (generation !== authGeneration || !error?.message) return;
+        saveErrorRevision++;
+        showToast(error.message, false);
+      }
+
       async function processSyncQueue() {
         if (!cloudClient || !navigator.onLine) { await refreshCloudStatus(); return false; }
         if (cloudSyncRunning) return cloudSyncRunning;
@@ -1260,6 +1262,7 @@
                   continue;
                 }
                 if (isCloudPermissionError(result) || item.table === 'campaign_links') {
+                  reportSaveError(result.error, generation);
                   console.warn(`Supabase sync skipped for ${item.table}:`, result.error.message || result.error);
                   await idbDequeue(item);
                   continue;
@@ -1272,6 +1275,7 @@
             return true;
           } catch (error) {
             console.warn('Supabase queue sync failed:', error);
+            reportSaveError(error, generation);
             cloudStatus('معلق', 'rose');
             return false;
           } finally {
@@ -1313,6 +1317,7 @@
         } catch (error) { console.warn('Unable to enqueue cloud upsert:', error); return false; }
       }
       async function batchUpsertToCloud(table, records, pk) {
+        const generation = authGeneration;
         const list = Array.isArray(records) ? records : [];
         if (table === 'beneficiaries' && list.some(record => record.registrationPending)) {
           const queued = await Promise.all(list.filter(record => record.registrationPending)
@@ -1348,8 +1353,7 @@
             // PostgREST requires matching keys within a bulk write.
             const groups = new Map();
             for (const row of rows) {
-              const fields = table === 'beneficiaries' || table === 'self_registrations'
-                ? String('family_count' in row) + ':' + String('family_size' in row) : '';
+              const fields = Object.keys(row).sort().join(',');
               if (!groups.has(fields)) groups.set(fields, []);
               groups.get(fields).push(row);
             }
@@ -1358,6 +1362,7 @@
                 cloudClient.from(table).upsert(payload, { onConflict: conflictKey })
               );
               if (result.error) {
+                reportSaveError(result.error, generation);
                 for (const record of list.slice(i)) {
                   const row = toCloudRow(table, record), value = row && row[key];
                   if (value !== undefined && value !== null && value !== '') await idbEnqueue(table, 'upsert', key, value, record);
@@ -1370,7 +1375,11 @@
           }
           refreshCloudStatus();
           return { ok: true, count: uploaded };
-        } catch (error) { console.warn('Batch cloud upsert failed:', error); return { ok: false, count: 0 }; }
+        } catch (error) {
+          console.warn('Batch cloud upsert failed:', error);
+          reportSaveError(error, generation);
+          return { ok: false, count: 0 };
+        }
       }
       async function deleteRecordFromCloud(table, pk, value, managerId) {
         if (!CLOUD_TABLES[table] || value === undefined || value === null) return false;
@@ -1484,7 +1493,7 @@
                 : cloudClient.from(table).select('*');
               if (shouldFilterMgr) fb = fb.eq('manager_id', activeMgrId);
               if (table === 'pending_requests') fb = scopeBellMessageQuery(fb, state.currentUser);
-              if (table === 'audit_logs') fb = fb.order('created_at', { ascending: false }).limit(AUDIT_LOG_LIMIT);
+              if (table === 'audit_logs') fb = fb.order('id', { ascending: false }).limit(AUDIT_LOG_LIMIT);
               response = await fb;
             }
             if (response.error) throw response.error;
@@ -1570,7 +1579,9 @@
       async function manualCloudSync(showMessage = true) {
         if (!navigator.onLine || !cloudClient) { cloudStatus('غير متصل بالإنترنت', 'rose'); if (showMessage) showToast('لا يوجد اتصال بالإنترنت؛ ستبقى البيانات محفوظة محلياً', false); return false; }
         cloudStatus('جاري المزامنة', 'green');
+        const before = saveErrorRevision;
         const ok = await (initialCloudSyncPending ? startInitialCloudSync() : syncFromCloud());
+        if (before !== saveErrorRevision) return false;
         if (showMessage) showToast(ok ? 'اكتملت مزامنة البيانات مع السحابة' : 'تعذرت المزامنة؛ بقيت التغييرات محفوظة في قائمة الانتظار', ok);
         return ok;
       }
