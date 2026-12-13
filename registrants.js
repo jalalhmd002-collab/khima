@@ -1307,16 +1307,49 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         return records;
       }
 
+      function unregisteredPickerRecords() {
+        const records = getSelfRegPickerRecords();
+        for (const row of state.beneficiaries) records.delete(selfRegPickerKey(row));
+        return records;
+      }
+
       function updateSelfRegPickerCount() {
-        const { selected, refreshing, saving } = shared.selfRegPickerSession;
+        const { selected, refreshing, saving, pageKeys, matchingKeys } = shared.selfRegPickerSession;
+        const busy = refreshing || saving;
+        const header = document.getElementById('selfRegPickerSelectPage');
+        const pageCount = pageKeys.filter(key => selected.has(key)).length;
+        header.checked = pageCount > 0 && pageCount === pageKeys.length;
+        header.indeterminate = pageCount > 0 && pageCount < pageKeys.length;
+        header.disabled = busy || !pageKeys.length;
+        const all = document.getElementById('selfRegPickerSelectAll');
+        all.disabled = busy || !matchingKeys.length;
+        all.textContent = matchingKeys.length && matchingKeys.every(key => selected.has(key))
+          ? 'إلغاء تحديد الكل' : 'تحديد الكل';
+        for (const box of document.querySelectorAll('#selfRegPickerRows [data-selfreg-pick]')) {
+          box.checked = selected.has(box.dataset.selfregPick);
+          box.disabled = busy;
+        }
         document.getElementById('selfRegPickerCount').textContent = String(selected.size);
-        document.getElementById('selfRegPickerConfirmBtn').disabled = !selected.size || refreshing || saving;
+        document.getElementById('selfRegPickerConfirmBtn').disabled = !selected.size || busy;
+      }
+
+      function toggleSelfRegPickerSelection(pageOnly, checked) {
+        const session = shared.selfRegPickerSession;
+        if (!canUseSelfRegPicker() || session.refreshing || session.saving) return;
+        // Apply a pending live search before selecting across pages.
+        if (session.search !== normAr(document.getElementById('selfRegPickerSearchInput').value)) renderSelfRegPicker();
+        const keys = pageOnly ? session.pageKeys : session.matchingKeys;
+        const select = pageOnly ? checked : !keys.every(key => session.selected.has(key));
+        for (const key of keys) {
+          if (select) session.selected.add(key);
+          else session.selected.delete(key);
+        }
+        updateSelfRegPickerCount();
       }
 
       function renderSelfRegPicker() {
         const session = shared.selfRegPickerSession;
-        const records = getSelfRegPickerRecords();
-        const beneficiaryKeys = new Set(state.beneficiaries.map(selfRegPickerKey));
+        const records = unregisteredPickerRecords();
         for (const key of session.selected) {
           if (!records.has(key)) session.selected.delete(key);
         }
@@ -1328,12 +1361,15 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         status.textContent = session.refreshing ? 'جاري تحديث قاعدة البيانات…' : session.refreshFailed ? 'تعذر التحديث. تظهر البيانات المحفوظة على هذا الجهاز.' : '';
         status.classList.toggle('hidden', !status.textContent);
         const { rows: pageList } = getListPage('selfRegPickerPaginationBar', rows, renderSelfRegPicker);
+        session.search = search;
+        session.matchingKeys = rows.map(([key]) => key);
+        session.pageKeys = pageList.map(([key]) => key);
+        document.getElementById('selfRegPickerTotal').textContent = String(rows.length);
         document.getElementById('selfRegPickerRows').innerHTML = pageList.length ? pageList.map(([key, row]) => `
           <tr>
-            <td class="p-2 text-center"><input type="checkbox" data-selfreg-pick="${escapeHtml(key)}" aria-label="اختيار ${escapeHtml(row.fullName || row.nationalId)}" ${session.selected.has(key) ? 'checked' : ''}></td>
+            <td class="p-2 text-center"><input type="checkbox" data-selfreg-pick="${escapeHtml(key)}" aria-label="اختيار ${escapeHtml(row.fullName || row.nationalId)}"></td>
             <td class="p-2 font-bold break-words">
               ${escapeHtml(row.fullName || '—')}
-              ${beneficiaryKeys.has(key) ? '<span class="ms-1 inline-block whitespace-nowrap rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs text-teal-800">في السجل</span>' : ''}
             </td>
             <td class="p-2 num-en whitespace-nowrap">${escapeHtml(row.nationalId)}</td>
             <td class="p-2 num-en whitespace-nowrap">${escapeHtml(row.phone || '—')}</td>
@@ -1350,6 +1386,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           saving: false, refreshFailed: false
         };
         shared.selfRegPickerSession = session;
+        shared.listPages.delete(document.getElementById('selfRegPickerPaginationBar'));
         const searchInput = document.getElementById('selfRegPickerSearchInput');
         searchInput.value = '';
         renderSelfRegPicker();
@@ -1357,7 +1394,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         searchInput.focus();
         if (!session.refreshing) return;
         try {
-          session.refreshFailed = !await syncFromCloud(['self_registrations']);
+          session.refreshFailed = !await syncFromCloud(['self_registrations', 'beneficiaries']);
         } catch (error) {
           session.refreshFailed = true;
           console.warn('Unable to refresh self registrations:', error);
@@ -1374,8 +1411,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         session.saving = true;
         updateSelfRegPickerCount();
 
-        const records = getSelfRegPickerRecords();
-        const beneficiariesById = new Map(state.beneficiaries.map(row => [selfRegPickerKey(row), row]));
+        const records = unregisteredPickerRecords();
         let selection;
         try {
           selection = await filterRegistrantImport([...session.selected].map(key => records.get(key)).filter(Boolean)
@@ -1388,19 +1424,14 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           }
           return;
         }
-        if (shared.selfRegPickerSession !== session || state.currentUser?.id !== session.userId) return;
+        if (shared.selfRegPickerSession !== session || !canUseSelfRegPicker()) return;
+        const registered = new Set(state.beneficiaries.map(selfRegPickerKey));
         const writes = [];
-        let pending = 0;
         for (const row of selection.accepted) {
           const key = selfRegPickerKey(row);
           const nationalId = toEnDigits(row.nationalId).trim();
           const managerId = row.managerId || 'main';
-          const existing = beneficiariesById.get(key);
-          if (existing) {
-            stageRegistrantDbUpdate(existing, row, 'self_registrations');
-            if (existing.pendingDbUpdate) pending += 1;
-            continue;
-          }
+          if (registered.has(key)) continue;
 
           const beneficiary = {
             nationalId,
@@ -1422,11 +1453,11 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           const fields = registrantDbFields(row, 'self_registrations');
           beneficiary.citizenFamily = Object.fromEntries(Object.entries(fields).filter(([key]) => key in registrantFamilyFields));
           beneficiary.reviewedDbVersions = { self_registrations: { updatedAt: row.updatedAt || '', key: registrantValueKey(fields) } };
-          beneficiariesById.set(key, beneficiary);
+          registered.add(key);
           state.beneficiaries.push(beneficiary);
           writes.push(syncRecordToCloud('beneficiaries', beneficiary, 'national_id'));
         }
-        if (writes.length || pending) {
+        if (writes.length) {
           persistAll();
           refreshAllViews();
         }
@@ -1438,9 +1469,9 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         } else if (queued.some(ok => !ok)) {
           showToast('حُفظ الاختيار محليًا وتعذرت جدولة مزامنة بعض السجلات', false);
         } else if (writes.length) {
-          showToast(`تم حفظ ${writes.length} في سجل المسجلين${pending ? `، و${pending} تحديث بانتظار الموافقة` : ''}`);
-        } else if (pending) {
-          showToast('تحديثات قاعدة البيانات بانتظار الموافقة من عرض الأسرة');
+          showToast(`تم حفظ ${writes.length} في سجل المسجلين`);
+        } else {
+          showToast('جميع الأشخاص المحددين مسجلون بالفعل.');
         }
       }
 
@@ -2625,6 +2656,12 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           if (!canUseSelfRegPicker()) return;
           renderSelfRegPicker();
         });
+        document.getElementById('selfRegPickerSelectPage').addEventListener('change', e => {
+          toggleSelfRegPickerSelection(true, e.target.checked);
+        });
+        document.getElementById('selfRegPickerSelectAll').addEventListener('click', () => {
+          toggleSelfRegPickerSelection(false);
+        });
         document.getElementById('selfRegPickerRows').addEventListener('change', e => {
           const key = e.target.dataset.selfregPick;
           if (!key || !canUseSelfRegPicker()) return;
@@ -2951,11 +2988,17 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           <button type="submit" class="app-btn border border-teal-500 text-teal-700 shrink-0">بحث</button>
         </form>
         <p id="selfRegPickerStatus" role="status" class="hidden text-xs text-slate-500"></p>
+        <p class="text-xs text-slate-600">الإجمالي: <span id="selfRegPickerTotal" class="num-en font-bold">0</span></p>
         <div class="max-w-full max-h-[55vh] overflow-auto rounded-xl border border-slate-200">
           <table class="w-full text-xs text-right">
             <thead class="sticky top-0 bg-slate-50 text-slate-600">
               <tr>
-                <th scope="col" class="p-2 text-center">اختيار</th>
+                <th scope="col" class="p-2 text-center">
+                  <label class="inline-flex items-center gap-1 cursor-pointer">
+                    <input type="checkbox" id="selfRegPickerSelectPage" aria-label="تحديد جميع عناصر الصفحة الحالية" title="تحديد أو إلغاء تحديد الصفحة الحالية">
+                    اختيار
+                  </label>
+                </th>
                 <th scope="col" class="p-2">الاسم الكامل</th>
                 <th scope="col" class="p-2">رقم الهوية</th>
                 <th scope="col" class="p-2">الهاتف</th>
@@ -2969,7 +3012,10 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       </div>
       <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap">
         <button type="button" data-close-modal="selfRegPickerModal" class="app-btn border border-slate-300 text-slate-700">إلغاء</button>
-        <button type="button" id="selfRegPickerConfirmBtn" class="app-btn border border-teal-500 text-teal-700 disabled:opacity-50" disabled>اعتماد الاختيار (<span id="selfRegPickerCount" class="num-en">0</span>)</button>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" id="selfRegPickerSelectAll" title="يشمل جميع نتائج البحث في كل الصفحات" class="app-btn border border-slate-300 text-slate-700 disabled:opacity-50" disabled>تحديد الكل</button>
+          <button type="button" id="selfRegPickerConfirmBtn" class="app-btn border border-teal-500 text-teal-700 disabled:opacity-50" disabled>اعتماد الاختيار (<span id="selfRegPickerCount" class="num-en" aria-live="polite">0</span>)</button>
+        </div>
       </div>
     </div>
   </div>`,
