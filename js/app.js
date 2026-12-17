@@ -68,10 +68,7 @@
     };
 
     const AUDIT_LOG_LIMIT = 500;
-    const SESSION_STORAGE_KEY = 'tamkeen_manager_session';
-    const AUTH_SESSION_KEY = 'browser_session';
-    let currentSessionToken = null;
-    let defaultPasswordHash;
+    const SESSION_STORAGE_KEY = 'tamkeen_server_session_v2';
     let pendingPasswordChange = null;
     let authGeneration = 0;
     const campaignEditor = { userId: null, managerId: null, dirty: false, busy: false };
@@ -128,9 +125,7 @@
     }
 
     function redactOtherPasswordHashes() {
-      if (!state.currentUser || isSuperAdmin()) return;
       for (const user of state.usersList) {
-        if (user.id === state.currentUser.id) continue;
         user.passwordHash = '';
         delete user.password_hash;
       }
@@ -201,7 +196,6 @@
       DEFAULT_LOOKUPS,
       capAuditLogs,
       redactOtherPasswordHashes,
-      hashPassword,
       nowDateTimeEn,
       getAuthGeneration: () => authGeneration,
       cloudPick: window.__tamkeenCore.cloudHelpers.cloudPick,
@@ -210,8 +204,7 @@
       rememberBellMessages,
       getCloudStateBaseline: () => cloud?.cloudStateBaseline ?? null,
       getCloudStateRows: (snap) => cloud.cloudStateRows(snap),
-      queueStateDiff: (cur, gen, fb, changed) => cloud.queueStateDiff(cur, gen, fb, changed),
-      onDefaultHashReady: (hash) => { defaultPasswordHash = hash; },
+      queueStateDiff: (...args) => cloud.queueStateDiff(...args),
     });
 
     const {
@@ -232,7 +225,7 @@
         id: 'AUD-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
         actionType, entityType, entityId: String(entityId || ''),
         summary: toEnDigits(summary), actorId: actor.id, actorName: actor.fullName,
-        actorRole: actor.role === 'admin' ? 'مدير النظام' : 'موظف',
+        actorRole: actor.role,
         createdAt: nowDateTimeEn()
       });
       capAuditLogs();
@@ -596,119 +589,66 @@
     // Auth & Sessions
     function getSessionRole(user) {
       const main = (user.managerId || 'main') === 'main';
-      return (main ? user.role === 'admin' : user.role === 'regional_manager') ? 'admin' : 'employee';
+      return user.role === 'admin' || (!main && user.role === 'regional_manager') ? 'admin' : 'employee';
     }
-    function readBrowserSessionToken() {
-      try { return localStorage.getItem(SESSION_STORAGE_KEY); } catch { return null; }
+    // The only authority for identity is the server. Cached profiles are display data.
+    let sessionDeadline;
+    async function openVerifiedSession(session) {
+      if (!session || !/^[a-f0-9]{64}$/.test(session.token) ||
+          !(Date.parse(session.expires_at) > Date.now()) || !cloud.supabaseClient) return false;
+      const client = cloud.sessionClient(session.token);
+      const { data, error } = await client.rpc('tamkeen_me');
+      if (error || !data?.id || !data.is_active || !data.manager_id || state.currentUser) return false;
+      const account = cloud.fromCloudRow('app_users', data);
+      await completeUserLogin(account, client);
+      if (state.currentUser?.id !== account.id) return false;
+      try { sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session)); } catch {}
+      clearTimeout(sessionDeadline);
+      sessionDeadline = setTimeout(lockManagerApp, Math.max(0, Date.parse(session.expires_at) - Date.now()));
+      return true;
     }
-    async function readBrowserSession() {
-      const token = readBrowserSessionToken();
-      if (!token) return null;
-      const [session, accounts] = await Promise.all([
-        idbGet('auth_session', AUTH_SESSION_KEY, { mirror: false }),
-        idbGet('app_data', 'usersList', { mirror: false })
-      ]);
-      if (session?.token !== token || token !== readBrowserSessionToken() || !Array.isArray(accounts)) return null;
-      const user = accounts.find(account => account?.id === session.userId);
-      return user && user.isActive !== false && ['admin', 'regional_manager', 'employee'].includes(user.role)
-        ? { user, token } : null;
-    }
-    async function persistBrowserSession(userId, generation) {
-      const token = Array.from(window.crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('');
-      if (!await idbSet('auth_session', AUTH_SESSION_KEY, { token, userId }, { mirror: false }) || generation !== authGeneration) return;
+
+    async function restoreSession() {
       try {
-        localStorage.setItem(SESSION_STORAGE_KEY, token);
-        currentSessionToken = token;
-      } catch {}
+        const session = JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY) || 'null');
+        if (session && !await openVerifiedSession(session)) sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch { /* The user can still log in after connectivity returns. */ }
     }
 
-    async function handleLoginSubmit(e) {
-      e.preventDefault();
-      const submit = document.getElementById('loginSubmitBtn');
-      if (submit.disabled || state.currentUser || pendingPasswordChange) return;
-      submit.disabled = true;
-      try { await verifyLogin(); }
-      catch {
-        const errEl = document.getElementById('loginErrorMsg');
-        errEl.textContent = 'تعذر تسجيل الدخول. تأكد من فتح المنصة عبر اتصال آمن.';
-        errEl.classList.remove('hidden');
-      } finally { submit.disabled = false; }
-    }
-
-    async function verifyLogin() {
-      const errEl = document.getElementById('loginErrorMsg');
-      errEl.classList.add('hidden');
-      const username = document.getElementById('loginUsername').value.trim();
-      const password = document.getElementById('loginPassword').value;
-      const pwdHash = await hashPassword(password);
-
-      const showLoginError = (message = 'اسم المستخدم أو كلمة المرور غير صحيحة.') => {
-        errEl.textContent = message;
-        errEl.classList.remove('hidden');
-      };
-      const inactiveMessage = 'تم إيقاف هذا الحساب من قبل مدير النظام.';
-      const unavailableMessage = 'تعذر التحقق من بيانات الدخول.';
-      const localUser = state.usersList.find(u => u.username === username);
-
-      if (navigator.onLine && cloud.supabaseClient) {
-        let result;
-        try {
-          result = await cloud.supabaseClient.rpc('verify_app_login', { p_username: username, p_password_hash: pwdHash });
-        } catch (error) { result = { error }; }
-        const { data, error, status } = result;
-        if (!error) {
-          if (data?.ok === true && data.user) {
-            const profile = data.user;
-            const user = cloud.fromCloudRow('app_users', {
-              ...profile,
-              full_name: profile.fullName ?? profile.full_name,
-              manager_id: profile.managerId ?? profile.manager_id,
-              region_name: profile.regionName ?? profile.region_name,
-              max_staff: profile.maxStaff ?? profile.max_staff,
-              campaign_title: profile.campaignTitle ?? profile.campaign_title,
-              is_active: profile.isActive ?? profile.is_active,
-              created_at: profile.createdAt ?? profile.created_at
-            });
-            await finishVerifiedLogin({ ...user, passwordHash: pwdHash }, true);
-            return;
-          }
-          if (!localUser?.localOnly || data?.reason !== 'invalid_credentials') {
-            if (data?.reason === 'inactive') showLoginError(inactiveMessage);
-            else if (data?.reason === 'invalid_credentials') showLoginError();
-            else showLoginError(unavailableMessage);
-            return;
-          }
-        } else {
-          const networkError = status === 0 || (!status && (error.name === 'NetworkError' ||
-            /failed to fetch|fetch failed|network ?error|network request failed|load failed/i.test(error.message || '')));
-          if (navigator.onLine && error.code !== 'PGRST202' && !networkError) {
-            showLoginError(unavailableMessage);
-            return;
-          }
-        }
-      }
-
-      if (!localUser || pwdHash !== localUser.passwordHash) { showLoginError(); return; }
-      if (localUser.isActive === false) { showLoginError(inactiveMessage); return; }
-      await finishVerifiedLogin(localUser, false);
-    }
-
-    async function finishVerifiedLogin(user, verifiedOnline) {
-      if (user.passwordHash === defaultPasswordHash) {
-        if (!verifiedOnline && !user.localOnly) {
-          const errorBox = document.getElementById('loginErrorMsg');
-          errorBox.textContent = 'اتصل بالإنترنت لتغيير كلمة المرور الافتراضية لهذا الحساب.';
-          errorBox.classList.remove('hidden');
-          return;
-        }
-        pendingPasswordChange = { user, verifiedOnline };
+    async function signIn(username, password, replacement = null) {
+      if (!navigator.onLine || !cloud.supabaseClient) throw new Error('يلزم الاتصال بالإنترنت للتحقق من الحساب.');
+      const { data, error } = await cloud.supabaseClient.rpc('tamkeen_login', {
+        p_username: username, p_password: password, p_replacement: replacement
+      });
+      if (error) throw new Error('تعذر الاتصال بخدمة تسجيل الدخول الآمنة.');
+      if (data?.reason === 'change_required') {
+        pendingPasswordChange = { username };
         document.getElementById('loginForm').reset();
         document.getElementById('loginForm').hidden = true;
         document.getElementById('initialPasswordForm').hidden = false;
         document.getElementById('initialNewPassword').focus();
         return;
       }
-      await completeUserLogin(user);
+      if (data?.reason === 'rate_limited') throw new Error('تجاوزت عدد المحاولات المسموح به. حاول بعد 15 دقيقة.');
+      if (!data?.ok) throw new Error('تحقق من اسم المستخدم وكلمة المرور وحالة الحساب.');
+      if (!await openVerifiedSession({ token: data.token, expires_at: data.expires_at })) {
+        throw new Error('تعذر التحقق من جلسة الحساب.');
+      }
+    }
+
+    async function handleLoginSubmit(e) {
+      e.preventDefault();
+      const submit = document.getElementById('loginSubmitBtn');
+      if (submit.disabled || state.currentUser || pendingPasswordChange) return;
+      const errEl = document.getElementById('loginErrorMsg');
+      errEl.classList.add('hidden');
+      submit.disabled = true;
+      try {
+        await signIn(document.getElementById('loginUsername').value.trim(), document.getElementById('loginPassword').value);
+      } catch (error) {
+        errEl.textContent = error.message;
+        errEl.classList.remove('hidden');
+      } finally { submit.disabled = false; }
     }
 
     function resetInitialPasswordForm() {
@@ -724,7 +664,7 @@
       e.preventDefault();
       const submit = document.getElementById('initialPasswordSubmitBtn');
       if (!pendingPasswordChange || submit.disabled) return;
-      const { user, verifiedOnline } = pendingPasswordChange;
+      const { username } = pendingPasswordChange;
       const password = document.getElementById('initialNewPassword').value;
       const errorBox = document.getElementById('initialPasswordError');
       if (password.trim().length < 12 || password !== document.getElementById('initialConfirmPassword').value) {
@@ -736,22 +676,7 @@
       submit.disabled = cancel.disabled = true;
       errorBox.hidden = true;
       try {
-        const passwordHash = await hashPassword(password);
-        if (verifiedOnline) {
-          const { data, error } = await cloud.supabaseClient.from('app_users').update({ password_hash: passwordHash })
-            .eq('id', user.id).eq('password_hash', defaultPasswordHash).eq('is_active', true).select('id').maybeSingle();
-          if (error || !data) throw new Error('Password update was not confirmed');
-        }
-        const updated = { ...user, passwordHash, localOnly: !verifiedOnline };
-        const accounts = [...state.usersList.filter(account => account.id !== user.id), updated];
-        const persisted = await idbSet('app_data', 'usersList', accounts);
-        if (!verifiedOnline && !persisted) {
-          const cached = await idbGet('app_data', 'usersList');
-          if (!cached?.some(account => account.id === user.id && account.passwordHash === passwordHash)) {
-            throw new Error('Password update was not stored');
-          }
-        }
-        await completeUserLogin(updated);
+        await signIn(username, '123456', password);
       } catch {
         errorBox.textContent = 'تعذر تأكيد حفظ كلمة المرور الجديدة. أعد المحاولة أو ارجع إلى تسجيل الدخول.';
         errorBox.hidden = false;
@@ -760,7 +685,7 @@
       }
     }
 
-    async function completeUserLogin(userObj, { sessionToken = null } = {}) {
+    async function completeUserLogin(userObj, client) {
       const generation = ++authGeneration;
       cloud.clearInitialCloudSync();
       resetInitialPasswordForm();
@@ -787,21 +712,14 @@
       state.needyPendingSendIds = [];
       state.excelMappingContext = null;
       state.role = getSessionRole(userObj);
-      cloud.cloudClient = userObj.localOnly ? null : cloud.supabaseClient;
+      cloud.cloudClient = client;
       cloud.initialCloudSyncPending = Boolean(cloud.cloudClient);
       const accountIndex = state.usersList.findIndex(user => user.id === userObj.id);
       if (accountIndex < 0) state.usersList.push(userObj);
       else state.usersList[accountIndex] = userObj;
       redactOtherPasswordHashes();
-      const storedAccount = !sessionToken && await idbSet('app_data', 'usersList', state.usersList);
+      await idbSet('app_data', 'usersList', state.usersList);
       if (generation !== authGeneration) return;
-      if (sessionToken) {
-        if (readBrowserSessionToken() !== sessionToken) { lockManagerApp(); return; }
-        currentSessionToken = sessionToken;
-      } else if (storedAccount) {
-        await persistBrowserSession(userObj.id, generation);
-        if (generation !== authGeneration) return;
-      }
       document.getElementById('loginForm').reset();
       syncAllDynamicDropdowns();
       document.body.setAttribute('data-authenticated', '');
@@ -819,15 +737,16 @@
     }
 
     function handleLogout() {
-      try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch {}
-      void idbSet('auth_session', AUTH_SESSION_KEY, null, { mirror: false });
+      const client = cloud.cloudClient;
+      if (client) void Promise.resolve(client.rpc('tamkeen_logout')).catch(() => {});
       lockManagerApp();
     }
 
     function lockManagerApp() {
       void flushPendingStateSave();
       ++authGeneration;
-      currentSessionToken = null;
+      clearTimeout(sessionDeadline);
+      try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch {}
       document.body.removeAttribute('data-authenticated');
       state.currentUser = null;
       state.role = null;
@@ -1045,7 +964,7 @@
       get SUPABASE_TABLES() { return cloud.SUPABASE_TABLES; },
       get listPages() { return pagination.listPages; },
       bindLiveListSearch, buildPrintDocumentHtml, calculateAge, canManageCitizenRequests,
-      campaignEditor, clearPersonSelections, closeAllHeaderMenus, closeModal,
+      campaignEditor, clearPersonSelections, closeAllHeaderMenus, closeModal, lockManagerApp,
       cloudPick: window.__tamkeenCore.cloudHelpers.cloudPick,
       deleteRecordFromCloud: (...args) => cloud.deleteRecordFromCloud(...args),
       batchUpsertToCloud: (...args) => cloud.batchUpsertToCloud(...args),
@@ -1164,7 +1083,6 @@
       saveStateToIndexedDB, flushPendingStateSave, markQueuedSnapshotSynced,
       getLocalEditRevision: () => storage.localEditRevision,
       getAuthGeneration: () => authGeneration,
-      getDefaultPasswordHash: () => defaultPasswordHash,
       getAnnouncementOwnerId,
       getAnnouncementRevision: () => announcementRevision,
       queryOwnerAnnouncement, setOwnerAnnouncements, campaignEditor, loadCampaignLinks,
@@ -1470,11 +1388,9 @@
     bindEvents();
     document.addEventListener('visibilitychange', () => { if (document.hidden) void flushPendingStateSave(); });
     window.addEventListener('pagehide', () => { void flushPendingStateSave(); });
-    const checkBrowserSession = () => {
-      if (currentSessionToken && readBrowserSessionToken() !== currentSessionToken) lockManagerApp();
-    };
-    window.addEventListener('storage', event => { if (event.key === SESSION_STORAGE_KEY || event.key === null) checkBrowserSession(); });
-    window.addEventListener('pageshow', event => { if (event.persisted) checkBrowserSession(); });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted && state.currentUser) void cloud.manualCloudSync(false);
+    });
     let lastIsMobile = window.innerWidth < 768;
     window.addEventListener('resize', () => {
       const isMobile = window.innerWidth < 768;
@@ -1485,8 +1401,7 @@
     });
 
     updateSyncIndicatorUI();
-    const session = await readBrowserSession();
-    if (session) await completeUserLogin(session.user, { sessionToken: session.token });
+    await restoreSession();
     document.getElementById('loginSubmitBtn').disabled = false;
     if (!state.currentUser) document.getElementById('loginUsername').focus();
   }

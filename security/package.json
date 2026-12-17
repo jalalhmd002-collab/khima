@@ -1,0 +1,9 @@
+{
+  "name": "tamkeen-local-security-tests",
+  "private": true,
+  "scripts": { "test": "node test.cjs && node browser.cjs" },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "playwright": "1.62.1"
+  }
+}

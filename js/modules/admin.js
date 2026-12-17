@@ -38,6 +38,12 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
     user.duplicateGroup = group;
   }
 
+  function roleName(role, managerId = 'main') {
+    if (role === 'employee') return 'موظف';
+    if (role === 'regional_manager' || (role === 'admin' && managerId !== 'main')) return 'مدير منطقة';
+    return role === 'admin' ? 'مشرف عام' : role;
+  }
+
   function getManagerWorkspace(managerId = getActiveManagerId()) {
     return (state.managerWorkspaces || []).find(w => w.managerId === managerId) || null;
   }
@@ -69,7 +75,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
     const maxStaff = getManagerMaxStaff(activeMgrId);
     if (quotaBadge) {
       if (superAdm) {
-        const regMgrCount = state.usersList.filter(u => u.role === 'regional_manager').length;
+        const regMgrCount = state.usersList.filter(u => roleName(u.role, u.managerId) === 'مدير منطقة').length;
         const totalAccounts = state.usersList.length;
         quotaBadge.textContent = `مديرو المناطق: ${toEnDigits(String(regMgrCount))} | الحسابات: ${toEnDigits(String(totalAccounts))}`;
         quotaBadge.classList.remove('hidden');
@@ -94,7 +100,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
       const uMgrId = u.managerId || 'main';
       const ws = getManagerWorkspace(uMgrId);
       const regionLabel = u.regionName || (ws && ws.regionName) || (uMgrId === 'main' ? 'الإدارة العامة' : uMgrId);
-      const roleLabel = u.role === 'admin' ? 'مشرف عام' : (u.role === 'regional_manager' ? 'مدير منطقة' : 'موظف');
+      const roleLabel = roleName(u.role, uMgrId);
       const roleCls = u.role === 'admin' ? 'border-indigo-300 text-indigo-800' : (u.role === 'regional_manager' ? 'border-purple-300 text-purple-800' : 'border-sky-300 text-sky-800');
       const wsEmpCount = getWorkspaceEmployeesCount(uMgrId);
       const wsMaxStaff = getManagerMaxStaff(uMgrId);
@@ -135,7 +141,33 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
     return user.role === 'employee' && user.managerId === getActiveManagerId();
   }
 
-  function handleUserAction(action, id) {
+  // Account changes must be confirmed by PostgreSQL before updating the UI.
+  // In particular, never store a new password verifier in the offline queue.
+  const savingAccounts = new Set();
+  async function writeAccount(id, user) {
+    if (!shared.cloudClient || !navigator.onLine || state.role !== 'admin') {
+      showToast('يلزم اتصال آمن بالخادم لإدارة الحسابات.', false);
+      return false;
+    }
+    const generation = shared.authGeneration;
+    if (savingAccounts.has(id)) return false;
+    savingAccounts.add(id);
+    try {
+      const { data, error } = await shared.cloudClient.rpc('tamkeen_account', {
+        p_id: id, p_data: user ? toCloudRow('app_users', user) : null
+      });
+      if (generation !== shared.authGeneration) return false;
+      if (!error && data === true) return true;
+      showToast(error?.message === 'Username unavailable' ? 'اسم المستخدم غير متاح.' :
+        'تعذر حفظ الحساب. تحقق من الصلاحيات وبيانات الحساب والحد المسموح للموظفين.', false);
+      return false;
+    } catch {
+      showToast('تعذر تأكيد حفظ الحساب على الخادم.', false);
+      return false;
+    } finally { savingAccounts.delete(id); }
+  }
+
+  async function handleUserAction(action, id) {
     const target = state.usersList.find(user => user.id === id);
     if (!canManageAccount(target, action === 'chg-user-pwd')) return;
     if (action === 'toggle-user-active' && (target.username === 'admin' || target.id === 'USR-ADMIN-1')) return;
@@ -188,7 +220,8 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
       const isMainAdmin = u.username === 'admin' || u.id === 'USR-ADMIN-1';
       if (isSelf || isMainAdmin) { showToast('لا يمكن حذف حساب المدير الرئيسي أو الحساب الحالي', false); return; }
       if (u.duplicateGroup) { showToast('أزل مجموعة منع التكرار من الحساب قبل حذفه', false); return; }
-      openConfirmModal('تحذير: تأكيد الحذف', `هل أنت متأكد من حذف حساب "${u.fullName}" (${u.username}) نهائياً؟`, () => {
+      openConfirmModal('تحذير: تأكيد الحذف', `هل أنت متأكد من حذف حساب "${u.fullName}" (${u.username}) نهائياً؟`, async () => {
+        if (!await writeAccount(id, null)) return;
         state.usersList = state.usersList.filter(x => x.id !== id);
         recordAuditLog('حذف', 'المستخدمين', u.id, `حذف حساب المستخدم: ${u.fullName} (${u.username})`);
         persistAll();
@@ -199,8 +232,8 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
     } else if (action === 'toggle-user-active') {
       const u = state.usersList.find(x => x.id === id);
       if (!u) return;
+      if (!await writeAccount(id, { ...u, isActive: !u.isActive })) return;
       u.isActive = !u.isActive;
-      syncRecordToCloud('app_users', u, 'id');
       recordAuditLog('إدارة مستخدم', 'المستخدمين', u.id, `${u.isActive ? 'تفعيل' : 'إيقاف'} حساب المستخدم: ${u.fullName}`);
       persistAll();
       renderUsersView();
@@ -271,6 +304,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
         const fullName = document.getElementById('newUserFullName').value.trim();
         const username = document.getElementById('newUserUsername').value.trim();
         const password = document.getElementById('newUserPassword').value;
+        if (password.trim().length < 12) { showToast('يجب ألا تقل كلمة المرور عن 12 حرفًا.', false); return; }
         const role = superAdm ? document.getElementById('newUserRole').value : 'employee';
         if (state.usersList.some(u => u.username.toLowerCase() === username.toLowerCase())) {
           showToast('اسم المستخدم مسجل مسبقاً!', false);
@@ -320,6 +354,8 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
             return;
           }
         }
+        if (!duplicateGroup && !await writeAccount(newUser.id, newUser)) return;
+        delete newUser.passwordHash;
         state.usersList.push(newUser);
         if (role === 'regional_manager') {
           let ws = state.managerWorkspaces.find(w => w.managerId === managerId);
@@ -333,7 +369,6 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
           }
           syncRecordToCloud('manager_workspaces', ws, 'manager_id');
         }
-        await syncRecordToCloud('app_users', newUser, 'id');
         const roleAr = role === 'admin' ? 'مشرف عام' : (role === 'regional_manager' ? 'مدير منطقة' : 'موظف');
         recordAuditLog('إدارة مستخدم', 'المستخدمين', newUser.id, `إضافة حساب ${roleAr}: ${fullName} (${username}) [${managerId}]`);
         persistAll();
@@ -387,8 +422,8 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
           return;
         }
         if (newPwd || confirmPwd) {
-          if (newPwd.length < 4) {
-            errEl.textContent = 'يجب أن لا تقل كلمة المرور الجديدة عن 4 أحرف.';
+          if (newPwd.trim().length < 12) {
+            errEl.textContent = 'يجب ألا تقل كلمة المرور الجديدة عن 12 حرفًا.';
             errEl.classList.remove('hidden');
             return;
           }
@@ -407,7 +442,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
         u.fullName = fullName;
         u.username = username;
         if (!isMainAdmin && isSuperAdmin() && u.id !== state.currentUser.id) u.role = role;
-        if (isSuperAdmin() && u.role === 'admin') u.managerId = 'main';
+        if (isSuperAdmin() && u.role === 'admin' && prevRole !== 'admin') u.managerId = 'main';
         if (isSuperAdmin() && u.role === 'regional_manager') {
           const existingMgrId = (prevRole === 'regional_manager' && u.managerId && u.managerId !== 'main') ? u.managerId : ('mgr_' + Date.now().toString(36));
           const newRegionName = document.getElementById('editUserRegionName').value.trim();
@@ -433,6 +468,13 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
           }
         }
 
+        if (!await writeAccount(u.id, u)) return;
+        delete u.passwordHash;
+        if (newPwd && state.currentUser?.id === uid) {
+          shared.lockManagerApp();
+          showToast('تم تغيير كلمة المرور. سجّل الدخول من جديد.');
+          return;
+        }
         if (isSuperAdmin() && u.role === 'regional_manager') {
           const { managerId: existingMgrId, regionName: newRegionName, maxStaff: newMaxStaff } = u;
           let ws = state.managerWorkspaces.find(w => w.managerId === existingMgrId);
@@ -454,8 +496,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
           updateRoleUI();
         }
 
-        await syncRecordToCloud('app_users', u, 'id');
-        recordAuditLog('إدارة مستخدم', 'المستخدمين', u.id, `تعديل بيانات الحساب: ${u.fullName} (${u.username}) - الصلاحية: ${u.role === 'admin' ? 'مدير النظام' : 'موظف'}${newPwd ? ' (مع تحديث كلمة المرور)' : ''}`);
+        recordAuditLog('إدارة مستخدم', 'المستخدمين', u.id, `تعديل بيانات الحساب: ${u.fullName} (${u.username}) - الصلاحية: ${roleName(u.role, u.managerId)}${newPwd ? ' (مع تحديث كلمة المرور)' : ''}`);
         persistAll();
         renderUsersView();
         syncCreatorFilterDropdown();
@@ -471,7 +512,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
     if (!user) return null;
     const managerId = getActiveManagerId();
     if (user.role === 'admin' && managerId === 'main') return managerId;
-    if (user.role === 'regional_manager' && managerId !== 'main') return managerId;
+    if (['admin','regional_manager'].includes(user.role) && managerId !== 'main') return managerId;
     return null;
   }
 
@@ -629,7 +670,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
     const q = normAr((document.getElementById('adminActionsSearchInput') && document.getElementById('adminActionsSearchInput').value) || '');
     const todayStr = nowDateTimeEn().slice(0, 10);
     const list = getChronologicalAuditLogs().filter(l => {
-      if (l.actorRole !== 'مدير النظام') return false;
+      if (!['admin','regional_manager','مدير النظام'].includes(l.actorRole)) return false;
       if (timeF === 'today' && (!l.createdAt || !l.createdAt.startsWith(todayStr))) return false;
       if (q) {
         const m = normAr(l.actorName).includes(q) || normAr(l.summary).includes(q) || normAr(l.entityType).includes(q) || normAr(l.actionType).includes(q);
@@ -692,7 +733,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
       <tr class="hover:bg-slate-50">
         <td class="text-center num-en text-slate-500">${startIdx + idx + 1}</td>
         <td class="num-en text-slate-600"><span class="block whitespace-nowrap">${escapeHtml(l.createdAt.slice(0, 10) || "—")}</span><span class="block text-xs text-slate-500">${escapeHtml(l.createdAt.slice(11))}</span></td>
-        <td class="text-slate-900">${escapeHtml(l.actorName)}<span class="block text-xs text-slate-500">${escapeHtml(l.actorRole)}</span></td>
+        <td class="text-slate-900">${escapeHtml(l.actorName)}<span class="block text-xs text-slate-500">${escapeHtml(roleName(l.actorRole, l.managerId))}</span></td>
         <td><span class="px-2 py-0.5 rounded-full border border-slate-300 text-slate-700 text-[11px]">${escapeHtml(l.actionType)}</span></td>
         <td class="text-slate-700">${escapeHtml(l.entityType)}</td>
         <td class="audit-log-summary text-slate-700">${summaryHtml}</td>
@@ -954,7 +995,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
             mergeById('needyFamilies', imported.needyFamilies, 'nationalId');
             mergeById('donors', imported.donors);
             mergeById('pendingRequests', imported.pendingRequests);
-            mergeById('auditLogs', imported.auditLogs);
+            if (isSuperAdmin()) mergeById('auditLogs', imported.auditLogs);
             if (imported.customLookups && typeof imported.customLookups === 'object') {
               Object.keys(DEFAULT_LOOKUPS).forEach(k => { if (Array.isArray(imported.customLookups[k])) state.customLookups[k] = imported.customLookups[k]; });
               if (typeof imported.customLookups.welcomeMessage === 'string') state.customLookups.welcomeMessage = imported.customLookups.welcomeMessage;
@@ -1053,13 +1094,12 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
               if (result.error) throw result.error;
             }
             let users = await shared.cloudClient.from('app_users').select('id,username');
-            if (users.error) users = await shared.cloudClient.from('app_users').select('*');
             if (users.error) throw users.error;
             let preserveAccount = true;
             for (const user of (users.data || [])) {
-              const isDefault = user.username === 'admin' || user.username === 'employee' || user.id === 'USR-ADMIN-1' || user.id === 'USR-EMP-1';
+              const isDefault = user.id === state.currentUser.id || user.username === 'admin' || user.username === 'employee' || user.id === 'USR-ADMIN-1' || user.id === 'USR-EMP-1';
               if (!isDefault) {
-                const removed = await shared.cloudClient.from('app_users').delete().eq('id', user.id);
+                const removed = await shared.cloudClient.rpc('tamkeen_account', {p_id: user.id, p_data: null});
                 if (removed.error) throw removed.error;
                 if (user.id === state.currentUser?.id) preserveAccount = false;
               }

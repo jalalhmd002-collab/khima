@@ -28,7 +28,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     redactOtherPasswordHashes, rememberBellMessages, canViewBellMessage, scopeBellMessageQuery,
     idbGet, idbSet, idbQueueAll, idbEnqueue, idbDequeue,
     saveStateToIndexedDB, flushPendingStateSave, markQueuedSnapshotSynced,
-    getLocalEditRevision, getAuthGeneration, getDefaultPasswordHash,
+    getLocalEditRevision, getAuthGeneration,
     getAnnouncementOwnerId, getAnnouncementRevision, queryOwnerAnnouncement,
     setOwnerAnnouncements, campaignEditor, loadCampaignLinks,
     loadCitizenNotifications, mergeCloudRegistrants, registrantInWorkspace,
@@ -52,7 +52,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   const CLOUD_TABLES = {
     manager_workspaces: { stateKey: 'managerWorkspaces', pk: 'manager_id', columns: '*' },
     campaign_links: { stateKey: 'campaignLinks', pk: 'id', columns: 'id,manager_id,topic_title,description,external_link,is_active,created_at' },
-    app_users: { stateKey: 'usersList', pk: 'id', columns: '*' },
+    app_users: { stateKey: 'usersList', pk: 'id', columns: 'id,username,full_name,role,is_active,created_at,manager_id,max_staff,campaign_title,region_name,duplicate_group' },
     beneficiaries: { stateKey: 'beneficiaries', pk: 'national_id', columns: '*' },
     aid_records: { stateKey: 'aidRecords', pk: 'id', columns: 'id,national_id,beneficiary_name,beneficiary_phone,type,date,aid_name,template_id,description,amount,staff,donor_id,notes,source_type,manager_id' },
     workshops: { stateKey: 'workshops', pk: 'id', columns: 'id,title,trainer,date,location,donor_id,attendee_count,attendee_ids,manager_id' },
@@ -66,15 +66,16 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     app_settings: { stateKey: 'customLookups', pk: 'key', columns: 'key,value' }
   };
 
-  const supabaseClient = (window.supabase && typeof window.supabase.createClient === 'function')
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
-    : null;
-
+  // Never attach the private header to the citizen site or the public login client.
+  function sessionClient(token) {
+    return window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { headers: token ? { 'x-tamkeen-session': token } : {} }
+    });
+  }
+  const supabaseClient = window.supabase?.createClient ? sessionClient(null) : null;
   let cloudClient = null;
   let cloudSyncRunning = null;
-  let cloudRealtimeChannel = null;
-  let cloudRealtimeTimer = null;
-  const cloudTablesChanged = new Set();
   let cloudSyncInitialized = false;
   let initialCloudSyncPending = false;
   let initialCloudSyncTimer = null;
@@ -226,12 +227,13 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   function canSyncItem(item) {
-    if (!state.currentUser) return false;
+    if (!state.currentUser || item.actorId !== state.currentUser.id || !Object.hasOwn(CLOUD_TABLES, item.table)) return false;
     if (item.table === 'app_settings' && item.pkValue !== lookupKey()) return false;
     if (!isSuperAdmin() && MANAGER_SCOPED_TABLES.has(item.table)) {
       const owner = cloudPick(item.record, 'managerId', 'manager_id') || item.managerId;
       if (String(owner || '') !== getActiveManagerId()) return false;
     }
+    if (item.table === 'app_users') return false; // legacy account changes require fresh verification
     if (state.role === 'admin') return true;
     if (item.table === 'audit_logs') return cloudPick(item.record, 'actorId', 'actor_id') === state.currentUser.id;
     return item.table === 'pending_requests' && (item.actorId || cloudPick(item.record, 'submittedById', 'submitted_by_id')) === state.currentUser.id;
@@ -356,6 +358,12 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
 
   // A conflict on a global primary key must never reassign another region's record.
   async function writeWorkspaceRow(item, payload, generation) {
+    if (item.table === 'audit_logs') {
+      return cloudClient.from(item.table).upsert([payload], {onConflict: 'id', ignoreDuplicates: true});
+    }
+    if (item.table === 'needy_families') {
+      return cloudClient.from(item.table).upsert([payload], {onConflict: 'manager_id,national_id'});
+    }
     if (isSuperAdmin() || !MANAGER_SCOPED_TABLES.has(item.table)) {
       return cloudClient.from(item.table).upsert([payload], { onConflict: item.pk });
     }
@@ -371,7 +379,6 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     if (!cloudClient || !navigator.onLine) { await refreshCloudStatus(); return false; }
     if (cloudSyncRunning) return cloudSyncRunning;
     const generation = getAuthGeneration();
-    const defaultPwdHash = getDefaultPasswordHash();
     cloudSyncRunning = (async () => {
       cloudStatus('جاري المزامنة', 'green');
       try {
@@ -382,11 +389,6 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
           if (item.table === 'campaign_links') {
             const ownerId = getAnnouncementOwnerId();
             if (!ownerId || cloudPick(item.record, 'managerId', 'manager_id') !== ownerId) continue;
-          }
-          if (item.table === 'app_users' && (item.record?.localOnly || item.operation === 'seed' ||
-            [defaultPwdHash, '123456'].includes(cloudPick(item.record, 'passwordHash', 'password_hash')))) {
-            await idbDequeue(item);
-            continue;
           }
           if (item.record && typeof item.record === 'object') {
             ['familyCount', 'family_count', 'familySize', 'family_size', 'attendeeCount', 'attendee_count'].forEach(k => {
@@ -418,11 +420,6 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
                 showToast('تم تجاوز تحديث غير صالح لأن السجل السحابي غير متاح أو توجد نسخة أحدث');
                 continue;
               }
-            } else if (item.table === 'app_users' && !payload.password_hash) {
-              delete payload.id;
-              const update = cloudClient.from(item.table).update(payload).eq(item.pk, item.pkValue);
-              if (!isSuperAdmin()) update.eq('manager_id', payload.manager_id);
-              result = await update;
             } else {
               result = await writeWorkspaceRow(item, payload, generation);
             }
@@ -440,12 +437,8 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
               showToast(result.error.message, false);
               continue;
             }
-            if (isCloudPermissionError(result) || item.table === 'campaign_links') {
-              reportSaveError(result.error, generation);
-              console.warn(`Supabase sync skipped for ${item.table}:`, result.error.message || result.error);
-              await idbDequeue(item);
-              continue;
-            }
+            // Preserve rejected writes locally. An expired session must not erase a pending change.
+            if (isCloudPermissionError(result)) await verifySession(generation);
             throw result.error;
           }
           finalizeQueuedRegistration(item, true);
@@ -489,6 +482,8 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   async function batchUpsertToCloud(table, records, pk) {
     const generation = getAuthGeneration();
     const list = Array.isArray(records) ? records : [];
+    const actorId = state.currentUser?.id;
+    const owner = getActiveManagerId();
     if (state.role !== 'admin' || (!isSuperAdmin() && list.some(row =>
       String(cloudPick(row, 'managerId', 'manager_id') || getActiveManagerId()) !== getActiveManagerId()))) {
       return { ok: false, count: 0 };
@@ -507,7 +502,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
       if (!navigator.onLine || !cloudClient) {
         for (const record of list) {
           const row = toCloudRow(table, record), value = row && row[key];
-          if (value !== undefined && value !== null && value !== '') await idbEnqueue(table, 'upsert', key, value, record);
+          if (value !== undefined && value !== null && value !== '') await idbEnqueue(table, 'upsert', key, value, record, cloudPick(record, 'managerId', 'manager_id') || owner, actorId);
         }
         refreshCloudStatus();
         return { ok: false, count: 0 };
@@ -515,7 +510,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
       if (!(await processSyncQueue())) {
         for (const record of list) {
           const row = toCloudRow(table, record), value = row && row[key];
-          if (value !== undefined && value !== null && value !== '') await idbEnqueue(table, 'upsert', key, value, record);
+          if (value !== undefined && value !== null && value !== '') await idbEnqueue(table, 'upsert', key, value, record, cloudPick(record, 'managerId', 'manager_id') || owner, actorId);
         }
         return { ok: false, count: 0 };
       }
@@ -531,6 +526,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
           groups.get(fields).push(row);
         }
         for (const group of groups.values()) {
+          if (generation !== getAuthGeneration()) return { ok: false, count: uploaded };
           const result = await writeFamilyCountCompatible(table, group, payload =>
             cloudClient.from(table).upsert(payload, { onConflict: conflictKey })
           );
@@ -538,7 +534,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
             reportSaveError(result.error, generation);
             for (const record of list.slice(i)) {
               const row = toCloudRow(table, record), value = row && row[key];
-              if (value !== undefined && value !== null && value !== '') await idbEnqueue(table, 'upsert', key, value, record);
+              if (value !== undefined && value !== null && value !== '') await idbEnqueue(table, 'upsert', key, value, record, cloudPick(record, 'managerId', 'manager_id') || owner, actorId);
             }
             refreshCloudStatus();
             return { ok: false, count: uploaded };
@@ -596,10 +592,10 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
       : cloudPick(row, CLOUD_TABLES[table].pk, ({ national_id: 'nationalId', id: 'id', manager_id: 'managerId' })[CLOUD_TABLES[table].pk]);
   }
 
-  async function queueStateDiff(current, generation, fallbackBaseline, changedKeys = null) {
+  async function queueStateDiff(current, generation, fallbackBaseline, changedKeys = null, actorId = state.currentUser?.id) {
     const baseline = generation === getAuthGeneration() ? cloudStateBaseline || fallbackBaseline : fallbackBaseline;
     for (const table of SUPABASE_TABLES) {
-      if (table === 'campaign_links') continue;
+      if (table === 'campaign_links' || table === 'app_users') continue;
       if (changedKeys && !changedKeys.has(CLOUD_TABLES[table].stateKey)) continue;
       const oldRows = baseline[table] || [], newRows = current[table] || [];
       const rowKey = row => ['beneficiaries', 'needy_families'].includes(table) ? selfRegPickerKey(row) : String(cloudPkFor(table, row));
@@ -614,29 +610,16 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
           }
           if (!live.registrationPending) delete row.registrationPending;
         }
-        let before = oldMap.get(key);
-        let after = row;
-        if (table === 'app_users') {
-          const { usesDefaultPassword: cachedDefault, ...account } = row;
-          after = account;
-          if (before) {
-            const { usesDefaultPassword: previousDefault, ...previous } = before;
-            if (!account.passwordHash) {
-              previous.passwordHash = account.passwordHash;
-              delete previous.password_hash;
-            }
-            before = previous;
-          }
-        }
-        if (!before || JSON.stringify(before) !== JSON.stringify(after)) {
-          await idbEnqueue(table, 'upsert', CLOUD_TABLES[table].pk, cloudPkFor(table, row), row);
+        const before = oldMap.get(key);
+        if (!before || JSON.stringify(before) !== JSON.stringify(row)) {
+          await idbEnqueue(table, 'upsert', CLOUD_TABLES[table].pk, cloudPkFor(table, row), row, row.managerId || 'main', actorId);
         }
       }
       for (const [key, row] of oldMap) {
         if (table === 'audit_logs') break;
         if (table === 'pending_requests' && row.requestType === 'employee_note') continue;
         if (table === 'beneficiaries' && row.registrationPending) continue;
-        if (!newMap.has(key)) await idbEnqueue(table, 'delete', CLOUD_TABLES[table].pk, cloudPkFor(table, row), null, row.managerId || 'main');
+        if (!newMap.has(key)) await idbEnqueue(table, 'delete', CLOUD_TABLES[table].pk, cloudPkFor(table, row), null, row.managerId || 'main', actorId);
       }
       if (table === 'beneficiaries') current[table] = [...newMap.values()];
     }
@@ -644,6 +627,19 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     cloudStateBaseline = current;
     processQueuedChangesInBackground();
     refreshCloudStatus();
+  }
+
+  async function verifySession(generation) {
+    if (!cloudClient || generation !== getAuthGeneration()) return false;
+    const {data, error} = await cloudClient.rpc('tamkeen_me');
+    if (generation !== getAuthGeneration() || error) return false;
+    if (!data || data.id !== state.currentUser?.id || data.role !== state.currentUser.role ||
+        !data.is_active || data.manager_id !== getActiveManagerId()) {
+      lockManagerApp();
+      showToast('انتهت الجلسة أو تغيرت الصلاحيات. سجّل الدخول من جديد.', false);
+      return false;
+    }
+    return true;
   }
 
   async function syncFromCloud(onlyTables = SUPABASE_TABLES) {
@@ -654,6 +650,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     const editRevision = getLocalEditRevision();
     await flushPendingStateSave();
     if (generation !== getAuthGeneration() || editRevision !== getLocalEditRevision()) return false;
+    if (!await verifySession(generation)) return false;
     if (onlyTables === SUPABASE_TABLES) void loadCitizenNotifications();
     const queueOk = await processSyncQueue();
     if (!queueOk || generation !== getAuthGeneration() || editRevision !== getLocalEditRevision()) return false;
@@ -680,7 +677,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
         if (table === 'pending_requests') q = scopeBellMessageQuery(q, state.currentUser);
         if (table === 'audit_logs') q = q.order('created_at', { ascending: false }).limit(AUDIT_LOG_LIMIT);
         let response = await q;
-        if (table === 'app_users' && response.error?.code === '42501') continue;
+        if (table === 'app_users' && response.error) throw response.error;
         if (response.error && table !== 'app_users' && table !== 'campaign_links') {
           let fb = table === 'app_settings'
             ? cloudClient.from(table).select('*').eq('key', lookupKey())
@@ -691,11 +688,10 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
           response = await fb;
         }
         if (response.error) throw response.error;
-        if (table === 'app_users' && !response.data?.length) continue;
+        if (table === 'app_users' && !response.data?.some(user => user.id === syncUserId)) return false;
         if (table === 'app_settings') remoteSettingsExists = (response.data || []).some(row => row.key === lookupKey());
         staged[table] = (response.data || []).map(row => fromCloudRow(table, row));
       } catch (error) {
-        if (table === 'app_users' && error?.code === '42501') continue;
         console.warn(`Supabase download failed for ${table}:`, error);
         if (table === 'campaign_links') continue;
         cloudStatus('مزامنة غير مكتملة', 'rose');
@@ -703,6 +699,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
       }
     }
     if (generation !== getAuthGeneration() || editRevision !== getLocalEditRevision()) return false;
+    if (!await verifySession(generation) || editRevision !== getLocalEditRevision()) return false;
     const account = staged.app_users?.find(user => user.id === syncUserId);
     if (account && (!account.isActive || account.role !== state.currentUser.role ||
         String(account.managerId || 'main') !== getActiveManagerId())) {
@@ -725,14 +722,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
       const spec = CLOUD_TABLES[table];
       if (table === 'app_settings') state.customLookups = rows.length ? { ...JSON.parse(JSON.stringify(DEFAULT_LOOKUPS)), ...rows[0] } : JSON.parse(JSON.stringify(DEFAULT_LOOKUPS));
       else if (table === 'app_users') {
-        const cachedDefaults = state.usersList.filter(u => u.id === 'USR-ADMIN-1' || u.id === 'USR-EMP-1' || u.username === 'admin' || u.username === 'employee');
-        const current = state.currentUser;
-        const remoteCurrent = rows.find(user => user.id === current?.id);
-        if (remoteCurrent && current.passwordHash) remoteCurrent.passwordHash = current.passwordHash;
-        state.usersList = current && !remoteCurrent ? [...rows, current] : rows;
-        for (const cached of cachedDefaults) {
-          if (!state.usersList.some(u => u.id === cached.id || u.username === cached.username)) state.usersList.push(cached);
-        }
+        state.usersList = rows;
         redactOtherPasswordHashes();
       } else if (MANAGER_SCOPED_TABLES.has(table) && !isSuperAdmin()) {
         const activeMgrId = getActiveManagerId();
@@ -788,33 +778,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     return ok;
   }
 
-  function startCloudRealtime() {
-    if (!cloudClient || cloudRealtimeChannel) return;
-    cloudRealtimeChannel = cloudClient.channel('tamkeen-realtime');
-    const announcementOwner = getAnnouncementOwnerId();
-    const onCloudChange = table => {
-      cloudTablesChanged.add(table);
-      if (cloudRealtimeTimer) clearTimeout(cloudRealtimeTimer);
-      cloudRealtimeTimer = setTimeout(async () => {
-        const changed = Array.from(cloudTablesChanged);
-        cloudTablesChanged.clear();
-        if (changed.length && navigator.onLine && !document.hidden) {
-          await syncFromCloud(changed);
-        }
-      }, 300);
-    };
-    for (const table of SUPABASE_TABLES) {
-      const filter = { event: '*', schema: 'public', table };
-      if (table === 'campaign_links') {
-        if (!announcementOwner) continue;
-        filter.filter = `manager_id=eq.${announcementOwner}`;
-      }
-      cloudRealtimeChannel.on('postgres_changes', filter, () => onCloudChange(table));
-    }
-    cloudRealtimeChannel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_notifications' }, loadCitizenNotifications);
-    cloudRealtimeChannel.subscribe(status => { if (status === 'SUBSCRIBED') refreshCloudStatus(); });
-  }
-
+  // A Realtime socket does not forward the per-session REST header.
   let cloudListenersBound = false;
   async function initializeCloudSync() {
     cloudSyncInitialized = true;
@@ -822,19 +786,17 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     if (cloudClient && navigator.onLine) {
       ok = await syncFromCloud();
       if (!ok && !cloudStateBaseline) cloudStateBaseline = cloudStateRows();
-      startCloudRealtime();
     } else if (!cloudStateBaseline) cloudStateBaseline = cloudStateRows();
     if (!cloudSyncInterval) {
       cloudSyncInterval = setInterval(() => {
         if (!initialCloudSyncPending && !document.hidden && navigator.onLine && cloudClient) manualCloudSync(false);
-      }, 180000);
+      }, 60000);
     }
     if (!cloudListenersBound) {
       cloudListenersBound = true;
       window.addEventListener('online', async () => {
         if (initialCloudSyncPending) return;
         await syncFromCloud();
-        startCloudRealtime();
       });
       document.addEventListener('visibilitychange', () => {
         if (!initialCloudSyncPending && !document.hidden && navigator.onLine && cloudClient && Date.now() - lastCloudSyncAt >= 60000) {
@@ -856,17 +818,12 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   function startInitialCloudSync() {
     clearInitialCloudSync();
     const sync = cloudSyncInitialized ? syncFromCloud() : initializeCloudSync();
-    if (navigator.onLine) startCloudRealtime();
     loadCampaignLinks().catch(error => console.warn('Initial campaign_links load failed:', error));
     return sync;
   }
 
   function resetCloudOnLock() {
-    if (cloudClient && cloudRealtimeChannel) void cloudClient.removeChannel(cloudRealtimeChannel);
-    cloudRealtimeChannel = null;
     clearInitialCloudSync();
-    clearTimeout(cloudRealtimeTimer);
-    cloudTablesChanged.clear();
     cloudClient = null;
     cloudStateBaseline = null;
   }
@@ -874,7 +831,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   return {
     SUPABASE_TABLES,
     CLOUD_TABLES,
-    supabaseClient,
+    supabaseClient, sessionClient,
     get cloudClient() { return cloudClient; },
     set cloudClient(v) { cloudClient = v; },
     get cloudSyncInitialized() { return cloudSyncInitialized; },
@@ -900,7 +857,6 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     queueStateDiff,
     syncFromCloud,
     manualCloudSync,
-    startCloudRealtime,
     initializeCloudSync,
     clearInitialCloudSync,
     startInitialCloudSync,

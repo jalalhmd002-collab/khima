@@ -84,7 +84,7 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         </div>
         <div>
           <label class="app-label">كلمة المرور *</label>
-          <input type="password" id="newUserPassword" required minlength="4" autocomplete="new-password" placeholder="••••••••" class="app-input num-en">
+          <input type="password" id="newUserPassword" required minlength="12" autocomplete="new-password" placeholder="••••••••" class="app-input num-en">
         </div>
         <div>
           <label class="app-label">نوع الصلاحية *</label>
@@ -174,7 +174,7 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         <div>
           <label class="app-label">كلمة المرور الجديدة (اختياري — تُترك فارغة للإبقاء على الحالية)</label>
           <div class="relative">
-            <input type="password" id="chgPwdNewInput" minlength="4" autocomplete="new-password" placeholder="••••••••" class="app-input num-en pl-9">
+            <input type="password" id="chgPwdNewInput" minlength="12" autocomplete="new-password" placeholder="••••••••" class="app-input num-en pl-9">
             <button type="button" data-toggle-pwd="chgPwdNewInput" title="إظهار / إخفاء كلمة المرور" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 !border-0">
               <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
             </button>
@@ -183,7 +183,7 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         <div>
           <label class="app-label">تأكيد كلمة المرور الجديدة</label>
           <div class="relative">
-            <input type="password" id="chgPwdConfirmInput" minlength="4" autocomplete="new-password" placeholder="••••••••" class="app-input num-en pl-9">
+            <input type="password" id="chgPwdConfirmInput" minlength="12" autocomplete="new-password" placeholder="••••••••" class="app-input num-en pl-9">
             <button type="button" data-toggle-pwd="chgPwdConfirmInput" title="إظهار / إخفاء تأكيد كلمة المرور" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 !border-0">
               <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
             </button>

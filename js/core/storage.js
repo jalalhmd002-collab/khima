@@ -6,11 +6,10 @@ window.__tamkeenCore.storage = function createTamkeenStorage(deps) {
   const {
     state, DEFAULT_LOOKUPS,
     capAuditLogs, redactOtherPasswordHashes,
-    hashPassword, nowDateTimeEn,
+    nowDateTimeEn,
     getAuthGeneration,
     mergeBellMessageRows, rememberBellMessages,
     getCloudStateBaseline, getCloudStateRows, queueStateDiff,
-    onDefaultHashReady,
   } = deps;
 
   const LS_PREFIX = 'tamkeen_offline_v1_';
@@ -150,13 +149,15 @@ window.__tamkeenCore.storage = function createTamkeenStorage(deps) {
     });
   }
 
-  async function idbEnqueue(table, operation, pk, pkValue, record = null, managerId = null) {
+  async function idbEnqueue(table, operation, pk, pkValue, record = null, managerId = null, actorId = state.currentUser?.id) {
     const value = String(pkValue ?? '');
-    const actorId = state.currentUser?.id;
     const workspace = table === 'app_settings' ? null
       : managerId || deps.cloudPick(record, 'managerId', 'manager_id') || deps.getActiveManagerId();
-    if (record && workspace && !record.managerId && !record.manager_id) record = { ...record, managerId: workspace };
-    const id = `${table}::${pk}::${workspace ? JSON.stringify([workspace, value]) : value}`;
+    if (record) {
+      record = structuredClone(record);
+      if (workspace && !record.managerId && !record.manager_id) record.managerId = workspace;
+    }
+    const id = `${actorId || ''}::${table}::${pk}::${workspace ? JSON.stringify([workspace, value]) : value}`;
     const db = await openOfflineDB();
     return await new Promise((resolve, reject) => {
       const tx = db.transaction('sync_queue', 'readwrite');
@@ -164,11 +165,6 @@ window.__tamkeenCore.storage = function createTamkeenStorage(deps) {
       const get = store.get(id);
       get.onsuccess = () => {
         if (operation === 'seed' && get.result) return;
-        const pendingHash = table === 'app_users' && operation === 'upsert' &&
-          deps.cloudPick(get.result?.record, 'passwordHash', 'password_hash');
-        if (pendingHash && !deps.cloudPick(record, 'passwordHash', 'password_hash')) {
-          record = { ...record, passwordHash: pendingHash };
-        }
         store.put({
           id, table, operation, pk, pkValue, record, actorId, managerId: workspace, queuedAt: Date.now(),
           revision: String(performance.timeOrigin) + ':' + (++syncQueueRevision)
@@ -221,6 +217,7 @@ window.__tamkeenCore.storage = function createTamkeenStorage(deps) {
     const baseline = queueChangesOnSave ? getCloudStateBaseline() : null;
     queueChangesOnSave = false;
     const generation = getAuthGeneration();
+    const actorId = state.currentUser?.id;
     capAuditLogs();
     redactOtherPasswordHashes();
 
@@ -264,7 +261,7 @@ window.__tamkeenCore.storage = function createTamkeenStorage(deps) {
       }
       if (generation === getAuthGeneration()) await rememberBellMessages(state.pendingRequests);
       if (cloudSnapshot) {
-        await queueStateDiff(cloudSnapshot, generation, baseline, changedQueueKeys);
+        await queueStateDiff(cloudSnapshot, generation, baseline, changedQueueKeys, actorId);
         for (const [key, val] of nextQueuedJson) lastQueuedJson.set(key, val);
       }
     }).catch(error => console.warn('Unable to finish saving local state:', error));
@@ -337,30 +334,13 @@ window.__tamkeenCore.storage = function createTamkeenStorage(deps) {
     state.selfRegistrations = Array.isArray(selfRegs) ? selfRegs : [];
     state.auditLogs = Array.isArray(logs) ? logs : [];
     capAuditLogs();
-    const defaultPwdHash = await hashPassword('123456');
-    onDefaultHashReady?.(defaultPwdHash);
     state.usersList = Array.isArray(usrs) ? usrs : [];
     state.managerWorkspaces = Array.isArray(mgrWs) ? mgrWs : [];
     state.campaignLinks = Array.isArray(campLinks) ? campLinks : [];
 
-    if (usrs === null && vals.every(value => value === null)) {
-      state.usersList = [
-        {
-          id: 'USR-ADMIN-1',
-          username: 'admin',
-          passwordHash: defaultPwdHash,
-          localOnly: true,
-          fullName: 'المشرف العام',
-          role: 'admin',
-          managerId: 'main',
-          regionName: 'الإدارة العامة',
-          maxStaff: 100,
-          isActive: true,
-          createdAt: nowDateTimeEn()
-        }
-      ];
-      await idbSet('app_data', 'usersList', state.usersList);
-    }
+    // Never bootstrap a local administrator or authenticate against old cached hashes.
+    redactOtherPasswordHashes();
+    if (usrs) await idbSet('app_data', 'usersList', state.usersList);
     state.usersList.forEach(u => {
       if (!u.managerId) u.managerId = 'main';
     });
