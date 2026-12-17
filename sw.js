@@ -1,7 +1,8 @@
 'use strict';
 
-const CACHE_NAME = 'tamkeen-v2';
+const CACHE_NAME = 'tamkeen-v3';
 const MANAGER_CACHE_PATTERN = /^tamkeen-(?:pwa-(?:shell-)?)?v\d+$/;
+const IMMUTABLE_ASSET_PATTERN = /\/assets\/[^/]+\.(?:png|jpg|jpeg|webp|svg|ico)$/i;
 
 self.addEventListener('install', event => {
   event.waitUntil(self.skipWaiting());
@@ -17,11 +18,36 @@ self.addEventListener('activate', event => {
   })());
 });
 
+function isCacheableResponse(response) {
+  const cacheControl = response?.headers.get('Cache-Control') || '';
+  return Boolean(response && response.ok && response.status !== 206 && response.type === 'basic'
+    && !response.redirected && !/\b(?:no-store|private)\b/i.test(cacheControl));
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin
     || !url.href.startsWith(self.registration.scope)) return;
+
+  // Cache-first for static image icons to avoid repeated network checks.
+  if (IMMUTABLE_ASSET_PATTERN.test(url.pathname)) {
+    event.respondWith((async () => {
+      const cached = await caches.match(request, { cacheName: CACHE_NAME });
+      if (cached) return cached;
+      try {
+        const response = await fetch(request);
+        if (isCacheableResponse(response)) {
+          const copy = response.clone();
+          event.waitUntil(caches.open(CACHE_NAME).then(c => c.put(request, copy)).catch(() => {}));
+        }
+        return response;
+      } catch {
+        return Response.error();
+      }
+    })());
+    return;
+  }
 
   event.respondWith((async () => {
     let response;
@@ -31,9 +57,7 @@ self.addEventListener('fetch', event => {
       return (await caches.match(request, { cacheName: CACHE_NAME })) || Response.error();
     }
 
-    const cacheControl = response.headers.get('Cache-Control') || '';
-    if (response.ok && response.status !== 206 && response.type === 'basic'
-      && !response.redirected && !/\b(?:no-store|private)\b/i.test(cacheControl)) {
+    if (isCacheableResponse(response)) {
       const copy = response.clone();
       event.waitUntil(caches.open(CACHE_NAME)
         .then(cache => cache.put(request, copy))

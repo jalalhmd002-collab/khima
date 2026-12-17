@@ -15,17 +15,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="التمكين المجتمعي">
   <link rel="manifest" href="./manifest.json">
-  <link rel="icon" type="image/png" href="./icon-512.png">
-  <link rel="apple-touch-icon" href="./icon-512.png">
+  <link rel="icon" type="image/png" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
 
-  
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-  <script async src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" onload="window.dispatchEvent(new Event('tamkeen-qr-loaded'))"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./css/styles.css">
   <style>
     body:not([data-authenticated]) > :not(#loginScreen) { display: none !important; }
     body[data-authenticated] > #loginScreen { display: none !important; }
@@ -119,6 +119,9 @@
             </button>
             <button type="button" data-tab="records" id="nav-mobile-records" class="admin-only mobile-nav-btn px-3 py-1.5 md:py-1 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
               <span>السجلات</span>
+            </button>
+            <button type="button" data-tab="addons" id="nav-mobile-addons" class="admin-only mobile-nav-btn px-3 py-1.5 md:py-1 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
+              <span>القوائم والتصنيفات</span>
             </button>
             <button type="button" data-tab="users" id="nav-mobile-users" class="admin-only mobile-nav-btn px-3 py-1.5 md:py-1 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
               <span>المستخدمين والصلاحيات</span>
@@ -319,6 +322,7 @@
         </button>
         <div id="benToolsDrawer" class="section-tools-drawer hidden px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
           <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="addBeneficiaryBtn" class="admin-only hidden app-btn border border-teal-500 text-teal-700">إضافة مستفيد</button>
             <button type="button" id="benImportFromSelfRegBtn" class="hidden app-btn border border-teal-500 text-teal-700">اختيار من قاعدة البيانات</button>
             <button type="button" data-action="open-bulk-import" data-mode="beneficiaries" class="admin-only app-btn border border-teal-300 text-teal-700" title="استيراد إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>إكسل</span></button>
             <button type="button" id="exportBeneficiariesBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
@@ -1087,6 +1091,49 @@
       <div id="noMyRequestsMsg" class="hidden p-10 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">لم تقم بإرسال أي طلبات بعد.</div>
     </section>
 
+    <section id="tab-addons" class="tab-content hidden">
+      <div class="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-teal-600 p-4 space-y-4 shadow-sm">
+        <h2 class="font-bold text-slate-900">إدارة القوائم والتصنيفات</h2>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button type="button" id="addonsSubAidBtn" class="app-btn border border-indigo-500 text-indigo-700">تصنيفات المساعدات</button>
+          <button type="button" id="addonsSubTrainersBtn" class="app-btn">المدربون</button>
+          <button type="button" id="addonsSubLookupsBtn" class="app-btn">القوائم المنسدلة</button>
+        </div>
+        <div class="flex flex-wrap gap-2 text-sm">
+          <input id="addonsSearchInput" type="search" class="app-input flex-1" placeholder="بحث في القوائم" aria-label="بحث في القوائم">
+          <select id="addonsTypeFilter" class="app-input flex-1" aria-label="نوع المساعدة"></select>
+          <select id="addonsLookupCatFilter" class="app-input flex-1 hidden" aria-label="القائمة"></select>
+        </div>
+        <div id="addonsAidSection" class="space-y-3">
+          <button type="button" id="addonsAddAidBtn" class="app-btn border border-teal-500 text-teal-700">إضافة تصنيف</button>
+          <div class="overflow-x-auto">
+            <table class="w-full text-right text-xs"><thead class="bg-slate-50"><tr><th class="p-3">التاريخ</th><th class="p-3">التصنيف</th><th class="p-3">النوع</th><th class="p-3">القيمة</th><th class="p-3">ملاحظات</th><th class="p-3">إجراءات</th></tr></thead>
+              <tbody id="addonsAidTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+          <p id="noAddonsAidMsg" class="hidden text-center text-sm text-slate-500 py-4">لا توجد نتائج</p>
+        </div>
+        <div id="addonsTrainersSection" class="hidden space-y-3">
+          <button type="button" id="addonsAddTrainerBtn" class="app-btn border border-teal-500 text-teal-700">إضافة مدرب</button>
+          <div class="overflow-x-auto">
+            <table class="w-full text-right text-xs"><thead class="bg-slate-50"><tr><th class="p-3">المدرب</th><th class="p-3">التخصص</th><th class="p-3">الهاتف</th><th class="p-3">ملاحظات</th><th class="p-3">إجراءات</th></tr></thead>
+              <tbody id="addonsTrainersTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+          <p id="noAddonsTrainersMsg" class="hidden text-center text-sm text-slate-500 py-4">لا توجد نتائج</p>
+        </div>
+        <div id="addonsLookupsSection" class="hidden space-y-3">
+          <button type="button" data-add-lkp-cat="" class="app-btn border border-teal-500 text-teal-700">إضافة بند</button>
+          <div class="overflow-x-auto">
+            <table class="w-full text-right text-xs"><thead class="bg-slate-50"><tr><th class="p-3">القائمة</th><th class="p-3">البند</th><th class="p-3">إجراءات</th></tr></thead>
+              <tbody id="addonsLookupsTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+          <p id="noAddonsLookupsMsg" class="hidden text-center text-sm text-slate-500 py-4">لا توجد نتائج</p>
+        </div>
+      </div>
+    </section>
+
     <!-- TAB: ADMIN USER MANAGEMENT -->
     <section id="tab-users" class="tab-content hidden space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2.5 bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-indigo-600 shadow-sm">
@@ -1335,9 +1382,15 @@
     <span id="toastMsg">تم الإجراء بنجاح</span>
   </div>
 
-  <script src="./app.js" defer></script>
-  <script src="./admin.js" defer></script>
-  <script src="./operations.js" defer></script>
-  <script src="./registrants.js" defer></script>
+  <script src="./js/core/utils.js" defer></script>
+  <script src="./js/core/storage.js" defer></script>
+  <script src="./js/core/cloud.js" defer></script>
+  <script src="./js/modules/modals.js" defer></script>
+  <script src="./js/modules/registrants.js" defer></script>
+  <script src="./js/modules/registrants-import.js" defer></script>
+  <script src="./js/modules/operations.js" defer></script>
+  <script src="./js/modules/reports.js" defer></script>
+  <script src="./js/modules/admin.js" defer></script>
+  <script src="./js/app.js" defer></script>
 </body>
 </html>
