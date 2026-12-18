@@ -99,18 +99,40 @@ async function main(){
  const loggedIn=()=>p.waitForSelector('body[data-authenticated]');
  const logout=async()=>{await click('#mobileMenuLogoutBtn');await p.waitForSelector('#loginUsername')};
  const savedLogin=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('tamkeen_server_session_v2')));
- assert.equal(await p.isChecked('#rememberLogin'),false);
- await p.check('#rememberLogin');
+ const rememberPressed=()=>p.getAttribute('#rememberLogin','aria-pressed');
+ assert.equal(await rememberPressed(),'false');
+ await p.evaluate(()=>{
+   window.PasswordCredential=class {constructor(data){Object.assign(this,data,{type:'password'})}};
+   navigator.credentials.store=async cred=>{window.savedTestCredential=cred};
+ });
+ await click('#rememberLogin');
+ assert.equal(await rememberPressed(),'true');
  await login('first','not-valid');await p.waitForSelector('#loginErrorMsg:visible');
  assert.equal(await savedLogin(),null);
  await login('first');await loggedIn();
  await p.waitForFunction(()=>localStorage.getItem('tamkeen_server_session_v2'));
+ await p.waitForFunction(()=>window.savedTestCredential?.id==='first');
  assert.deepEqual(Object.keys(await savedLogin()).sort(),['expires_at','token']);
  await p.evaluate(()=>sessionStorage.clear());
  await p.reload();await loggedIn();
  await logout();assert.equal(await savedLogin(),null);
  await p.reload();await p.waitForSelector('#loginSubmitBtn:enabled');
- assert.equal(await p.isChecked('#rememberLogin'),false);
+ assert.equal(await rememberPressed(),'false');
+ await p.evaluate(password=>{
+   window.PasswordCredential=class {};
+   navigator.credentials.get=async opts=>{
+     if(opts.mediation!=='required'||!opts.password)throw Error('Expected browser approval');
+     return {type:'password',id:'first',password};
+   };
+ },pwd);
+ await login('second','');await p.waitForSelector('#loginErrorMsg:visible');
+ assert.equal(await p.locator('body[data-authenticated]').count(),0);
+ await login('first','');await loggedIn();
+ await logout();
+ await p.evaluate(()=>{navigator.credentials.get=async()=>null});
+ await login('first','');await p.waitForSelector('#loginErrorMsg:visible');
+ assert.equal(await p.locator('body[data-authenticated]').count(),0);
+ console.log('PASS: saved credential matching, mismatch rejection and cancellation');
  console.log('PASS: opt-in session restore, unsuccessful login and logout cleanup');
  await login('first');await loggedIn();await click('#nav-mobile-users');
  await click('#openAddUserModalBtn');await fill('newUserFullName','Agent');await fill('newUserUsername','agent1');

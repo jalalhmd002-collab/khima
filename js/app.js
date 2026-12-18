@@ -652,7 +652,14 @@
       } catch { /* The user can still log in after connectivity returns. */ }
     }
 
-    async function signIn(username, password, replacement = null, remember = false) {
+    const rememberBtn = document.getElementById('rememberLogin');
+    function setRememberLogin(enabled) {
+      rememberBtn.setAttribute('aria-pressed', String(enabled));
+      document.getElementById('rememberLoginMark').textContent = enabled ? '✓' : '○';
+      rememberBtn.classList.toggle('bg-rose-100', enabled);
+    }
+
+    async function signIn(username, password, replacement = null, remember = false, fromBrowser = false) {
       if (!navigator.onLine || !cloud.supabaseClient) throw new Error('يلزم الاتصال بالإنترنت للتحقق من الحساب.');
       const { data, error } = await cloud.supabaseClient.rpc('tamkeen_login', {
         p_username: username, p_password: password, p_replacement: replacement
@@ -678,11 +685,13 @@
       } catch {
         if (remember) showToast('تعذّر حفظ الجلسة على هذا الجهاز.', false);
       }
-      if (remember && window.PasswordCredential && navigator.credentials?.store) {
+      if (remember && !fromBrowser && window.PasswordCredential && navigator.credentials?.store) {
         try {
           const credential = new PasswordCredential({ id: username, password: replacement || password });
-          void navigator.credentials.store(credential).catch(() => {});
-        } catch {}
+          await navigator.credentials.store(credential);
+        } catch {
+          showToast('تعذّر حفظ كلمة المرور في المتصفح.', false);
+        }
       }
     }
 
@@ -692,14 +701,33 @@
       if (submit.disabled || state.currentUser || pendingPasswordChange) return;
       const errEl = document.getElementById('loginErrorMsg');
       errEl.classList.add('hidden');
-      submit.disabled = true;
+      const nameField = document.getElementById('loginUsername');
+      const passwordField = document.getElementById('loginPassword');
+      const username = nameField.value.trim();
+      const remember = rememberBtn.getAttribute('aria-pressed') === 'true';
+      submit.disabled = rememberBtn.disabled = true;
       try {
-        await signIn(document.getElementById('loginUsername').value.trim(), document.getElementById('loginPassword').value,
-          null, !!document.getElementById('rememberLogin')?.checked);
+        if (!username) throw new Error('أدخل اسم المستخدم.');
+        if (passwordField.value) {
+          await signIn(username, passwordField.value, null, remember);
+        } else {
+          let saved;
+          if (window.PasswordCredential && navigator.credentials?.get) {
+            try {
+              saved = await navigator.credentials.get({ password: true, mediation: 'required' });
+            } catch { /* Manual login remains available. */ }
+          }
+          if (nameField.value.trim() !== username || passwordField.value || state.currentUser) return;
+          if (saved?.type !== 'password' || !saved.password || saved.id.trim().toLowerCase() !== username.toLowerCase()) {
+            passwordField.focus();
+            throw new Error('لم يتم اختيار بيانات محفوظة لهذا الحساب. أدخل كلمة المرور.');
+          }
+          await signIn(username, saved.password, null, remember, true);
+        }
       } catch (error) {
         errEl.textContent = error.message;
         errEl.classList.remove('hidden');
-      } finally { submit.disabled = false; }
+      } finally { submit.disabled = rememberBtn.disabled = false; }
     }
 
     function resetInitialPasswordForm() {
@@ -1311,6 +1339,8 @@
       window.addEventListener('scroll', closeGlobalActionMenu, true);
 
       document.getElementById('loginForm').addEventListener('submit', handleLoginSubmit);
+      rememberBtn.addEventListener('click', () => setRememberLogin(rememberBtn.getAttribute('aria-pressed') !== 'true'));
+      document.getElementById('loginForm').addEventListener('reset', () => setRememberLogin(false));
       document.getElementById('initialPasswordForm').addEventListener('submit', handleInitialPasswordSubmit);
       document.getElementById('initialPasswordCancelBtn').addEventListener('click', resetInitialPasswordForm);
       document.getElementById('headerLogoutBtn')?.addEventListener('click', handleLogout);

@@ -52,16 +52,13 @@
           <input type="text" id="loginUsername" required autocomplete="username" placeholder="أدخل اسم المستخدم..." class="app-input">
         </div>
         <div>
-          <label for="loginPassword" class="app-label">كلمة المرور *</label>
-          <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="••••••••" class="app-input num-en">
+          <label for="loginPassword" class="app-label">كلمة المرور</label>
+          <input type="password" id="loginPassword" autocomplete="current-password" placeholder="••••••••" class="app-input num-en">
         </div>
-        <label class="flex items-center gap-2.5 cursor-pointer rounded-xl bg-slate-50 p-3">
-          <input id="rememberLogin" type="checkbox" autocomplete="off" class="w-5 h-5 shrink-0 accent-rose-900">
-          <span><strong class="block text-rose-900">حفظ بيانات الدخول على هذا الجهاز</strong>
-            <span class="block mt-1 text-slate-600 leading-relaxed">دخول تلقائي حتى انتهاء الجلسة (١٢ ساعة). استخدمه على جهازك الشخصي فقط.</span>
-          </span>
-        </label>
-        <div id="loginErrorMsg" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs"></div>
+        <button type="button" id="rememberLogin" aria-pressed="false" class="app-btn w-full border border-rose-900 text-rose-900">
+          <span aria-hidden="true" id="rememberLoginMark">○</span> حفظ بيانات الدخول
+        </button>
+        <div id="loginErrorMsg" role="alert" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs"></div>
         <button type="submit" id="loginSubmitBtn" disabled class="app-btn w-full border border-rose-900 text-rose-900 hover:border-rose-900">دخول إلى المنصة</button>
       </form>
 
