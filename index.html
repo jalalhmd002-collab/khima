@@ -387,7 +387,10 @@
       </div>
 
       <div class="flex items-center justify-between gap-2 px-1">
-        <span class="text-xs font-bold text-slate-600">عرض البيانات</span>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold text-slate-600">عرض البيانات</span>
+          <span id="benFilteredCountBadge" class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200 num-en">0</span>
+        </div>
         <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
           <button type="button" id="benViewTableBtn" class="app-btn-sm border border-teal-500 text-teal-700 shadow-sm">جدول</button>
           <button type="button" id="benViewCardsBtn" class="app-btn-sm text-slate-600 hover:text-slate-900">بطاقات</button>

@@ -220,7 +220,7 @@ window.__tamkeenCore.utils = (function () {
     }
   }
 
-  function createPaginationManager({ pageSize = 12, listFilters, getAuthGeneration }) {
+  function createPaginationManager({ pageSize = 20, listFilters, getAuthGeneration }) {
     let listPages = new WeakMap();
 
     function initPageBar(bar) {

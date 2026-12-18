@@ -97,7 +97,7 @@
     };
 
     const pagination = createPaginationManager({
-      pageSize: 12,
+      pageSize: 20,
       listFilters,
       getAuthGeneration: () => authGeneration
     });

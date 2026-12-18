@@ -1486,6 +1486,8 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const countFor = beneficiary => readFamilyCount(beneficiary) ??
       (beneficiary.pendingDbUpdate ? null : readFamilyCount(registrations.get(selfRegPickerKey(beneficiary))));
     const filtered = getFilteredBeneficiaries(visibleRegistrants, countFor);
+    const countBadge = document.getElementById('benFilteredCountBadge');
+    if (countBadge) countBadge.textContent = toEnDigits(String(filtered.length));
 
     const { rows: displayList, startIndex: startIdx } = getListPage('benPaginationBar', filtered, renderBeneficiaries);
     state.displayedBeneficiaries = displayList;
