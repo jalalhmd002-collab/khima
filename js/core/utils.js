@@ -223,59 +223,18 @@ window.__tamkeenCore.utils = (function () {
   function createPaginationManager({ pageSize = 12, listFilters, getAuthGeneration }) {
     let listPages = new WeakMap();
 
-    function visiblePageNumbers(page, last) {
-      const candidates = new Set([1, page - 1, page, page + 1, last]);
-      if (page <= 3) { candidates.add(2); candidates.add(3); }
-      if (page >= last - 2) { candidates.add(last - 2); candidates.add(last - 1); }
-      const result = [];
-      for (const number of [...candidates].filter(n => n >= 1 && n <= last).sort((a, b) => a - b)) {
-        const previous = result.at(-1);
-        if (number - previous === 2) result.push(previous + 1);
-        else if (number - previous > 2) result.push(null);
-        result.push(number);
-      }
-      return result;
-    }
-
     function initPageBar(bar) {
       bar.innerHTML = `
         <span data-page-summary aria-live="polite" aria-atomic="true"></span>
-        <div class="pagination-controls">
-          <button type="button" data-page-step="-1" aria-label="الصفحة السابقة">السابق</button>
-          <div class="pagination-numbers" data-page-numbers></div>
-          <button type="button" data-page-step="1" aria-label="الصفحة التالية">التالي</button>
-        </div>
-        <div class="pagination-jump">
-          <input type="number" min="1" step="1" inputmode="numeric" placeholder="رقم الصفحة" aria-label="رقم الصفحة" required>
-          <button type="button" data-page-go>انتقال</button>
-        </div>`;
-      const jump = bar.querySelector('input');
-      const go = (page, restorePageFocus = false) => {
+        <select data-page-select data-native-select aria-label="اختر الصفحة" class="pagination-select"></select>`;
+      const select = bar.querySelector('[data-page-select]');
+      select.addEventListener('change', event => {
+        event.stopPropagation();
         const view = listPages.get(bar);
+        const page = Number(select.value);
         if (!view || !Number.isInteger(page) || page < 1 || page > view.last || page === view.page) return;
         view.page = page;
         view.redraw();
-        if (restorePageFocus) bar.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
-      };
-      const jumpToPage = () => {
-        if (!jump.reportValidity()) return;
-        go(jump.valueAsNumber);
-        jump.value = '';
-      };
-      bar.addEventListener('click', event => {
-        const button = event.target.closest('button');
-        if (!button || button.disabled) return;
-        event.stopPropagation();
-        if (button.hasAttribute('data-page-go')) jumpToPage();
-        else if (button.dataset.pageNumber) go(Number(button.dataset.pageNumber), true);
-        else go(listPages.get(bar).page + Number(button.dataset.pageStep), true);
-      });
-      jump.addEventListener('keydown', event => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          event.stopPropagation();
-          jumpToPage();
-        }
       });
     }
 
@@ -291,11 +250,9 @@ window.__tamkeenCore.utils = (function () {
       const signature = JSON.stringify([scope, ...filterValues]);
       const last = Math.max(1, Math.ceil(records.length / pageSize));
       if (last > 1 && !bar.firstElementChild) initPageBar(bar);
-      const input = bar.querySelector('input');
       if (signature !== view.signature) {
         view.signature = signature;
         view.page = 1;
-        if (input) input.value = '';
       }
       view.redraw = redraw;
       view.last = last;
@@ -305,15 +262,17 @@ window.__tamkeenCore.utils = (function () {
         const summary = `صفحة ${view.page} من ${last} (الإجمالي: ${records.length})`;
         if (summary !== view.summary) {
           view.summary = summary;
-          input.max = String(last);
           bar.querySelector('[data-page-summary]').textContent = summary;
-          bar.querySelector('[data-page-step="-1"]').disabled = view.page === 1;
-          bar.querySelector('[data-page-step="1"]').disabled = view.page === last;
-          bar.querySelector('[data-page-numbers]').innerHTML = visiblePageNumbers(view.page, last).map(number =>
-            number === null ? '<span aria-hidden="true">…</span>' :
-              `<button type="button" data-page-number="${number}" aria-label="صفحة ${number}" ${number === view.page ? 'aria-current="page"' : ''}>${number}</button>`
-          ).join('');
         }
+        const select = bar.querySelector('[data-page-select]');
+        if (last !== view.lastOptions) {
+          view.lastOptions = last;
+          select.innerHTML = Array.from({ length: last }, (_, idx) => {
+            const page = idx + 1;
+            return `<option value="${page}">صفحة ${page}</option>`;
+          }).join('');
+        }
+        select.value = String(view.page);
       }
       const startIndex = (view.page - 1) * pageSize;
       return { rows: records.slice(startIndex, startIndex + pageSize), startIndex };

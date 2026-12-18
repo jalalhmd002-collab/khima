@@ -1314,7 +1314,7 @@
       }
       document.addEventListener('mousedown', (e) => {
         const sel = e.target.closest('select');
-        if (!sel) return;
+        if (!sel || sel.hasAttribute('data-native-select')) return;
         e.preventDefault();
         openLightSelectModal(sel);
       });
