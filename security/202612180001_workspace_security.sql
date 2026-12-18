@@ -112,7 +112,7 @@ begin
   end if;
   delete from tamkeen_private.attempts where subject=subject_key;
   if p_password='123456' then
-    if p_replacement is null or length(btrim(p_replacement)) not between 12 and 1024 then
+    if p_replacement is null or btrim(p_replacement) = '123456' or length(btrim(p_replacement)) not between 6 and 1024 then
       return '{"ok":false,"reason":"change_required"}';
     end if;
     update public.app_users set password_hash=encode(sha256(convert_to(p_replacement,'UTF8')),'hex') where id=account.id;

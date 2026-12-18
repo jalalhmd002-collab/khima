@@ -718,8 +718,8 @@
       const { username, remember } = pendingPasswordChange;
       const password = document.getElementById('initialNewPassword').value;
       const errorBox = document.getElementById('initialPasswordError');
-      if (password.trim().length < 12 || password !== document.getElementById('initialConfirmPassword').value) {
-        errorBox.textContent = 'أدخل كلمة مرور مطابقة في الحقلين بطول 12 حرفاً على الأقل.';
+      if (password.trim().length < 6 || password.trim() === '123456' || password !== document.getElementById('initialConfirmPassword').value) {
+        errorBox.textContent = 'أدخل كلمة مرور مطابقة في الحقلين بطول 6 أحرف على الأقل، وتجنب 123456.';
         errorBox.hidden = false;
         return;
       }

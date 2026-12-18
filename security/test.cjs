@@ -124,7 +124,11 @@ async function main(){
  await db.exec("reset role;update public.app_users set password_hash=encode(sha256(convert_to('123456','UTF8')),'hex') where id='fresh';set role anon");
  const challenge=await login('fresh','123456');
  assert.equal(challenge.reason,'change_required');assert.equal(challenge.token,undefined);
- assert.equal((await one("select tamkeen_login('fresh','123456','long-replacement')")).ok,true);
+ for(const value of ['abcde',' abcde ','123456']){
+   assert.equal((await one("select tamkeen_login('fresh','123456',$1)",value)).reason,'change_required');
+ }
+ assert.equal((await one("select tamkeen_login('fresh','123456','abcdef')")).ok,true);
+ assert.equal((await login('fresh','abcdef')).ok,true);
  assert.equal((await login('fresh','123456')).ok,false);
  await enter('root');
  await db.exec("reset role;update tamkeen_private.sessions set expires_at=now()-interval '1 minute';set role anon");

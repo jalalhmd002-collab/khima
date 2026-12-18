@@ -210,8 +210,6 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
       pwdConfEl.type = 'password';
       document.getElementById('editUserErrorMsg').classList.add('hidden');
       openModal('changePasswordModal');
-      requestAnimationFrame(() => { pwdNewEl.value = ''; pwdConfEl.value = ''; });
-      setTimeout(() => { pwdNewEl.value = ''; pwdConfEl.value = ''; }, 60);
     } else if (action === 'delete-user') {
       if (state.role !== 'admin') return;
       const u = state.usersList.find(x => x.id === id);
@@ -304,7 +302,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
         const fullName = document.getElementById('newUserFullName').value.trim();
         const username = document.getElementById('newUserUsername').value.trim();
         const password = document.getElementById('newUserPassword').value;
-        if (password.trim().length < 12) { showToast('يجب ألا تقل كلمة المرور عن 12 حرفًا.', false); return; }
+        if (password.trim().length < 6 || password.trim() === '123456') { showToast('يجب ألا تقل كلمة المرور عن 6 أحرف، ولا يُسمح باستخدام 123456.', false); return; }
         const role = superAdm ? document.getElementById('newUserRole').value : 'employee';
         if (state.usersList.some(u => u.username.toLowerCase() === username.toLowerCase())) {
           showToast('اسم المستخدم مسجل مسبقاً!', false);
@@ -422,8 +420,8 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
           return;
         }
         if (newPwd || confirmPwd) {
-          if (newPwd.trim().length < 12) {
-            errEl.textContent = 'يجب ألا تقل كلمة المرور الجديدة عن 12 حرفًا.';
+          if (newPwd.trim().length < 6 || newPwd.trim() === '123456') {
+            errEl.textContent = 'يجب ألا تقل كلمة المرور الجديدة عن 6 أحرف، ولا يُسمح باستخدام 123456.';
             errEl.classList.remove('hidden');
             return;
           }

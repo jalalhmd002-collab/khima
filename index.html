@@ -67,10 +67,10 @@
 
       <form id="initialPasswordForm" hidden class="space-y-3.5 text-xs text-right min-h-0 flex-1 overflow-y-auto">
         <p>يلزم تغيير كلمة المرور الافتراضية قبل فتح لوحة التحكم.</p>
-        <label class="app-label" for="initialNewPassword">كلمة المرور الجديدة (12 حرفاً على الأقل)</label>
-        <input type="password" id="initialNewPassword" required minlength="12" autocomplete="new-password" class="app-input">
+        <label class="app-label" for="initialNewPassword">كلمة المرور الجديدة (6 أحرف على الأقل)</label>
+        <input type="password" id="initialNewPassword" required minlength="6" autocomplete="new-password" class="app-input">
         <label class="app-label" for="initialConfirmPassword">تأكيد كلمة المرور الجديدة</label>
-        <input type="password" id="initialConfirmPassword" required minlength="12" autocomplete="new-password" class="app-input">
+        <input type="password" id="initialConfirmPassword" required minlength="6" autocomplete="new-password" class="app-input">
         <div id="initialPasswordError" hidden role="alert" class="text-rose-700"></div>
         <button type="submit" id="initialPasswordSubmitBtn" class="app-btn w-full border border-rose-900 text-rose-900">حفظ كلمة المرور والدخول</button>
         <button type="button" id="initialPasswordCancelBtn" class="text-rose-900 hover:underline">العودة إلى تسجيل الدخول</button>

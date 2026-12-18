@@ -114,18 +114,24 @@ async function main(){
  console.log('PASS: opt-in session restore, unsuccessful login and logout cleanup');
  await login('first');await loggedIn();await click('#nav-mobile-users');
  await click('#openAddUserModalBtn');await fill('newUserFullName','Agent');await fill('newUserUsername','agent1');
- await fill('newUserPassword',pwd);await click('#addUserForm button[type=submit]');
+ await fill('newUserPassword','abcde');
+ assert.equal(await p.locator('#newUserPassword').evaluate(el=>el.validity.tooShort),true);
+ await fill('newUserPassword','abcde6');await click('#addUserForm button[type=submit]');
  await p.waitForSelector('#addUserModal',{state:'hidden'});
- assert.deepEqual((await db.query("select tamkeen_login('agent1',$1)->>'ok' as ok",[pwd])).rows,[{ok:'true'}]);
+ assert.deepEqual((await db.query("select tamkeen_login('agent1',$1)->>'ok' as ok",['abcde6'])).rows,[{ok:'true'}]);
  const userRow=p.locator('.user-management-row').filter({hasText:'agent1'});
  await userRow.locator('[data-action=chg-user-pwd]:visible').click();
  await fill('editUserFullName','Updated agent');
+ await fill('chgPwdNewInput','abcde');
+ assert.equal(await p.locator('#chgPwdNewInput').evaluate(el=>el.validity.tooShort),true);
+ await fill('chgPwdNewInput','bcdef7');await fill('chgPwdConfirmInput','bcdef7');
  await click('#changePasswordForm button[type=submit]');
  await p.waitForSelector('#changePasswordModal',{state:'hidden'});
  await userRow.getByText('Updated agent').waitFor();
+ assert.equal((await db.query("select tamkeen_login('agent1',$1)->>'ok' as ok",['bcdef7'])).rows[0].ok,'true','changed password');
  await userRow.locator('[data-action=toggle-user-active]:visible').click();
  await userRow.getByText('موقوف',{exact:true}).waitFor();
- assert.equal((await db.query("select tamkeen_login('agent1',$1)->>'ok' as ok",[pwd])).rows[0].ok,'false');
+ assert.equal((await db.query("select tamkeen_login('agent1',$1)->>'ok' as ok",['bcdef7'])).rows[0].ok,'false');
  await userRow.locator('[data-action=toggle-user-active]:visible').click();
  await userRow.getByText('نشط',{exact:true}).waitFor();
  await p.reload();await loggedIn();await click('#syncStatusIndicator');
@@ -154,7 +160,8 @@ async function main(){
  }
  await click('#nav-mobile-donors');await p.waitForSelector('[data-action=view-donor][data-id=DA]:visible');
  assert.equal(await p.locator('[data-action=view-donor][data-id=DB]').count(),0);
- await logout();await login('agent1');await loggedIn();
+ assert.equal((await db.query("select tamkeen_login('agent1',$1)->>'ok' as ok",['bcdef7'])).rows[0].ok,'true','reactivated');
+ await logout();await login('agent1','bcdef7');await loggedIn();
  await click('#nav-mobile-self-registrations');
  await p.waitForSelector('#tab-self-registrations:visible');
  assert.equal(await p.isVisible('#exportSelfRegExcelBtn'),false);
@@ -167,7 +174,7 @@ async function main(){
  await userRow.locator('[data-action=delete-user]:visible').click();
  await click('#confirmDeleteExecuteBtn');
  await userRow.waitFor({state:'detached'});
- assert.equal((await db.query("select tamkeen_login('agent1',$1)->>'ok' as ok",[pwd])).rows[0].ok,'false');
+ assert.equal((await db.query("select tamkeen_login('agent1',$1)->>'ok' as ok",['bcdef7'])).rows[0].ok,'false');
  await logout();await login('legacy');await loggedIn();
  assert.equal(await p.isVisible('#nav-mobile-users'),true);
  await logout();await login('second');await loggedIn();
