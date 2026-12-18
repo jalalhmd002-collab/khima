@@ -31,6 +31,16 @@
     body[data-authenticated] > #loginScreen { display: none !important; }
     #loginScreen { display: flex; position: fixed; inset: 0; align-items: center; justify-content: center; }
     #loginScreen form[hidden] { display: none !important; }
+    #loginForm .login-actions { display: flex; gap: .65rem; align-items: stretch; }
+    #loginForm #loginSubmitBtn { flex: 1; min-width: 0; padding-inline: .4rem; }
+    #loginScreen #loginForm #rememberLogin {
+      display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+      min-height: 44px; padding: .45rem .8rem; white-space: nowrap;
+      border: 1px solid #9f1239 !important; border-radius: .65rem !important;
+    }
+    #loginScreen #loginForm #rememberLogin[aria-pressed="true"] {
+      background-color: #881337 !important; color: white !important;
+    }
   </style>
   
 </head>
@@ -55,11 +65,13 @@
           <label for="loginPassword" class="app-label">كلمة المرور</label>
           <input type="password" id="loginPassword" autocomplete="current-password" placeholder="••••••••" class="app-input num-en">
         </div>
-        <button type="button" id="rememberLogin" aria-pressed="false" class="app-btn w-full border border-rose-900 text-rose-900">
-          <span aria-hidden="true" id="rememberLoginMark">○</span> حفظ بيانات الدخول
-        </button>
         <div id="loginErrorMsg" role="alert" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs"></div>
-        <button type="submit" id="loginSubmitBtn" disabled class="app-btn w-full border border-rose-900 text-rose-900 hover:border-rose-900">دخول إلى المنصة</button>
+        <div class="login-actions">
+          <button type="button" id="rememberLogin" aria-label="حفظ بيانات الدخول" title="حفظ بيانات الدخول" aria-pressed="false" class="text-rose-900 font-bold">
+            <span aria-hidden="true" id="rememberLoginMark">○</span> حفظ
+          </button>
+          <button type="submit" id="loginSubmitBtn" disabled class="app-btn border border-rose-900 text-rose-900 hover:border-rose-900">دخول إلى المنصة</button>
+        </div>
       </form>
 
       <form id="initialPasswordForm" hidden class="space-y-3.5 text-xs text-right min-h-0 flex-1 overflow-y-auto">

@@ -100,6 +100,15 @@ async function main(){
  const logout=async()=>{await click('#mobileMenuLogoutBtn');await p.waitForSelector('#loginUsername')};
  const savedLogin=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('tamkeen_server_session_v2')));
  const rememberPressed=()=>p.getAttribute('#rememberLogin','aria-pressed');
+ for (const width of [320,390,1440]) {
+   await p.setViewportSize({width,height:800});
+   await p.locator("#rememberLogin").click({trial:true});await p.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
+   const save=await p.locator('#rememberLogin').boundingBox();
+   const enter=await p.locator('#loginSubmitBtn').boundingBox();
+   console.log(width,save,enter);assert.ok(Math.abs(save.y-enter.y)<2 && save.width<enter.width && save.height>=44);
+   assert.ok(await p.locator('#loginForm').evaluate(el=>el.scrollWidth<=el.clientWidth));
+ }
+ await p.setViewportSize({width:1440,height:950});
  assert.equal(await rememberPressed(),'false');
  await p.evaluate(()=>{
    window.PasswordCredential=class {constructor(data){Object.assign(this,data,{type:'password'})}};
@@ -107,6 +116,11 @@ async function main(){
  });
  await click('#rememberLogin');
  assert.equal(await rememberPressed(),'true');
+ assert.equal(await p.locator('#rememberLogin').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(136, 19, 55)');
+ await click('#rememberLogin');
+ assert.equal(await rememberPressed(),'false');
+ await click('#rememberLogin');
+ console.log('PASS: compact save toggle beside login at 320, 390 and 1440px');
  await login('first','not-valid');await p.waitForSelector('#loginErrorMsg:visible');
  assert.equal(await savedLogin(),null);
  await login('first');await loggedIn();
