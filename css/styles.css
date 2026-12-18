@@ -668,11 +668,13 @@
     html.dark #welcomeModal > div > div:first-child {
       background-color: #6b112c !important;
     }
+    #welcomeQrContainer :is(img,canvas) { width:100%; height:auto; max-width:100%; }
+    #welcomeAnnouncement[hidden], #welcomeAnnouncementLink[hidden] { display:none !important; }
     #welcomeQrContainer,
     html.dark #welcomeQrContainer {
       background-color: #ffffff !important;
       border-radius: 16px !important;
-      padding: 18px !important;
+      padding: 10% !important;
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08) !important;
     }
     @media (prefers-reduced-motion: reduce) {

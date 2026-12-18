@@ -22,7 +22,7 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
     address: 'العنوان', healthStatus: 'الوضع الصحي', notes: 'ملاحظات', createdAt: 'تاريخ التسجيل'
   });
 
-  async function exportSelfRegExcel(list) {
+  function exportSelfRegExcel(list) {
     const headers = citizenSpreadsheetColumns.map(([, label]) => label);
     const rows = list.map(r => {
       const membersStr = Array.isArray(r.familyMembers) && r.familyMembers.length
@@ -37,10 +37,20 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
       const reqTypeLabel = (r.requestType || r.request_type) === 'update' ? 'تعديل' : 'جديد';
       const healthFull = [r.healthStatus, r.healthDetails].filter(Boolean).join(' - ');
       const values = { ...r, requestType: reqTypeLabel, spouse: spouseStr, familyMembers: membersStr, healthStatus: healthFull };
-      return citizenSpreadsheetColumns.map(([key]) => values[key] ?? '');
+      return citizenSpreadsheetColumns.map(([key]) => {
+        const text = toEnDigits(values[key] ?? '');
+        return key === 'familyCount' && /^\d{1,9}$/.test(text) ? Number(text) : text;
+      });
     });
-    await shared.adminData.downloadNativeExcel(headers, rows, `طلبات_التسجيل_الذاتي_${todayISO()}`, 'طلبات التسجيل الذاتي');
-    showToast('تم تصدير كشف طلبات التسجيل الذاتي الكامل (.xlsx)');
+    const xlsx = window.XLSX;
+    const sheet = xlsx.utils.aoa_to_sheet([headers, ...rows]);
+    sheet['!cols'] = [16,32,14,17,17,16,21,55,18,65,40,32,42,26].map(wch => ({ wch }));
+    sheet['!autofilter'] = { ref: sheet['!ref'] };
+    const book = xlsx.utils.book_new();
+    book.Workbook = { Views: [{ RTL: true }] };
+    xlsx.utils.book_append_sheet(book, sheet, 'طلبات التسجيل الذاتي');
+    xlsx.writeFile(book, `طلبات_التسجيل_الذاتي_${todayISO()}.xlsx`, { compression: true });
+    showToast(`تم تجهيز ملف إكسل لعدد ${list.length} من طلبات التسجيل`);
   }
 
   function citizenImportDate(value) {
@@ -642,10 +652,29 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
       selfRegExcelInput.value = '';
       if (file) void importSelfRegExcel(file);
     });
-    document.getElementById('exportSelfRegExcelBtn')?.addEventListener('click', () => {
-      const list = getFilteredSelfRegistrations();
+    const exportButton = document.getElementById('exportSelfRegExcelBtn');
+    exportButton?.addEventListener('click', () => {
+      if (!shared.canManageCitizenRequests() || exportButton.disabled) return;
+      const generation = shared.authGeneration;
+      const manager = getActiveManagerId();
+      const current = () => generation === shared.authGeneration && shared.canManageCitizenRequests()
+        && manager === getActiveManagerId();
+      const list = getFilteredSelfRegistrations().filter(row =>
+        shared.isSuperAdmin() || String(row.managerId || 'main') === manager);
       if (!list.length) { showToast('لا توجد طلبات لتصديرها!', false); return; }
-      shared.adminData.openExportConfirmModal('تأكيد تصدير طلبات التسجيل الذاتي', `سيتم تصدير (${list.length} طلب) مع كافة تفاصيل الأسرة بصيغة Excel (.xlsx). هل تود المتابعة؟`, () => exportSelfRegExcel(list));
+      shared.adminData.openExportConfirmModal('تصدير بيانات المواطنين',
+        `سيشمل ملف إكسل جميع النتائج المطابقة للبحث من كل الصفحات وعددها ${list.length}، مع بيانات أفراد الأسرة. هل تريد المتابعة؟`, async () => {
+          if (!current() || exportButton.disabled) return;
+          exportButton.disabled = true;
+          try {
+            await ensureXlsxLoaded();
+            if (current()) exportSelfRegExcel(list);
+          } catch {
+            if (current()) showToast(window.XLSX ? 'تعذّر إنشاء ملف إكسل. حاول مجددًا.' : 'تعذّر تحميل مكتبة إكسل. تحقق من اتصال الإنترنت وأعد المحاولة.', false);
+          } finally {
+            exportButton.disabled = false;
+          }
+        });
     });
 
     registerModalBinder('namesPickerModal', () => {

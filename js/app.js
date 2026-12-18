@@ -78,7 +78,6 @@
     let clearedBellView = null;
     let selfRegCardSnapshot = null;
     let selfRegPickerSession = null;
-    let welcomeAutoCloseTimer = null;
     let activeTabRenderFrame = null;
 
     const listFilters = {
@@ -277,7 +276,6 @@
       if (id === 'aidViewModal') state.viewingAidId = null;
       if (id === 'workshopViewModal') state.viewingWorkshopId = null;
       if (id === 'bulkImportModal') state.parsedBulkRows = [];
-      if (id === 'welcomeModal' && welcomeAutoCloseTimer) { clearTimeout(welcomeAutoCloseTimer); welcomeAutoCloseTimer = null; }
     }
 
     function openConfirmModal(title, msg, onConfirm) {
@@ -304,7 +302,7 @@
       qrEl.innerHTML = '';
       try {
         new window.QRCode(qrEl, {
-          text: targetUrl, width: 156, height: 156,
+          text: targetUrl, width: 320, height: 320,
           colorDark: '#0f172a', colorLight: '#ffffff',
           correctLevel: window.QRCode.CorrectLevel.M
         });
@@ -329,22 +327,43 @@
         qrEl.innerHTML = '<span class="text-xs text-slate-500">تعذر تحميل مكتبة الباركود</span>';
       });
     }
+    function renderWelcomeDetails() {
+      const id = getActiveManagerId();
+      const workspace = state.managerWorkspaces.find(w => String(w.managerId) === id);
+      const region = workspace?.regionName?.trim() || state.currentUser?.regionName?.trim();
+      document.getElementById('welcomeRegion').textContent = id === 'main' ? 'الإدارة العامة' : region || 'بوابة تسجيل المواطنين';
+      const item = id !== 'main' && admin.ownerAnnouncement(id);
+      const message = item?.topicTitle?.trim() || '';
+      const box = document.getElementById('welcomeAnnouncement');
+      const link = document.getElementById('welcomeAnnouncementLink');
+      document.getElementById('welcomeAnnouncementText').textContent = message;
+      box.hidden = !message;
+      link.hidden = true;
+      link.removeAttribute('href');
+      if (message && item.externalLink) {
+        try {
+          const url = new URL(item.externalLink);
+          if (['http:', 'https:'].includes(url.protocol)) {
+            link.href = url.href;
+            link.hidden = false;
+          }
+        } catch { /* Keep the text when an old link is invalid. */ }
+      }
+    }
+
     function openWelcomeModal() {
-      if (welcomeAutoCloseTimer) { clearTimeout(welcomeAutoCloseTimer); welcomeAutoCloseTimer = null; }
-      const msgEl = document.getElementById('welcomeMessageText');
-      const urlEl = document.getElementById('welcomeSiteUrlLink');
-      const copyBtnText = document.getElementById('welcomeCopyLinkBtnText');
-      if (msgEl) msgEl.textContent = (state.customLookups && state.customLookups.welcomeMessage) ? state.customLookups.welcomeMessage : WELCOME_CONFIG.message;
-      const targetUrl = getManagerPortalUrl();
-      if (urlEl) urlEl.textContent = targetUrl;
+      if (!state.currentUser) return;
+      renderWelcomeDetails();
+      document.getElementById('welcomeCopyLinkBtnText').textContent = 'نسخ الرابط';
       updateWelcomeShareHref();
-      if (copyBtnText) copyBtnText.textContent = 'نسخ الرابط';
       openModal('welcomeModal');
       renderWelcomeQr();
-      welcomeAutoCloseTimer = setTimeout(() => {
-        welcomeAutoCloseTimer = null;
-        closeModal('welcomeModal');
-      }, 30000);
+      const generation = authGeneration;
+      void loadCampaignLinks().then(() => {
+        if (generation === authGeneration && !document.getElementById('welcomeModal').classList.contains('hidden')) {
+          renderWelcomeDetails();
+        }
+      });
     }
 
     // Bell archive helpers
@@ -593,6 +612,20 @@
     }
     // The only authority for identity is the server. Cached profiles are display data.
     let sessionDeadline;
+    let activeToken;
+    function clearSavedLogin(token) {
+      try {
+        const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+        if (raw && JSON.parse(raw)?.token === token) localStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {}
+    }
+    window.addEventListener('storage', event => {
+      if (activeToken && event.key === SESSION_STORAGE_KEY && event.oldValue) {
+        try {
+          if (JSON.parse(event.oldValue).token === activeToken) lockManagerApp();
+        } catch {}
+      }
+    });
     async function openVerifiedSession(session) {
       if (!session || !/^[a-f0-9]{64}$/.test(session.token) ||
           !(Date.parse(session.expires_at) > Date.now()) || !cloud.supabaseClient) return false;
@@ -602,6 +635,7 @@
       const account = cloud.fromCloudRow('app_users', data);
       await completeUserLogin(account, client);
       if (state.currentUser?.id !== account.id) return false;
+      activeToken = session.token;
       try { sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session)); } catch {}
       clearTimeout(sessionDeadline);
       sessionDeadline = setTimeout(lockManagerApp, Math.max(0, Date.parse(session.expires_at) - Date.now()));
@@ -610,19 +644,22 @@
 
     async function restoreSession() {
       try {
-        const session = JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY) || 'null');
-        if (session && !await openVerifiedSession(session)) sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        const session = JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY) || localStorage.getItem(SESSION_STORAGE_KEY) || 'null');
+        if (session && !await openVerifiedSession(session)) {
+          sessionStorage.removeItem(SESSION_STORAGE_KEY);
+          clearSavedLogin(session.token);
+        }
       } catch { /* The user can still log in after connectivity returns. */ }
     }
 
-    async function signIn(username, password, replacement = null) {
+    async function signIn(username, password, replacement = null, remember = false) {
       if (!navigator.onLine || !cloud.supabaseClient) throw new Error('يلزم الاتصال بالإنترنت للتحقق من الحساب.');
       const { data, error } = await cloud.supabaseClient.rpc('tamkeen_login', {
         p_username: username, p_password: password, p_replacement: replacement
       });
       if (error) throw new Error('تعذر الاتصال بخدمة تسجيل الدخول الآمنة.');
       if (data?.reason === 'change_required') {
-        pendingPasswordChange = { username };
+        pendingPasswordChange = { username, remember };
         document.getElementById('loginForm').reset();
         document.getElementById('loginForm').hidden = true;
         document.getElementById('initialPasswordForm').hidden = false;
@@ -631,8 +668,21 @@
       }
       if (data?.reason === 'rate_limited') throw new Error('تجاوزت عدد المحاولات المسموح به. حاول بعد 15 دقيقة.');
       if (!data?.ok) throw new Error('تحقق من اسم المستخدم وكلمة المرور وحالة الحساب.');
-      if (!await openVerifiedSession({ token: data.token, expires_at: data.expires_at })) {
+      const session = { token: data.token, expires_at: data.expires_at };
+      if (!await openVerifiedSession(session)) {
         throw new Error('تعذر التحقق من جلسة الحساب.');
+      }
+      try {
+        if (remember) localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+        else localStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {
+        if (remember) showToast('تعذّر حفظ الجلسة على هذا الجهاز.', false);
+      }
+      if (remember && window.PasswordCredential && navigator.credentials?.store) {
+        try {
+          const credential = new PasswordCredential({ id: username, password: replacement || password });
+          void navigator.credentials.store(credential).catch(() => {});
+        } catch {}
       }
     }
 
@@ -644,7 +694,8 @@
       errEl.classList.add('hidden');
       submit.disabled = true;
       try {
-        await signIn(document.getElementById('loginUsername').value.trim(), document.getElementById('loginPassword').value);
+        await signIn(document.getElementById('loginUsername').value.trim(), document.getElementById('loginPassword').value,
+          null, !!document.getElementById('rememberLogin')?.checked);
       } catch (error) {
         errEl.textContent = error.message;
         errEl.classList.remove('hidden');
@@ -664,7 +715,7 @@
       e.preventDefault();
       const submit = document.getElementById('initialPasswordSubmitBtn');
       if (!pendingPasswordChange || submit.disabled) return;
-      const { username } = pendingPasswordChange;
+      const { username, remember } = pendingPasswordChange;
       const password = document.getElementById('initialNewPassword').value;
       const errorBox = document.getElementById('initialPasswordError');
       if (password.trim().length < 12 || password !== document.getElementById('initialConfirmPassword').value) {
@@ -676,7 +727,7 @@
       submit.disabled = cancel.disabled = true;
       errorBox.hidden = true;
       try {
-        await signIn(username, '123456', password);
+        await signIn(username, '123456', password, remember);
       } catch {
         errorBox.textContent = 'تعذر تأكيد حفظ كلمة المرور الجديدة. أعد المحاولة أو ارجع إلى تسجيل الدخول.';
         errorBox.hidden = false;
@@ -746,6 +797,8 @@
       void flushPendingStateSave();
       ++authGeneration;
       clearTimeout(sessionDeadline);
+      if (activeToken) clearSavedLogin(activeToken);
+      activeToken = null;
       try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch {}
       document.body.removeAttribute('data-authenticated');
       state.currentUser = null;

@@ -48,13 +48,19 @@
 
       <form id="loginForm" class="space-y-3.5 text-xs text-right min-h-0 flex-1 overflow-y-auto">
         <div>
-          <label class="app-label">اسم المستخدم *</label>
+          <label for="loginUsername" class="app-label">اسم المستخدم *</label>
           <input type="text" id="loginUsername" required autocomplete="username" placeholder="أدخل اسم المستخدم..." class="app-input">
         </div>
         <div>
-          <label class="app-label">كلمة المرور *</label>
+          <label for="loginPassword" class="app-label">كلمة المرور *</label>
           <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="••••••••" class="app-input num-en">
         </div>
+        <label class="flex items-center gap-2.5 cursor-pointer rounded-xl bg-slate-50 p-3">
+          <input id="rememberLogin" type="checkbox" autocomplete="off" class="w-5 h-5 shrink-0 accent-rose-900">
+          <span><strong class="block text-rose-900">حفظ بيانات الدخول على هذا الجهاز</strong>
+            <span class="block mt-1 text-slate-600 leading-relaxed">دخول تلقائي حتى انتهاء الجلسة (١٢ ساعة). استخدمه على جهازك الشخصي فقط.</span>
+          </span>
+        </label>
         <div id="loginErrorMsg" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs"></div>
         <button type="submit" id="loginSubmitBtn" disabled class="app-btn w-full border border-rose-900 text-rose-900 hover:border-rose-900">دخول إلى المنصة</button>
       </form>
@@ -764,10 +770,7 @@
             <button type="button" id="selfRegRefreshBtn" class="app-btn border border-slate-300 text-slate-700">تحديث</button>
             <button type="button" id="importSelfRegExcelBtn" class="admin-only hidden app-btn border border-emerald-600 text-emerald-700" title="استيراد كشف بيانات المواطنين بنفس أعمدة التصدير وترتيبها إلى مساحة العمل الحالية">استيراد إكسل</button>
             <input type="file" id="selfRegExcelInput" accept=".xlsx,.xls,.csv" hidden>
-            <button type="button" id="exportSelfRegExcelBtn" class="app-btn border border-emerald-600 text-emerald-700 shadow-sm" title="تصدير Excel كامل">
-              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-              <span>تصدير Excel كامل</span>
-            </button>
+
           </div>
           <div id="selfRegMobileFilters" class="mobile-filter-panel hidden flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:w-auto flex-1 max-w-md">
@@ -781,8 +784,11 @@
         </div>
       </div>
 
-      <div class="flex items-center justify-between gap-2 px-1">
-        <span class="text-xs font-bold text-slate-600">عرض البيانات</span>
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <button type="button" id="exportSelfRegExcelBtn" class="admin-only hidden app-btn border border-emerald-600 text-emerald-700 shadow-sm" title="تصدير إكسل">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+          <span>تصدير إكسل</span>
+        </button>
         <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
           <button type="button" id="selfRegModeTableBtn" class="app-btn-sm btn-active-emerald">جدول</button>
           <button type="button" id="selfRegModeCardBtn" class="app-btn-sm border border-transparent text-slate-600">بطاقات</button>
@@ -1355,9 +1361,15 @@
         </button>
       </div>
       <div class="p-5 flex flex-col items-center justify-start gap-4 min-h-0 flex-1 overflow-y-auto">
-        <div id="welcomeQrContainer" style="background-color: #ffffff !important; border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);" class="border border-slate-100 inline-flex items-center justify-center min-h-[188px] min-w-[188px]"></div>
+        <h4 id="welcomeRegion" class="text-xl font-bold text-center text-rose-900 break-words w-full"></h4>
+        <div id="welcomeAnnouncement" hidden class="w-full rounded-xl bg-rose-50 border border-rose-100 p-3 text-center">
+          <p id="welcomeAnnouncementText" class="text-sm leading-7 text-slate-900 font-semibold break-words"></p>
+          <a id="welcomeAnnouncementLink" hidden target="_blank" rel="noopener noreferrer" class="text-sm underline font-bold text-rose-900">فتح رابط الإعلان</a>
+        </div>
+        <div id="welcomeQrContainer" role="img" aria-label="رمز تسجيل المواطنين في المنطقة" class="shrink-0 border border-slate-100 flex items-center justify-center" style="width:min(100%, 344px); aspect-ratio:1"></div>
+        <p class="text-sm text-slate-700 text-center font-semibold">امسح الرمز لتسجيل أسرتك أو تحديث بياناتها</p>
         <div class="w-full flex flex-nowrap items-center justify-center gap-2.5">
-          <a id="welcomeWhatsappShareBtn" href="https://wa.me/?text=%D8%A8%D9%88%D8%A7%D8%A8%D8%A9%20%D8%A7%D9%84%D8%AA%D8%B3%D8%AC%D9%8A%D9%84%20%D8%A7%D9%84%D8%B0%D8%A7%D8%AA%D9%8A%20%D9%88%D8%AA%D8%AD%D8%AF%D9%8A%D8%AB%20%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D8%A7%D9%84%D8%A3%D8%B3%D8%B1%20-%20%D9%85%D9%86%D8%B5%D8%A9%20%D8%A7%D9%84%D8%AA%D9%85%D9%83%D9%8A%D9%86%20%D8%A7%D9%84%D9%85%D8%AC%D8%AA%D9%85%D8%B9%D9%8A%3A%0Ahttps%3A%2F%2Fjalalhmd002-collab.github.io%2Fmwaten%2F" target="_blank" rel="noopener noreferrer" style="background-color: #16a34a !important; color: #ffffff !important; border-radius: 12px; white-space: nowrap;" class="flex-1 min-h-[42px] px-3 py-2 text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm hover:opacity-90 transition whitespace-nowrap shrink-0">
+          <a id="welcomeWhatsappShareBtn" target="_blank" rel="noopener noreferrer" style="background-color: #16a34a !important; color: #ffffff !important; border-radius: 12px; white-space: nowrap;" class="flex-1 min-h-[42px] px-3 py-2 text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm hover:opacity-90 transition whitespace-nowrap shrink-0">
             <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.516.078-1.172.109-1.891-.125-.438-.141-1-.328-1.719-.641-3.031-1.313-5-4.375-5.156-4.578-.156-.203-1.234-1.641-1.234-3.125 0-1.484.781-2.219 1.063-2.516.281-.297.609-.375.813-.375.203 0 .406 0 .578.016.188.016.438-.078.688.531.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.109.203-.156.344-.313.516-.156.172-.328.391-.469.531-.156.156-.313.328-.141.641.172.313.781 1.297 1.672 2.094 1.156 1.031 2.125 1.344 2.438 1.5.313.156.484.125.672-.078.188-.203.781-.906.984-1.219.203-.313.406-.266.688-.156.281.109 1.797.844 2.109 1 .313.156.516.234.594.359.078.125.078.734-.172 1.438z"/></svg>
             <span>إرسال الرابط واتساب</span>
           </a>

@@ -511,7 +511,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
     const user = state.currentUser;
     if (!user) return null;
     const managerId = getActiveManagerId();
-    if (user.role === 'admin' && managerId === 'main') return managerId;
+    if (managerId === 'main') return null;
     if (['admin','regional_manager'].includes(user.role) && managerId !== 'main') return managerId;
     return null;
   }
@@ -1125,7 +1125,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
   }
 
   return {
-    bindAdminEvents, handleUserAction, getAnnouncementOwnerId, loadCampaignLinks, queryOwnerAnnouncement,
+    bindAdminEvents, handleUserAction, getAnnouncementOwnerId, ownerAnnouncement, loadCampaignLinks, queryOwnerAnnouncement,
     renderAdminActionsReportView, renderAuditLogView, renderCampaignLinksView, renderUsersView,
     adminData: { BENEFICIARY_HEADERS, beneficiaryToRow, downloadCsv, downloadNativeExcel, openExportConfirmModal, triggerDownload },
     setOwnerAnnouncements, triggerDownload,
