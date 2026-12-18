@@ -204,6 +204,16 @@
       box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.22);
     }
     .app-input[readonly] { background-color: var(--surface-alt); color: var(--text-muted); cursor: not-allowed; }
+
+    #beneficiarySearchInput { padding-inline: 2.35rem .85rem; text-overflow: ellipsis; }
+    #beneficiarySearchInput + svg { top: 50%; transform: translateY(-50%); pointer-events: none; }
+    #benMobileFilters .app-btn { min-height: 46px; flex: 1 0 auto; }
+    #benMobileFilters input[type="number"] { min-width: 0; padding-inline: .35rem; }
+    @media (min-width: 768px) {
+      #benMobileFilters > .relative { flex: 4 0 min(100%, 15rem); }
+      #benMobileFilters > select { flex: 1 0 10rem; min-width: 0; }
+      #benMobileFilters > .flex { flex: 1 0 11rem; }
+    }
     .app-label { display: block; font-weight: 600; color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 0.35rem; }
     .app-btn {
       min-height: 44px; padding: 0.55rem 1.05rem; border-radius: 0.75rem; font-size: 0.9rem; font-weight: 600;

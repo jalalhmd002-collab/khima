@@ -6,7 +6,7 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
   const {
     state, batchUpsertToCloud, closeModal, ensureXlsxLoaded, escapeHtml,
     filterRegistrantImport, formatFamilyMemberText, formatIsoDate, fromCloudRow,
-    getActiveManagerId, getFilteredSelfRegistrations, mountModal, normAr,
+    getActiveManagerId, getFilteredBeneficiaries, getFilteredSelfRegistrations, mountModal, normAr,
     nowDateTimeEn, openModal, persistAll, readFamilyCount, recordAuditLog,
     refreshAllViews, registerModalBinder, registrantInWorkspace,
     registrationConflictMessage, renderBeneficiaries, renderDashboard,
@@ -639,8 +639,18 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
     });
     document.getElementById('exportBeneficiariesBtn').addEventListener('click', () => {
       if (state.role !== 'admin') return;
-      if (!state.beneficiaries.length) { showToast('لا توجد بيانات مستفيدين!', false); return; }
-      shared.adminData.openExportConfirmModal('تأكيد تصدير سجل المستفيدين', `سيتم تصدير سجل المستفيدين الكامل (${state.beneficiaries.length} مستفيد) بصيغة Excel (.xlsx). هل تود المتابعة؟`, () => exportBeneficiariesList(state.beneficiaries, `كشف_المستفيدين_${todayISO()}`));
+      const filtered = getFilteredBeneficiaries();
+      const hasSelection = state.selectedBeneficiaryIds.size > 0;
+      const list = hasSelection
+        ? filtered.filter(b => state.selectedBeneficiaryIds.has(selfRegPickerKey(b)))
+        : filtered;
+      if (!list.length) { showToast('لا توجد بيانات مستفيدين للتصدير!', false); return; }
+      const title = hasSelection ? 'تأكيد تصدير المحدد' : 'تأكيد تصدير سجل المسجلين';
+      const message = hasSelection
+        ? `سيتم تصدير السجلات المحددة (${list.length} مستفيد) بصيغة Excel (.xlsx). هل تود المتابعة؟`
+        : `سيتم تصدير السجلات المطابقة للبحث والفلترة الحالية (${list.length} مستفيد) بصيغة Excel (.xlsx). هل تود المتابعة؟`;
+      const filename = hasSelection ? `كشف_مستفيدين_محددين_${todayISO()}` : `كشف_المستفيدين_${todayISO()}`;
+      shared.adminData.openExportConfirmModal(title, message, () => exportBeneficiariesList(list, filename));
     });
 
     const selfRegExcelInput = document.getElementById('selfRegExcelInput');

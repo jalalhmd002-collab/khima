@@ -1437,23 +1437,22 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     if (counter && counter.textContent !== count) counter.textContent = count;
   }
 
-  function renderBeneficiaries() {
-    const visibleRegistrants = visibleRegistrantRows();
-    updateRegistrantCount(visibleRegistrants);
-    if (state.currentTab !== 'beneficiaries') return;
-    const search = normAr(document.getElementById('beneficiarySearchInput').value || '');
+  function getFilteredBeneficiaries(visibleRegistrants = visibleRegistrantRows(), countFor) {
+    const search = normAr(document.getElementById('beneficiarySearchInput')?.value || '');
     const filterCampaign = (document.getElementById('benFilterCampaign')?.value) || 'all';
-    const filterHealth = document.getElementById('benFilterHealth').value;
+    const filterHealth = document.getElementById('benFilterHealth')?.value || 'all';
     const filterEdu = (document.getElementById('benFilterEdu')?.value) || 'all';
-    const filterCreator = (document.getElementById('benFilterCreatedBy') && document.getElementById('benFilterCreatedBy').value) || 'all';
+    const filterCreator = (document.getElementById('benFilterCreatedBy')?.value) || 'all';
     const manager = getManagerFilterValue('beneficiariesUserFilter');
-    const minFam = parseInt(document.getElementById('benFilterFamilyMin').value, 10);
-    const maxFam = parseInt(document.getElementById('benFilterFamilyMax').value, 10);
+    const minFam = parseInt(document.getElementById('benFilterFamilyMin')?.value, 10);
+    const maxFam = parseInt(document.getElementById('benFilterFamilyMax')?.value, 10);
 
-    const registrations = getSelfRegPickerRecords();
-    const countFor = beneficiary => readFamilyCount(beneficiary) ??
-      (beneficiary.pendingDbUpdate ? null : readFamilyCount(registrations.get(selfRegPickerKey(beneficiary))));
-    const filtered = visibleRegistrants.filter(b => {
+    if (!countFor) {
+      const registrations = getSelfRegPickerRecords();
+      countFor = beneficiary => readFamilyCount(beneficiary) ??
+        (beneficiary.pendingDbUpdate ? null : readFamilyCount(registrations.get(selfRegPickerKey(beneficiary))));
+    }
+    return visibleRegistrants.filter(b => {
       if (manager && String(b.managerId || 'main') !== manager) return false;
       const matchSearch = !search || normAr(b.nationalId).includes(search) || normAr(b.fullName).includes(search) ||
         (b.phone && normAr(b.phone).includes(search)) || (b.address && normAr(b.address).includes(search)) ||
@@ -1477,6 +1476,16 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       if (!isNaN(maxFam) && fCount > maxFam) return false;
       return true;
     }).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+  }
+
+  function renderBeneficiaries() {
+    const visibleRegistrants = visibleRegistrantRows();
+    updateRegistrantCount(visibleRegistrants);
+    if (state.currentTab !== 'beneficiaries') return;
+    const registrations = getSelfRegPickerRecords();
+    const countFor = beneficiary => readFamilyCount(beneficiary) ??
+      (beneficiary.pendingDbUpdate ? null : readFamilyCount(registrations.get(selfRegPickerKey(beneficiary))));
+    const filtered = getFilteredBeneficiaries(visibleRegistrants, countFor);
 
     const { rows: displayList, startIndex: startIdx } = getListPage('benPaginationBar', filtered, renderBeneficiaries);
     state.displayedBeneficiaries = displayList;
@@ -2162,7 +2171,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     bindRegistrantEvents, handleRegistrantAction, handleRegistrantNotifications,
     handleRegistrantSelectionChange, DUPLICATE_GROUP_MESSAGE, DUPLICATE_WORKSPACE_MESSAGE,
     canUseSelfRegPicker, canViewBellMessage, checkRegistrantRows, filterRegistrantImport,
-    formatFamilyMemberText, getFilteredSelfRegistrations, loadCitizenNotifications,
+    formatFamilyMemberText, getFilteredBeneficiaries, getFilteredSelfRegistrations, loadCitizenNotifications,
     mergeCloudRegistrants, registrantInWorkspace, registrationConflictMessage,
     renderApprovalsView, renderBeneficiaries, renderMyRequestsView, renderSelfRegPicker,
     renderSelfRegistrationsView, selectedRegistrantIdsForWorkspace, selfRegPickerKey,

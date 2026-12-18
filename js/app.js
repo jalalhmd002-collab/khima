@@ -553,8 +553,6 @@
         if (activeRoleText) activeRoleText.textContent = state.currentUser ? state.currentUser.fullName : (isAdmin ? 'مدير النظام' : 'موظف');
         if (!superAdm) clearManagerFilters();
         document.getElementById('mobileMenuLogoutBtn')?.classList.toggle('hidden', !state.currentUser);
-        const loginBtnTxt = document.getElementById('mobileMenuLoginBtnText');
-        if (loginBtnTxt) loginBtnTxt.textContent = state.currentUser ? 'تبديل الحساب' : 'تسجيل الدخول';
         document.body.classList.add('pb-24', 'md:pb-6');
       }
       root.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin));
@@ -1094,6 +1092,7 @@
       get checkRegistrantRows() { return registrants.checkRegistrantRows; },
       get filterRegistrantImport() { return registrants.filterRegistrantImport; },
       get formatFamilyMemberText() { return registrants.formatFamilyMemberText; },
+      get getFilteredBeneficiaries() { return registrants.getFilteredBeneficiaries; },
       get getFilteredSelfRegistrations() { return registrants.getFilteredSelfRegistrations; },
       get registrantInWorkspace() { return registrants.registrantInWorkspace; },
       get registrationConflictMessage() { return registrants.registrationConflictMessage; },
@@ -1344,7 +1343,6 @@
       document.getElementById('initialPasswordForm').addEventListener('submit', handleInitialPasswordSubmit);
       document.getElementById('initialPasswordCancelBtn').addEventListener('click', resetInitialPasswordForm);
       document.getElementById('headerLogoutBtn')?.addEventListener('click', handleLogout);
-      document.getElementById('mobileMenuLoginBtn')?.addEventListener('click', () => { closeMobileHeaderDropdown(); handleLogout(); });
       document.getElementById('mobileMenuLogoutBtn').addEventListener('click', handleLogout);
       document.getElementById('recordsNav').addEventListener('click', e => {
         const button = e.target.closest('[data-records-section]');
