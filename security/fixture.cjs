@@ -42,6 +42,7 @@ async function createTestDB() {
   const before=await db.query('select * from app_users order by id');
   await db.exec(read('202612180001_workspace_security.sql'));
   require('node:assert/strict').deepEqual((await db.query('select * from app_users order by id')).rows,before.rows);
+  await db.exec(read('portal-region.sql'));
   await db.exec(read('check.sql'));
   await db.exec('set role anon');
   return db;
