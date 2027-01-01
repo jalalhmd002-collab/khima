@@ -610,7 +610,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const displayCount = (spouses.length || members.length) ? autoCount : (storedCount ?? autoCount);
 
     document.getElementById('selfRegFamilyTitle').textContent = `أفراد الأسرة والأبناء — ${r.fullName || ''}`;
-    document.getElementById('selfRegFamilySubtitle').textContent = `رقم الهوية: ${toEnDigits(r.nationalId || '-')} | عدد أفراد الأسرة: ${toEnDigits(String(displayCount))}`;
+    document.getElementById('selfRegFamilySubtitle').textContent = `${toEnDigits(r.nationalId || '-')} | عدد أفراد الأسرة: ${toEnDigits(String(displayCount))}`;
 
     const spouseBox = document.getElementById('selfRegSpouseBox');
     const spouseBoxTitle = document.getElementById('selfRegSpouseBoxTitle');
@@ -2263,6 +2263,10 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const nationalId = normalizeId(b.nationalId);
     state.viewingProfileId = id;
     closeProfileActionsMenu();
+    const detailsDrawer = document.getElementById('profDetailsDrawer');
+    const detailsToggle = document.getElementById('profDetailsToggleBtn');
+    if (detailsDrawer) detailsDrawer.classList.add('hidden');
+    if (detailsToggle) detailsToggle.setAttribute('aria-expanded', 'false');
     document.getElementById('profOpenDbCardBtn').textContent = 'عرض الأسرة';
     const isAdmin = state.role === 'admin';
     syncProfileStatusButton(b);
@@ -2293,7 +2297,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const healthSummary = [health.healthStatus, ...maternity].filter(Boolean).join(' · ');
 
     document.getElementById('profName').textContent = b.fullName || '-';
-    document.getElementById('profId').textContent = `رقم الهوية: ${toEnDigits(b.nationalId)}`;
+    document.getElementById('profId').textContent = toEnDigits(b.nationalId);
     document.getElementById('profPhone').textContent = toEnDigits(b.phone || '-');
     const altEl = document.getElementById('profAltPhone');
     if (altEl) altEl.textContent = altPhone ? toEnDigits(altPhone) : '-';
@@ -2745,6 +2749,13 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     });
 
     registerModalBinder('profileModal', () => {
+      document.getElementById('profDetailsToggleBtn')?.addEventListener('click', () => {
+        const drawer = document.getElementById('profDetailsDrawer');
+        const btn = document.getElementById('profDetailsToggleBtn');
+        if (!drawer || !btn) return;
+        const expanded = drawer.classList.toggle('hidden') === false;
+        btn.setAttribute('aria-expanded', String(expanded));
+      });
       const actionsBtn = document.getElementById('profActionsBtn');
       const actionsMenu = document.getElementById('profActionsMenu');
       if (actionsMenu && actionsMenu.parentElement !== document.body) {

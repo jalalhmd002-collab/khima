@@ -802,15 +802,17 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
               </label>
             </div>
           </div>
-          <div id="benHeadEducation" class="grid grid-cols-2 gap-3"></div>
-          <div>
-            <label class="app-label" for="benRegion">المنطقة</label>
-            <input type="text" id="benRegion" list="benRegions" class="app-input" placeholder="اختر أو اكتب منطقة السكن">
-            <datalist id="benRegions"></datalist>
-          </div>
-          <div>
-            <label class="app-label" for="benAddress">العنوان بالتفصيل *</label>
-            <input type="text" id="benAddress" required placeholder="الحي، الشارع، أقرب معلم..." class="app-input">
+          <div id="benHeadEducation" class="grid grid-cols-2 gap-2.5"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="app-label" for="benRegion">المنطقة</label>
+              <input type="text" id="benRegion" list="benRegions" class="app-input" placeholder="اختر أو اكتب منطقة السكن">
+              <datalist id="benRegions"></datalist>
+            </div>
+            <div>
+              <label class="app-label" for="benAddress">العنوان بالتفصيل *</label>
+              <input type="text" id="benAddress" required placeholder="الحي، الشارع، أقرب معلم..." class="app-input">
+            </div>
           </div>
         </div>
 
@@ -904,24 +906,31 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
           <span id="profId" class="text-xs font-extrabold text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-teal-200 num-en">رقم الهوية: -</span>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <div><span class="text-slate-500 block">الجوال:</span> <strong id="profPhone" class="num-en font-bold">-</strong></div>
-          <div><span class="text-slate-500 block">الهاتف البديل:</span> <strong id="profAltPhone" class="num-en font-bold">-</strong></div>
-          <div><span class="text-slate-500 block">تاريخ الميلاد:</span> <strong id="profDob" class="num-en font-bold">-</strong></div>
-          <div><span class="text-slate-500 block">أفراد الأسرة:</span> <strong id="profFamilyCount" class="num-en font-bold">-</strong></div>
-          <div><span class="text-slate-500 block">الجنس:</span> <strong id="profGender" class="font-bold">-</strong></div>
-          <div><span class="text-slate-500 block">العمر:</span> <strong id="profAge" class="num-en font-bold">-</strong></div>
-          <div><span class="text-slate-500 block">الحالة الاجتماعية</span><strong id="profMarital"></strong></div>
-          <div><span class="text-slate-500 block">المنطقة</span><strong id="profRegion"></strong></div>
-          <div class="col-span-2"><span class="text-slate-500 block">العنوان</span><strong id="profAddress"></strong></div>
-          <div id="profDifficultyWrap" class="col-span-2 hidden"><span class="text-slate-500 block">درجة الصعوبة</span><strong id="profDifficulty"></strong></div>
-          <div class="col-span-2"><span class="text-slate-500 block">التعليم:</span> <strong id="profEducation">-</strong></div>
-          <div class="col-span-2"><span class="text-slate-500 block">الحالة الصحية / الأمومة:</span> <strong id="profHealthSummary" class="font-bold">-</strong></div>
-        </div>
-
-        <div id="profNotesBox" class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900 hidden">
-          <span class="font-bold block mb-1">ملاحظات البحث الميداني:</span>
-          <p id="profNotes" class="leading-relaxed"></p>
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+          <button type="button" id="profDetailsToggleBtn" aria-controls="profDetailsDrawer" aria-expanded="false" class="drawer-toggle-btn w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-right font-bold text-slate-800 hover:bg-slate-100/70 transition">
+            <span>بيانات المستفيد</span>
+            <svg class="drawer-chevron w-4 h-4 text-slate-500 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div id="profDetailsDrawer" class="hidden px-3 pb-3 pt-2.5 border-t border-slate-200/80 space-y-2.5">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div><span class="text-slate-500 block">الجوال:</span> <strong id="profPhone" class="num-en font-bold">-</strong></div>
+              <div><span class="text-slate-500 block">الهاتف البديل:</span> <strong id="profAltPhone" class="num-en font-bold">-</strong></div>
+              <div><span class="text-slate-500 block">تاريخ الميلاد:</span> <strong id="profDob" class="num-en font-bold">-</strong></div>
+              <div><span class="text-slate-500 block">أفراد الأسرة:</span> <strong id="profFamilyCount" class="num-en font-bold">-</strong></div>
+              <div><span class="text-slate-500 block">الجنس:</span> <strong id="profGender" class="font-bold">-</strong></div>
+              <div><span class="text-slate-500 block">العمر:</span> <strong id="profAge" class="num-en font-bold">-</strong></div>
+              <div><span class="text-slate-500 block">الحالة الاجتماعية</span><strong id="profMarital"></strong></div>
+              <div><span class="text-slate-500 block">المنطقة</span><strong id="profRegion"></strong></div>
+              <div><span class="text-slate-500 block">التعليم:</span> <strong id="profEducation">-</strong></div>
+              <div><span class="text-slate-500 block">العنوان</span><strong id="profAddress"></strong></div>
+              <div id="profDifficultyWrap" class="hidden"><span class="text-slate-500 block">درجة الصعوبة</span><strong id="profDifficulty"></strong></div>
+              <div><span class="text-slate-500 block">الحالة الصحية / الأمومة:</span> <strong id="profHealthSummary" class="font-bold">-</strong></div>
+            </div>
+            <div id="profNotesBox" class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900 hidden">
+              <span class="font-bold block mb-1">ملاحظات البحث الميداني:</span>
+              <p id="profNotes" class="leading-relaxed"></p>
+            </div>
+          </div>
         </div>
 
         <section id="profAidHistoryBox" aria-labelledby="profAidHistoryTitle" class="space-y-2">

@@ -161,7 +161,7 @@ window.__tamkeenModules.reports = function createTamkeenReports(shared) {
           <div class="report-card-heading">
             <div>
               <h4><button type="button" class="report-profile-button hover:underline">${escapeHtml(b.fullName)}</button></h4>
-              <div class="text-xs text-slate-600">رقم الهوية <bdi class="num-en">${escapeHtml(b.nationalId)}</bdi></div>
+              <div class="text-xs text-slate-600"><bdi class="num-en">${escapeHtml(b.nationalId)}</bdi></div>
             </div>
             ${actions.length ? renderThreeDotsBtn(actions) : ''}
           </div>
