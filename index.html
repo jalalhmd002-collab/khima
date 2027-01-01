@@ -27,7 +27,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/styles.css">
   <style>
-    body:not([data-authenticated]) > :not(#loginScreen) { display: none !important; }
+    body:not([data-authenticated]) > :not(#loginScreen, #pwaNotices) { display: none !important; }
     body[data-authenticated] > #loginScreen { display: none !important; }
     #loginScreen { display: flex; position: fixed; inset: 0; align-items: center; justify-content: center; }
     #loginScreen form[hidden] { display: none !important; }
@@ -202,30 +202,24 @@
 
   </header>
 
-  <!-- Smart PWA Install Prompt Banner (Android / Desktop & iOS Safari Tooltip) -->
-  <div id="pwaInstallBanner" class="hidden max-w-7xl mx-auto px-3 sm:px-4 pt-3 w-full no-print animate-fadeIn">
-    <div class="bg-white rounded-2xl border border-rose-200 border-t-4 border-t-rose-900 shadow-sm p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-start sm:items-center gap-3 min-w-0">
-        <div class="w-10 h-10 rounded-xl bg-rose-900 text-white flex items-center justify-center shrink-0">
-          <span class="font-extrabold text-sm num-en">JH</span>
-        </div>
-        <div class="min-w-0">
-          <h4 class="text-xs sm:text-sm text-slate-900">تثبيت تطبيق «التمكين المجتمعي» على جهازك</h4>
-          <div id="pwaIosInstructions" class="hidden mt-2 p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 text-[11px] text-rose-950 leading-relaxed">
-            لتثبيت التطبيق على آيفون / آيباد (Safari): اضغط على زر <strong>مشاركة (Share)</strong>
-            <svg class="w-3.5 h-3.5 inline-block mx-0.5 text-rose-900 align-text-bottom" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-            في شريط المتصفح، ثم اختر <strong>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</strong>.
-          </div>
-        </div>
+  <div id="pwaNotices" class="no-print">
+    <aside id="pwaInstallBanner" class="pwa-notice" aria-labelledby="managerInstallTitle" hidden>
+      <h2 id="managerInstallTitle">تثبيت التطبيق</h2>
+      <p id="pwaIosInstructions" hidden>اضغط على زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>
+      <div class="pwa-notice-actions">
+        <button type="button" id="pwaBannerInstallActionBtn" class="app-btn-sm border border-rose-800 text-rose-900" hidden>تثبيت التطبيق</button>
+        <button type="button" id="pwaBannerDismissBtn" class="app-btn-sm border border-slate-300">لاحقًا</button>
       </div>
-      <div class="flex items-center justify-end gap-2 shrink-0">
-        <button type="button" id="pwaBannerInstallActionBtn" class="app-btn-sm border border-rose-800 text-rose-900">تثبيت التطبيق على الجهاز</button>
-        <button type="button" id="pwaBannerDismissBtn" class="app-btn-sm border border-slate-300 text-slate-600" title="إخفاء التنبيه">لاحقاً</button>
+    </aside>
+    <aside id="pwaUpdateNotice" class="pwa-notice" aria-labelledby="managerUpdateTitle" hidden>
+      <h2 id="managerUpdateTitle" role="status">يتوفر تحديث للتطبيق</h2>
+      <p>بعد حفظ عملك، اضغط لتحديث الصفحة.</p>
+      <div class="pwa-notice-actions">
+        <button type="button" id="pwaUpdateBtn" class="app-btn-sm border border-rose-800 text-rose-900">تحديث الصفحة</button>
       </div>
-    </div>
+    </aside>
   </div>
 
-  <!-- Main Content -->
   <main class="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1 w-full">
 
     <!-- TAB 1: DASHBOARD -->

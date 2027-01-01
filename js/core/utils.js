@@ -47,11 +47,48 @@ window.__tamkeenCore.utils = (function () {
     );
   }
 
-  function initTamkeenPWA() {
-    if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('./sw.js').catch(error => {
-      console.warn('Unable to register the Tamkeen service worker:', error);
+  async function initTamkeenPWA() {
+    const serviceWorker = navigator.serviceWorker;
+    if (!serviceWorker) return;
+    const notice = document.getElementById('pwaUpdateNotice');
+    let previousController = serviceWorker.controller;
+    let upgrading = false;
+
+    serviceWorker.addEventListener('controllerchange', () => {
+      const controller = serviceWorker.controller;
+      if (controller && controller !== previousController && (previousController || upgrading)) {
+        notice.hidden = false;
+      }
+      previousController = controller;
     });
+    document.getElementById('pwaUpdateBtn').addEventListener('click', () => location.reload());
+
+    try {
+      const existing = await serviceWorker.getRegistration('./');
+      upgrading = Boolean(existing?.active);
+      const registration = await serviceWorker.register('./sw.js', {
+        scope: './', updateViaCache: 'none'
+      });
+      registration.addEventListener('updatefound', () => {
+        upgrading = Boolean(registration.active || serviceWorker.controller);
+      });
+
+      let lastCheck = Date.now();
+      async function checkForUpdate(force = false) {
+        if (!navigator.onLine || (!force && Date.now() - lastCheck < 60000)) return;
+        lastCheck = Date.now();
+        try { await registration.update(); } catch { /* Retry after reconnecting. */ }
+      }
+      window.addEventListener('online', () => void checkForUpdate(true));
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) void checkForUpdate();
+      });
+      setInterval(() => {
+        if (!document.hidden) void checkForUpdate();
+      }, 5 * 60 * 1000);
+    } catch {
+      // The Manager remains available in browsers that block service workers.
+    }
   }
 
   function initTamkeenTheme() {
@@ -456,97 +493,73 @@ window.__tamkeenCore.utils = (function () {
   }
 
   function createPwaInstallManager({ showToast }) {
-    const pwaInstallState = {
-      deferredPrompt: null,
-      isIos: /iphone|ipad|ipod/i.test(navigator.userAgent || ''),
-      isSafari: /^((?!chrome|android).)*safari/i.test(navigator.userAgent || ''),
-      isStandalone: (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true
-    };
+    const display = window.matchMedia('(display-mode: standalone)');
+    const ua = navigator.userAgent || '';
+    const isIos = /iphone|ipad|ipod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isIosSafari = isIos && /Safari\//i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+    const dismissKey = 'tamkeen_manager_pwa_banner_dismissed';
+    let deferredPrompt = null;
+    let installed = false;
+    let dismissed = false;
+    try { dismissed = sessionStorage.getItem(dismissKey) === '1'; } catch {}
+
+    const isStandalone = () => installed || display.matches || navigator.standalone === true;
 
     function updatePwaInstallVisibility() {
-      const banner = document.getElementById('pwaInstallBanner');
-      const headerBtn = document.getElementById('headerPwaInstallBtn');
-      const menuBtn = document.getElementById('mobileMenuInstallBtn');
-      const menuDiv = document.getElementById('mobileMenuInstallDivider');
-      const iosBox = document.getElementById('pwaIosInstructions');
-      const actionBtn = document.getElementById('pwaBannerInstallActionBtn');
-
-      const standaloneNow = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
-      if (standaloneNow) {
-        pwaInstallState.isStandalone = true;
-        if (banner) banner.classList.add('hidden');
-        if (headerBtn) headerBtn.classList.add('hidden');
-        if (menuBtn) menuBtn.classList.add('hidden');
-        if (menuDiv) menuDiv.classList.add('hidden');
-        return;
+      const native = Boolean(deferredPrompt);
+      const canInstall = !isStandalone() && (native || isIosSafari);
+      for (const id of ['headerPwaInstallBtn', 'mobileMenuInstallBtn', 'mobileMenuInstallDivider']) {
+        document.getElementById(id)?.classList.toggle('hidden', !canInstall);
       }
+      document.getElementById('pwaInstallBanner').hidden = !canInstall || dismissed;
+      document.getElementById('pwaIosInstructions').hidden = !isIosSafari || native;
+      document.getElementById('pwaBannerInstallActionBtn').hidden = !native;
+    }
 
-      const dismissed = sessionStorage.getItem('tamkeen_manager_pwa_banner_dismissed') === '1';
-      const canNativePrompt = !!pwaInstallState.deferredPrompt;
-      const isIosSafari = pwaInstallState.isIos;
-
-      if (canNativePrompt) {
-        if (headerBtn) headerBtn.classList.remove('hidden');
-        if (menuBtn) menuBtn.classList.remove('hidden');
-        if (menuDiv) menuDiv.classList.remove('hidden');
-        if (iosBox) iosBox.classList.add('hidden');
-        if (actionBtn) actionBtn.classList.remove('hidden');
-        if (banner) banner.classList.toggle('hidden', dismissed);
-      } else if (isIosSafari) {
-        if (headerBtn) headerBtn.classList.remove('hidden');
-        if (menuBtn) menuBtn.classList.remove('hidden');
-        if (menuDiv) menuDiv.classList.remove('hidden');
-        if (iosBox) iosBox.classList.remove('hidden');
-        if (actionBtn) actionBtn.classList.add('hidden');
-        if (banner) banner.classList.toggle('hidden', dismissed);
-      } else {
-        if (headerBtn) headerBtn.classList.add('hidden');
-        if (menuBtn) menuBtn.classList.add('hidden');
-        if (menuDiv) menuDiv.classList.add('hidden');
-        if (banner) banner.classList.add('hidden');
-      }
+    function dismissPwaInstall() {
+      dismissed = true;
+      try { sessionStorage.setItem(dismissKey, '1'); } catch {}
+      updatePwaInstallVisibility();
     }
 
     async function triggerPwaInstallFlow() {
-      if (pwaInstallState.deferredPrompt) {
+      if (isStandalone()) return;
+      const prompt = deferredPrompt;
+      if (prompt) {
+        deferredPrompt = null;
         try {
-          pwaInstallState.deferredPrompt.prompt();
-          const choice = await pwaInstallState.deferredPrompt.userChoice;
-          if (choice && choice.outcome === 'accepted') {
-            pwaInstallState.deferredPrompt = null;
-            updatePwaInstallVisibility();
-            showToast('جارٍ تثبيت التطبيق على جهازك...');
-          }
-        } catch (e) {
-          console.warn('PWA prompt error:', e);
+          await prompt.prompt();
+          await prompt.userChoice;
+        } catch {
+          showToast('تعذر فتح نافذة التثبيت. يمكنك استخدام قائمة المتصفح.', false);
+        } finally {
+          dismissPwaInstall();
         }
-      } else if (pwaInstallState.isIos) {
-        sessionStorage.removeItem('tamkeen_manager_pwa_banner_dismissed');
+      } else if (isIosSafari) {
+        dismissed = false;
+        try { sessionStorage.removeItem(dismissKey); } catch {}
         updatePwaInstallVisibility();
-        const banner = document.getElementById('pwaInstallBanner');
-        if (banner) banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        document.getElementById('pwaInstallBanner').scrollIntoView({ block: 'nearest' });
       }
     }
 
     function initPwaInstallListeners() {
-      window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        pwaInstallState.deferredPrompt = e;
+      window.addEventListener('beforeinstallprompt', event => {
+        if (isIosSafari || isStandalone()) return;
+        event.preventDefault();
+        deferredPrompt = event;
         updatePwaInstallVisibility();
       });
-
       window.addEventListener('appinstalled', () => {
-        pwaInstallState.deferredPrompt = null;
-        pwaInstallState.isStandalone = true;
-        updatePwaInstallVisibility();
-        showToast('تم تثبيت تطبيق التمكين المجتمعي بنجاح على جهازك');
+        deferredPrompt = null;
+        installed = true;
+        dismissPwaInstall();
+        showToast('تم تثبيت التطبيق');
       });
-
-      if (window.matchMedia) {
-        try {
-          window.matchMedia('(display-mode: standalone)').addEventListener('change', updatePwaInstallVisibility);
-        } catch (e) {}
-      }
+      display.addEventListener?.('change', updatePwaInstallVisibility);
+      document.getElementById('pwaBannerDismissBtn').addEventListener('click', dismissPwaInstall);
+      updatePwaInstallVisibility();
     }
 
     return { updatePwaInstallVisibility, triggerPwaInstallFlow, initPwaInstallListeners };

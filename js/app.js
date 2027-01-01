@@ -1375,10 +1375,6 @@
         triggerPwaInstallFlow();
       });
       document.getElementById('pwaBannerInstallActionBtn')?.addEventListener('click', triggerPwaInstallFlow);
-      document.getElementById('pwaBannerDismissBtn')?.addEventListener('click', () => {
-        sessionStorage.setItem('tamkeen_manager_pwa_banner_dismissed', '1');
-        document.getElementById('pwaInstallBanner')?.classList.add('hidden');
-      });
 
       document.addEventListener('click', (e) => {
         const drawerBtn = e.target.closest('[data-toggle-drawer]');

@@ -1853,3 +1853,19 @@ html:not(.dark) .operation-recipients { background:rgba(255,255,255,.65); border
 @media(max-width:339px) {
   .operation-pairs, .case-edit-pair:has(#benNeedyDifficultyWrap:not(.hidden)) { grid-template-columns:minmax(0,1fr); }
 }
+
+#pwaNotices { width:min(calc(100% - 1.5rem),42rem); margin-inline:auto; }
+#pwaNotices :is(.pwa-notice,button,p)[hidden] { display:none; }
+#pwaNotices .pwa-notice {
+  margin-block:.6rem; padding:.75rem .95rem;
+  border:1px solid var(--border); border-inline-start:4px solid #8a1538;
+  border-radius:.9rem; background:var(--surface); color:var(--text-primary);
+}
+.pwa-notice h2 { font-size:1rem; }
+.pwa-notice p { margin-block-start:.25rem; font-size:.84rem; color:var(--text-secondary); }
+.pwa-notice-actions { display:flex; flex-wrap:wrap; gap:.4rem; margin-block-start:.5rem; }
+.pwa-notice-actions button { min-height:40px; }
+body:not([data-authenticated]) #pwaNotices {
+  position:fixed; inset-inline:0; inset-block-start:env(safe-area-inset-top,0px); z-index:101;
+}
+@media print { #pwaNotices { display:none; } }

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'tamkeen-manager-v20';
+const CACHE_NAME = 'tamkeen-manager-v21';
 const MANAGER_CACHE_PATTERN = /^tamkeen-manager-v\d+$/;
 const IMMUTABLE_ASSET_PATTERN = /\/assets\/[^/]+\.(?:png|jpg|jpeg|webp|svg|ico)$/i;
 
@@ -55,6 +55,10 @@ self.addEventListener('fetch', event => {
       response = await fetch(request, { cache: 'no-cache' });
     } catch {
       return (await caches.match(request, { cacheName: CACHE_NAME })) || Response.error();
+    }
+
+    if (response.status >= 500) {
+      return (await caches.match(request, { cacheName: CACHE_NAME }).catch(() => undefined)) || response;
     }
 
     if (isCacheableResponse(response)) {
