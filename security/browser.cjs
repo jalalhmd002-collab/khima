@@ -98,7 +98,7 @@ async function main(){
  };
  const loggedIn=()=>p.waitForSelector('body[data-authenticated]');
  const logout=async()=>{await click('#mobileMenuLogoutBtn');await p.waitForSelector('#loginUsername')};
- const savedLogin=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('tamkeen_server_session_v2')));
+ const savedLogin=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('tamkeen_manager_session_v1')));
  const rememberPressed=()=>p.getAttribute('#rememberLogin','aria-pressed');
  for (const width of [320,390,1440]) {
    await p.setViewportSize({width,height:800});
@@ -124,7 +124,7 @@ async function main(){
  await login('first','not-valid');await p.waitForSelector('#loginErrorMsg:visible');
  assert.equal(await savedLogin(),null);
  await login('first');await loggedIn();
- await p.waitForFunction(()=>localStorage.getItem('tamkeen_server_session_v2'));
+ await p.waitForFunction(()=>localStorage.getItem('tamkeen_manager_session_v1'));
  await p.waitForFunction(()=>window.savedTestCredential?.id==='first');
  assert.deepEqual(Object.keys(await savedLogin()).sort(),['expires_at','token']);
  await p.evaluate(()=>sessionStorage.clear());

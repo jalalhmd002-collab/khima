@@ -14,6 +14,8 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     registerModalBinder, rememberBellMessages, renderDashboard, renderManagerBadge,
     renderPagedMarkup, renderThreeDotsBtn, saveStateToIndexedDB, showToast,
     switchTab, syncFromCloud, syncRecordToCloud, toEnDigits, todayISO,
+    cleanDigits, isValidNationalID, isValidPhone, normalizePersonHealth,
+    normalizeSpouses, normalizeFamilyMembers, computeFamilyCount, extractAllRecordNationalIds,
   } = shared;
 
   // Duplicate prevention
@@ -99,14 +101,46 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     return { accepted, conflict };
   }
 
+  // Global key-field uniqueness check across heads, spouses, and dependents
+  function findDuplicateNationalIdInSystem(candidateId, { excludeBenKey = '', excludeSelfRegId = '' } = {}) {
+    const clean = cleanDigits(candidateId);
+    if (!clean) return null;
+    for (const b of (state.beneficiaries || [])) {
+      if (excludeBenKey && selfRegPickerKey(b) === excludeBenKey) continue;
+      if (excludeSelfRegId && b.sourceRegistrationId && String(b.sourceRegistrationId) === String(excludeSelfRegId)) continue;
+      for (const item of extractAllRecordNationalIds(b)) {
+        if (item.id === clean) {
+          return { source: 'سجل المسجلين', holder: b.fullName || b.nationalId, role: item.role, name: item.name };
+        }
+      }
+    }
+    for (const r of (state.selfRegistrations || [])) {
+      if (excludeSelfRegId && String(r.id) === String(excludeSelfRegId)) continue;
+      if (excludeBenKey && selfRegPickerKey(r) === excludeBenKey) continue;
+      for (const item of extractAllRecordNationalIds(r)) {
+        if (item.id === clean) {
+          return { source: 'بيانات المواطنين', holder: r.fullName || r.nationalId, role: item.role, name: item.name };
+        }
+      }
+    }
+    return null;
+  }
+
   // Database versions
   const registrantFields = {
-    fullName: 'الاسم الكامل', phone: 'الهاتف', dob: 'تاريخ الميلاد', maritalStatus: 'الحالة الاجتماعية',
-    familyCount: 'عدد أفراد الأسرة', education: 'التعليم', address: 'العنوان', healthStatus: 'الوضع الصحي', notes: 'الملاحظات'
+    fullName: 'الاسم الكامل', gender: 'الجنس', phone: 'الهاتف', altPhone: 'الهاتف البديل',
+    dob: 'تاريخ الميلاد', maritalStatus: 'الحالة الاجتماعية',
+    familyCount: 'عدد أفراد الأسرة', education: 'التعليم', region: 'المنطقة', address: 'العنوان',
+    healthStatus: 'الوضع الصحي', illnessName: 'اسم المرض', notes: 'الملاحظات'
   };
 
   const registrantFamilyFields = {
-    whatsapp: 'واتساب', healthDetails: 'التفاصيل الصحية', spouseName: 'اسم الزوج أو الزوجة',
+    educationStatus: 'الحالة التعليمية', educationLevel: 'المستوى التعليمي',
+    altPhone: 'الهاتف البديل', whatsapp: 'الهاتف البديل', gender: 'الجنس',
+    isSick: 'الحالة الصحية', illnessName: 'اسم المرض', healthDetails: 'اسم المرض',
+    isPregnant: 'حامل', isBreastfeeding: 'مرضعة',
+    spouses: 'بيانات الزوجات / الزوج',
+    spouseName: 'اسم الزوج أو الزوجة',
     spouseNationalId: 'هوية الزوج أو الزوجة', spouseDob: 'ميلاد الزوج أو الزوجة', spousePhone: 'هاتف الزوج أو الزوجة',
     familyMembers: 'أفراد الأسرة', selectedChildren: 'الأبناء المختارون'
   };
@@ -115,10 +149,13 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const fields = {};
     const family = source === 'self_registrations' ? row : (row.citizenFamily || {});
     const aliases = {
-      fullName: ['full_name'], dob: ['birth_date'], maritalStatus: ['marital_status'], familyCount: ['family_count', 'family_size'],
-      healthStatus: ['health_status'], healthDetails: ['health_details'], spouseName: ['spouse_name'],
+      fullName: ['full_name'], gender: ['gender'], dob: ['birth_date'], maritalStatus: ['marital_status'], familyCount: ['family_count', 'family_size'],
+      healthStatus: ['health_status'], isSick: ['is_sick'], illnessName: ['illness_name', 'health_details', 'healthDetails'],
+      healthDetails: ['health_details', 'illness_name'], isPregnant: ['is_pregnant'], isBreastfeeding: ['is_breastfeeding'],
+      spouses: ['spouses'], spouseName: ['spouse_name'],
       spouseNationalId: ['spouse_national_id', 'spouse_id'], spouseDob: ['spouse_dob'], spousePhone: ['spouse_phone'],
-      familyMembers: ['family_members'], selectedChildren: ['selected_children'], whatsapp: ['whatsapp_number']
+      familyMembers: ['family_members'], selectedChildren: ['selected_children'],
+      altPhone: ['alt_phone', 'whatsapp', 'whatsapp_number'], whatsapp: ['whatsapp_number', 'alt_phone', 'altPhone']
     };
     for (const [data, keys] of [[row, registrantFields], [family, registrantFamilyFields]]) {
       for (const key of Object.keys(keys)) {
@@ -129,7 +166,10 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         const value = cloudPick(data, ...columns);
         if (value === undefined) continue;
         fields[key] = key === 'familyCount' ? (readFamilyCount(data) ?? '') :
-          ['familyMembers', 'selectedChildren'].includes(key) ? normalizeChildrenArr(value) :
+          key === 'spouses' ? normalizeSpouses(value) :
+          key === 'familyMembers' ? normalizeFamilyMembers(value) :
+          key === 'selectedChildren' ? normalizeChildrenArr(value) :
+          ['isSick', 'isPregnant', 'isBreastfeeding'].includes(key) ? Boolean(value) :
           (key === 'dob' || key === 'spouseDob') ? formatIsoDate(value) || toEnDigits(value).trim() : toEnDigits(value).trim();
       }
     }
@@ -175,6 +215,34 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     return true;
   }
 
+  // Keep the source snapshots for the original form and update comparisons.
+  function mergeCitizenRecords(records) {
+    let changed = false;
+    const registry = new Map();
+    for (const row of state.beneficiaries) {
+      if (!row.beneficiaryStatus) {
+        row.beneficiaryStatus = 'active';
+        changed = true;
+      }
+      registry.set(selfRegPickerKey(row), row);
+    }
+    for (const record of [...records].sort(newestDbRegistrationFirst)) {
+      const key = selfRegPickerKey(record);
+      if (!key || registry.has(key)) continue;
+      const { id, status, _rawKeys, ...fields } = record;
+      const snapshot = registrantDbFields(record, 'self_registrations');
+      const row = {
+        ...structuredClone(fields), ...snapshot, sourceRegistrationId: id, beneficiaryStatus: 'archived',
+        citizenFamily: Object.fromEntries(Object.entries(snapshot).filter(([name]) => Object.hasOwn(registrantFamilyFields, name))),
+        reviewedDbVersions: { self_registrations: { updatedAt: record.updatedAt || '', key: registrantValueKey(snapshot) } }
+      };
+      state.beneficiaries.push(row);
+      registry.set(key, row);
+      changed = true;
+    }
+    return changed;
+  }
+
   function mergeCloudRegistrants(staged) {
     const visible = row => isSuperAdmin() || (row.managerId || 'main') === getActiveManagerId();
     if (staged.beneficiaries) {
@@ -184,6 +252,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         const local = registry.get(selfRegPickerKey(incoming));
         if (local) {
           local._rawKeys = incoming._rawKeys;
+          if (incoming.beneficiaryStatus) local.beneficiaryStatus = incoming.beneficiaryStatus;
           stageRegistrantDbUpdate(local, incoming, 'beneficiaries');
         } else {
           state.beneficiaries.push(incoming);
@@ -193,6 +262,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     }
     if (staged.beneficiaries || staged.self_registrations) {
       const registrations = getSelfRegPickerRecords(newestDbRegistrationFirst);
+      mergeCitizenRecords(registrations.values());
       for (const row of state.beneficiaries.filter(visible)) {
         const registration = registrations.get(selfRegPickerKey(row));
         if (registration) stageRegistrantDbUpdate(row, registration, 'self_registrations');
@@ -393,7 +463,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       inWorkspace(r.managerId) && isNewBellItem(clearedView, 'registrations', r.id, r.createdAt)
     );
     const items = [
-      ...registrations.map(r => ({ name: r.fullName, nationalId: r.nationalId, time: r.createdAt, requestId: r.id, message: 'طلب تسجيل مواطن' })),
+      ...registrations.map(r => ({ name: r.fullName, nationalId: r.nationalId, time: r.createdAt, requestId: r.id, message: 'تسجيل مواطن' })),
       ...shared.citizenNotifications.filter(r =>
         inWorkspace(r.manager_id) && isNewBellItem(clearedView, 'notices', r.id, r.created_at)
       ).map(r => ({ name: r.citizen_name, nationalId: r.national_id, time: r.created_at, message: r.message }))
@@ -432,20 +502,6 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       dashAlert.classList.toggle('hidden', state.role !== 'admin' || pendingCount === 0);
     }
 
-    const selfRegCount = state.selfRegistrations.length;
-    ['mobileMenuSelfRegBadge', 'desktopSelfRegBadge'].forEach(id => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.textContent = toEnDigits(String(selfRegCount));
-      el.classList.toggle('hidden', selfRegCount === 0);
-    });
-    const combinedBadge = document.getElementById('combinedRequestsBadge');
-    if (combinedBadge) {
-      const combinedCount = (state.role === 'admin' ? pendingCount : 0) + selfRegCount;
-      combinedBadge.textContent = toEnDigits(String(combinedCount));
-      combinedBadge.classList.toggle('hidden', combinedCount === 0);
-    }
-
     if (state.currentUser) {
       const myPending = state.pendingRequests.filter(r => r.requestType !== 'employee_note' && r.submittedById === state.currentUser.id && r.status === 'pending').length;
       ['mobileMenuMyPendingBadge', 'desktopMyPendingBadge'].forEach(id => {
@@ -458,144 +514,132 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
   }
 
   // Citizen data and family card
+  function formatSpouseSummaryText(s) {
+    if (!s || typeof s !== 'object') return '';
+    const health = normalizePersonHealth(s);
+    const flags = [
+      health.isSick ? `مريض: ${health.illnessName || 'غير محدد'}` : 'سليم',
+      s.is_pregnant ? 'حامل' : '',
+      s.is_breastfeeding ? 'مرضعة' : ''
+    ].filter(Boolean).join('، ');
+    const parts = [
+      s.full_name ? `الاسم: ${s.full_name}` : '',
+      s.national_id ? `الهوية: ${toEnDigits(s.national_id)}` : '',
+      s.dob ? `الميلاد: ${formatIsoDate(s.dob) || toEnDigits(s.dob)}` : '',
+      flags ? `الحالة: ${flags}` : ''
+    ].filter(Boolean);
+    return parts.join(' - ');
+  }
+
   function formatFamilyMemberText(m) {
     if (!m || typeof m !== 'object') return String(m || '');
     const name = m.full_name || m.fullName || m.name || '-';
     const rel = m.relation || m.relationship || m.kinship || '';
     const nid = m.national_id || m.nationalId || '';
     const dobOrAge = m.dob || m.birth_date || (m.age !== undefined && m.age !== '' ? `العمر: ${m.age}` : '');
-    const health = m.health_status || m.healthStatus || m.health || '';
-    const parts = [rel, dobOrAge, nid ? `هوية: ${nid}` : '', health].filter(Boolean);
+    const health = normalizePersonHealth(m);
+    const healthText = health.isSick ? `مريض (${health.illnessName || 'غير محدد'})` : 'سليم';
+    const parts = [rel, m.gender, dobOrAge, nid ? `هوية: ${nid}` : '', healthText,
+      m.educationStatus || m.educationLevel ? educationText(m) : ''].filter(Boolean);
     return parts.length ? `${name} (${parts.join(' - ')})` : name;
   }
 
-  function getFilteredSelfRegistrations() {
-    const list = state.selfRegistrations || [];
-    const q = normAr(document.getElementById('selfRegSearchInput')?.value || '');
-    return list.filter(r => {
-      if (!q) return true;
-      const membersText = Array.isArray(r.familyMembers) ? r.familyMembers.map(formatFamilyMemberText).join(' ') : '';
-      const haystack = normAr([
-        r.nationalId, r.fullName, r.phone, r.whatsapp, r.address,
-        r.spouseName, r.spouseNationalId, r.spousePhone, r.notes, membersText
-      ].join(' '));
-      return haystack.includes(q);
+  function registrantHealth(row) {
+    const family = row.citizenFamily || {};
+    return normalizePersonHealth({
+      isSick: row.isSick ?? row.is_sick ?? family.isSick ?? family.is_sick,
+      illnessName: row.illnessName || row.illness_name || row.healthDetails || row.health_details ||
+        family.illnessName || family.illness_name || family.healthDetails || family.health_details,
+      healthStatus: row.healthStatus || row.health_status || family.healthStatus || family.health_status
     });
   }
 
-  function setSelfRegViewMode(mode, render = true) {
-    state.selfRegViewMode = mode === 'cards' ? 'cards' : 'table';
-    const tblBtn = document.getElementById('selfRegModeTableBtn');
-    const cardBtn = document.getElementById('selfRegModeCardBtn');
-    const tblWrap = document.getElementById('selfRegTableWrapper');
-    const cardWrap = document.getElementById('selfRegCardsContainer');
-    if (tblBtn && cardBtn) {
-      if (state.selfRegViewMode === 'cards') {
-        cardBtn.className = 'app-btn-sm btn-active-emerald';
-        tblBtn.className = 'app-btn-sm border border-transparent text-slate-600';
-      } else {
-        tblBtn.className = 'app-btn-sm btn-active-emerald';
-        cardBtn.className = 'app-btn-sm border border-transparent text-slate-600';
-      }
-    }
-    if (!render) return;
-    const hasRows = (getFilteredSelfRegistrations().length > 0);
-    if (tblWrap) tblWrap.classList.toggle('hidden', !hasRows || state.selfRegViewMode !== 'table');
-    if (cardWrap) cardWrap.classList.toggle('hidden', !hasRows || state.selfRegViewMode !== 'cards');
+  function matchesFamilySearch(row, search) {
+    const r = { ...row.citizenFamily, ...row };
+    const spouses = normalizeSpouses(r.spouses, r).map(formatSpouseSummaryText);
+    const members = Array.isArray(r.familyMembers) ? r.familyMembers.map(formatFamilyMemberText) : [];
+    return normAr([r.nationalId, r.fullName, r.gender, r.phone, r.altPhone, r.whatsapp, shared.residentialRegion(row), r.address,
+      r.education, r.healthStatus, registrantHealth(row).illnessName, r.spouseName, r.spouseNationalId,
+      r.spousePhone, r.notes, ...spouses, ...members].join(' ')).includes(search);
   }
 
-  function renderSelfRegistrationsView() {
-    if (state.currentTab !== 'self-registrations') return;
-    const tbody = document.getElementById('selfRegTableBody');
-    const cardsEl = document.getElementById('selfRegCardsContainer');
-    const wrapper = document.getElementById('selfRegTableWrapper');
-    const noMsg = document.getElementById('noSelfRegMsg');
-    if (!tbody || !wrapper || !noMsg) return;
-
-    const filtered = getFilteredSelfRegistrations();
-    const { rows: pageList } = getListPage('selfRegPaginationBar', filtered, renderSelfRegistrationsView);
-    if (!filtered.length) {
-      tbody.innerHTML = '';
-      if (cardsEl) cardsEl.innerHTML = '';
-      wrapper.classList.add('hidden');
-      if (cardsEl) cardsEl.classList.add('hidden');
-      noMsg.classList.remove('hidden');
-      return;
-    }
-    noMsg.classList.add('hidden');
-    wrapper.classList.toggle('hidden', state.selfRegViewMode !== 'table');
-    if (cardsEl) cardsEl.classList.toggle('hidden', state.selfRegViewMode !== 'cards');
-
-    const buildMenuAttr = r => {
-      const ridStr = String(r.id ?? '');
-      const actions = [
-        { action: 'selfreg-read', id: ridStr, label: 'عرض للقراءة', type: 'view' },
-        ...(state.role === 'admin' ? [{ action: 'selfreg-edit', id: ridStr, label: 'تعديل', type: 'edit' }] : [])
-      ];
-      if (state.role === 'admin') actions.push({ action: 'selfreg-delete', id: ridStr, label: 'حذف', type: 'delete' });
-      return encodeURIComponent(JSON.stringify(actions));
-    };
-
-    const dotsSvg = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a1.75 1.75 0 110-3.5 1.75 1.75 0 010 3.5zm0 5.75a1.75 1.75 0 110-3.5 1.75 1.75 0 010 3.5zm0 5.75a1.75 1.75 0 110-3.5 1.75 1.75 0 010 3.5z"/></svg>';
-
-    const showTable = state.selfRegViewMode === 'table';
-    tbody.innerHTML = showTable ? pageList.map(r => {
-      const menuData = buildMenuAttr(r);
-      return `<tr class="hover:bg-slate-50/70 transition-colors">
-        <td class="p-3.5 font-semibold text-slate-900"><div><span>${escapeHtml(r.fullName || '-')}</span></div></td>
-        <td class="p-3.5 font-bold num-en text-slate-900">${escapeHtml(toEnDigits(r.nationalId || '-'))}</td>
-        <td class="p-3.5 num-en text-slate-700">${escapeHtml(formatIsoDate(r.dob) || '-')}</td>
-        <td class="p-3.5 num-en text-slate-800">${escapeHtml(toEnDigits(r.phone || '-'))}</td>
-        <td class="p-3.5 text-center">
-          <button type="button" data-menu-actions="${menuData}" aria-label="خيارات الطلب" class="inline-flex items-center justify-center p-2.5 rounded-xl text-slate-600 hover:bg-slate-100 transition">${dotsSvg}</button>
-        </td>
-      </tr>`;
-    }).join('') : '';
-
-    if (cardsEl) {
-      cardsEl.innerHTML = !showTable ? pageList.map(r => {
-        const menuData = buildMenuAttr(r);
-        return `<div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 flex items-start justify-between gap-3">
-          <div class="min-w-0 flex-1 space-y-1.5">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="font-bold text-base text-slate-900">${escapeHtml(r.fullName || '-')}</span>
-            </div>
-            <div class="text-sm text-slate-700 space-y-1">
-              <div><span class="text-slate-500">رقم الهوية:</span> <span class="font-bold num-en text-slate-900">${escapeHtml(toEnDigits(r.nationalId || '-'))}</span></div>
-              <div><span class="text-slate-500">تاريخ الميلاد:</span> <span class="num-en text-slate-800">${escapeHtml(formatIsoDate(r.dob) || '-')}</span></div>
-              <div><span class="text-slate-500">رقم الهاتف:</span> <span class="num-en text-slate-800">${escapeHtml(toEnDigits(r.phone || '-'))}</span></div>
-            </div>
-          </div>
-          <div class="shrink-0 flex items-start justify-end pl-1">
-            <button type="button" data-menu-actions="${menuData}" aria-label="خيارات الطلب" class="inline-flex items-center justify-center p-2.5 -m-1 rounded-xl text-slate-600 hover:bg-slate-100 transition">${dotsSvg}</button>
-          </div>
-        </div>`;
-      }).join('') : '';
-    }
+  function getFilteredSelfRegistrations() {
+    const search = normAr(document.getElementById('beneficiarySearchInput')?.value || '');
+    return state.selfRegistrations.filter(row => !search || matchesFamilySearch(row, search));
   }
 
-  function openSelfRegFamilyModal(id) {
-    const r = (state.selfRegistrations || []).find(x => String(x.id) === String(id));
-    if (!r) return;
-    renderFamilyModal(r);
+  const noSchool = 'لم يدرس أبداً / دون سن الدراسة';
+  const educationStatuses = ['يدرس حالياً', 'أنهى الدراسة / متخرج', 'لا يدرس / منقطع', noSchool];
+  const educationLevels = ['حضانة', 'روضة / تمهيدي', 'ابتدائي / أساسي', 'إعدادي', 'ثانوي (توجيهي)',
+    'دبلوم متوسط', 'بكالوريوس (جامعي)', 'دراسات عليا (ماجستير / دكتوراه)'];
+
+  function educationText(person) {
+    const status = person.educationStatus;
+    if (status === noSchool) return status;
+    return [status, person.educationLevel].filter(Boolean).join(' · ') || person.education || 'غير محدد';
+  }
+
+  function spouseGender(gender) {
+    return gender === 'أنثى' ? 'ذكر' : gender === 'ذكر' ? 'أنثى' : '';
   }
 
   function renderFamilyModal(r, beneficiary = null) {
     mountModal('selfRegFamilyModal');
     document.getElementById('registrantDbUpdateReview')?.remove();
+    const cf = (r.citizenFamily && typeof r.citizenFamily === 'object') ? r.citizenFamily : {};
+    const gender = r.gender || cf.gender || '';
+    const head = { ...cf, ...r };
+    document.getElementById('selfRegHeadDetails').innerHTML = `
+      <strong>رب الأسرة: ${escapeHtml(head.fullName || '-')}</strong>
+      <div class="flex flex-wrap gap-3">
+        <span>الجنس: ${escapeHtml(gender || 'غير محدد')}</span>
+        <span>الحالة الصحية: ${escapeHtml(normalizePersonHealth(head).healthStatus)}</span>
+        <span>التعليم: ${escapeHtml(educationText(head))}</span>
+      </div>`;
+    const spouses = normalizeSpouses(r.spouses ?? cf.spouses, {
+      spouseName: r.spouseName ?? cf.spouseName,
+      spouseNationalId: r.spouseNationalId ?? cf.spouseNationalId,
+      spouseDob: r.spouseDob ?? cf.spouseDob
+    });
+    const members = normalizeFamilyMembers(r.familyMembers ?? cf.familyMembers);
+    const autoCount = computeFamilyCount({ maritalStatus: r.maritalStatus, spouses, familyMembers: members });
+    const storedCount = readFamilyCount(r);
+    const displayCount = (spouses.length || members.length) ? autoCount : (storedCount ?? autoCount);
+
     document.getElementById('selfRegFamilyTitle').textContent = `أفراد الأسرة والأبناء — ${r.fullName || ''}`;
-    document.getElementById('selfRegFamilySubtitle').textContent = `رقم الهوية: ${toEnDigits(r.nationalId || '-')} | عدد أفراد الأسرة المسجل: ${toEnDigits(String(r.familyCount || 0))}`;
+    document.getElementById('selfRegFamilySubtitle').textContent = `رقم الهوية: ${toEnDigits(r.nationalId || '-')} | عدد أفراد الأسرة: ${toEnDigits(String(displayCount))}`;
 
     const spouseBox = document.getElementById('selfRegSpouseBox');
+    const spouseBoxTitle = document.getElementById('selfRegSpouseBoxTitle');
     const spouseDetails = document.getElementById('selfRegSpouseDetails');
-    const spouseParts = [
-      r.spouseName ? `الاسم: ${r.spouseName}` : '',
-      r.spouseNationalId ? `رقم الهوية: ${toEnDigits(r.spouseNationalId)}` : '',
-      r.spousePhone ? `الهاتف: ${toEnDigits(r.spousePhone)}` : ''
-    ].filter(Boolean);
-    if (spouseParts.length) {
+    if (spouses.length) {
       spouseBox.classList.remove('hidden');
-      spouseDetails.textContent = spouseParts.join(' | ');
+      if (spouseBoxTitle) {
+        spouseBoxTitle.textContent = gender === 'أنثى' ? 'بيانات الزوج:' : (spouses.length > 1 ? `بيانات الزوجات (${spouses.length}):` : 'بيانات الزوجة:');
+      }
+      spouseDetails.innerHTML = spouses.map((sp, idx) => {
+        const health = normalizePersonHealth(sp);
+        const label = gender === 'أنثى' ? 'الزوج' : (spouses.length > 1 ? `الزوجة (${idx + 1})` : 'الزوجة');
+        const healthBadge = health.isSick
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">مريض: ${escapeHtml(health.illnessName || 'غير محدد')}</span>`
+          : `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">سليم</span>`;
+        const matBadges = [
+          sp.is_pregnant ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-pink-100 text-pink-800 font-bold">حامل</span>' : '',
+          sp.is_breastfeeding ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800 font-bold">مرضعة</span>' : ''
+        ].filter(Boolean).join(' ');
+        return `<div class="p-2.5 rounded-lg bg-white border border-slate-200 space-y-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-slate-900">${escapeHtml(label)}: ${escapeHtml(sp.full_name || '-')}</span>
+            <div class="flex flex-wrap items-center gap-1">${healthBadge} ${matBadges}</div>
+          </div>
+          <div class="text-[11px] text-slate-600 flex flex-wrap gap-3">
+            <span>الهوية: <strong class="num-en">${escapeHtml(toEnDigits(sp.national_id || '-'))}</strong></span>
+            <span>تاريخ الميلاد: <strong class="num-en">${escapeHtml(formatIsoDate(sp.dob) || '-')}</strong></span>
+            <span>الجنس: ${escapeHtml(sp.gender || spouseGender(gender) || 'غير محدد')}</span>
+            <span>التعليم: ${escapeHtml(educationText(sp))}</span>
+          </div>
+        </div>`;
+      }).join('');
     } else {
       spouseBox.classList.add('hidden');
     }
@@ -618,16 +662,13 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         selKidsList.innerHTML = '';
       }
     }
-    const members = Array.isArray(r.familyMembers) ? r.familyMembers : [];
     renderPagedMarkup('familyPaginationBar', listEl, members, (page, startIndex) => !page.length ?
-      '<div class="p-6 text-center text-slate-400 bg-slate-50 rounded-xl border border-slate-200">لا توجد بيانات لأفراد الأسرة أو الأبناء في هذا الطلب.</div>' : `<div class="max-w-full overflow-x-auto border border-slate-200 rounded-xl"><table class="w-full text-right text-xs"><thead class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200"><tr><th class="p-2.5">#</th><th class="p-2.5">الاسم</th><th class="p-2.5">صلة القرابة</th><th class="p-2.5">رقم الهوية</th><th class="p-2.5">تاريخ الميلاد / العمر</th><th class="p-2.5">الوضع الصحي / ملاحظات</th></tr></thead><tbody class="divide-y divide-slate-100">${page.map((m, idx) => {
-        const obj = (m && typeof m === 'object') ? m : { name: String(m || '') };
-        const name = obj.full_name || obj.fullName || obj.name || '-';
-        const rel = obj.relation || obj.relationship || obj.kinship || '-';
-        const nid = toEnDigits(obj.national_id || obj.nationalId || '-');
-        const dobAge = toEnDigits(obj.dob || obj.birth_date || (obj.age !== undefined && obj.age !== '' ? `${obj.age} سنة` : '-'));
-        const health = obj.health_status || obj.healthStatus || obj.health || obj.notes || '-';
-        return `<tr><td class="p-2.5 num-en text-slate-500">${startIndex + idx + 1}</td><td class="p-2.5 font-semibold text-slate-900">${escapeHtml(name)}</td><td class="p-2.5 text-slate-700">${escapeHtml(rel)}</td><td class="p-2.5 num-en text-slate-700">${escapeHtml(nid)}</td><td class="p-2.5 num-en text-slate-700">${escapeHtml(dobAge)}</td><td class="p-2.5 text-slate-600">${escapeHtml(health)}</td></tr>`;
+      '<div class="p-6 text-center text-slate-400 bg-slate-50 rounded-xl border border-slate-200">لا توجد بيانات للأبناء أو أفراد الأسرة في هذا السجل.</div>' : `<div class="max-w-full overflow-x-auto border border-slate-200 rounded-xl"><table class="w-full text-right text-xs"><thead class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200"><tr><th class="p-2.5">#</th><th class="p-2.5">الاسم</th><th class="p-2.5">رقم الهوية</th><th class="p-2.5">تاريخ الميلاد</th><th class="p-2.5">الجنس</th><th class="p-2.5">الحالة الصحية</th><th class="p-2.5">التعليم</th></tr></thead><tbody class="divide-y divide-slate-100">${page.map((m, idx) => {
+        const health = normalizePersonHealth(m);
+        const healthCell = health.isSick
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">مريض: ${escapeHtml(health.illnessName || 'غير محدد')}</span>`
+          : `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">سليم</span>`;
+        return `<tr><td class="p-2.5 num-en text-slate-500">${startIndex + idx + 1}</td><td class="p-2.5 font-semibold text-slate-900">${escapeHtml(m.full_name || '-')}</td><td class="p-2.5 num-en text-slate-700">${escapeHtml(toEnDigits(m.national_id || '-'))}</td><td class="p-2.5 num-en text-slate-700">${escapeHtml(formatIsoDate(m.dob) || '-')}</td><td class="p-2.5">${escapeHtml(m.gender || "غير محدد")}</td><td class="p-2.5">${healthCell}</td><td class="p-2.5">${escapeHtml(educationText(m))}</td></tr>`;
       }).join('')}</tbody></table></div>`, selfRegPickerKey(r));
     if (beneficiary?.pendingDbUpdate && canApproveRegistrantUpdate(beneficiary)) {
       listEl.before(renderRegistrantDbUpdateReview(beneficiary));
@@ -635,129 +676,728 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     openModal('selfRegFamilyModal');
   }
 
-  function syncSelfRegWhatsappLink() {
-    const link = document.getElementById('selfRegWhatsappLink');
-    const input = document.getElementById('selfRegEditWhatsapp');
-    if (!link || !input) return;
-    let digits = toEnDigits(input.value || '').replace(/[^\d]/g, '');
-    if (digits.startsWith('05') && digits.length === 10) digits = '970' + digits.slice(1);
-    else if (digits.startsWith('00')) digits = digits.slice(2);
-    if (digits.length >= 7) {
-      link.href = `https://wa.me/${digits}`;
-      link.classList.remove('hidden');
-    } else {
-      link.href = '#';
-      link.classList.add('hidden');
+  // Unified Family Card Editor Controller (shared between beneficiaryModal and selfRegEditModal)
+  let familyRadioSeq = 0;
+
+  function normalizeMaritalOptionValue(raw) {
+    const val = String(raw || '').trim();
+    if (val === 'متزوج' || val === 'متزوجة') return 'متزوج/متزوجة';
+    if (val === 'أعزب' || val === 'عزباء') return 'أعزب/عزباء';
+    if (val === 'أرمل' || val === 'أرملة') return 'أرمل/أرملة';
+    if (val === 'مطلق' || val === 'مطلقة') return 'مطلق/مطلقة';
+    if (val === 'مهجور' || val === 'مهجورة') return 'مهجور/ة';
+    return val;
+  }
+
+  function mountEducation(container, person) {
+    const options = values => values.map(value => `<option>${value}</option>`).join('');
+    container.innerHTML = `
+      <label class="app-label min-w-0">الحالة التعليمية *
+        <select class="app-input family-education-status" required>
+          <option value="">اختر الحالة</option>${options(educationStatuses)}
+        </select>
+      </label>
+      <label class="app-label min-w-0">المستوى التعليمي *
+        <select class="app-input family-education-level">
+          <option value="">اختر المستوى</option>${options(educationLevels)}
+        </select>
+      </label>`;
+    const status = container.querySelector('.family-education-status');
+    const level = container.querySelector('.family-education-level');
+    status.value = person.educationStatus || '';
+    level.value = person.educationLevel || '';
+    function syncLevel() {
+      const show = Boolean(status.value && status.value !== noSchool);
+      level.parentElement.classList.toggle('hidden', !show);
+      level.disabled = !show;
+      level.required = show;
+      if (!show) level.value = '';
     }
+    status.addEventListener('change', syncLevel);
+    syncLevel();
   }
 
-  function toggleSelfRegSpouseSection() {
-    const sel = document.getElementById('selfRegEditMaritalStatus');
-    const sec = document.getElementById('selfRegEditSpouseSection');
-    if (!sel || !sec) return;
-    sec.classList.toggle('hidden', !(sel.value || '').trim().includes('متزوج'));
+  function readEducation(container, label, fail) {
+    const status = container.querySelector('.family-education-status');
+    const level = container.querySelector('.family-education-level');
+    if (fail && !status.value) return fail(`اختر الحالة التعليمية لـ ${label}`, status);
+    if (fail && level.required && !level.value) return fail(`اختر المستوى التعليمي لـ ${label}`, level);
+    return { educationStatus: status.value, educationLevel: level.disabled ? '' : level.value };
   }
 
-  function toggleSelfRegHealthDetails() {
-    const checked = document.querySelector('input[name="selfRegHealthRadio"]:checked');
-    const wrap = document.getElementById('selfRegEditHealthDetailsWrap');
-    if (!wrap) return;
-    wrap.classList.toggle('hidden', !checked || checked.value === 'سليم');
+  function createFamilyFormController(cfg) {
+    const headEducation = () => document.getElementById(cfg.headEducationId);
+    const getEl = id => document.getElementById(id);
+    const getGender = () => document.querySelector(`input[name="${cfg.genderName}"]:checked`)?.value || 'ذكر';
+    const isMarried = () => (getEl(cfg.maritalId)?.value || '').includes('متزوج');
+    let excludeContext = {};
+
+    function setExcludeContext(ctx) {
+      excludeContext = ctx || {};
+    }
+
+    function updateNationalIdBadge(inputEl, hintEl) {
+      if (!inputEl || !hintEl) return;
+      const clean = cleanDigits(inputEl.value).slice(0, 9);
+      if (inputEl.value !== clean) inputEl.value = clean;
+      if (!clean) {
+        hintEl.classList.add('hidden');
+        inputEl.classList.remove('border-rose-500', 'border-emerald-500');
+        return;
+      }
+      if (clean.length < 9) {
+        hintEl.textContent = 'رقم الهوية يجب أن يتكون من 9 أرقام';
+        hintEl.className = 'text-[11px] font-bold mt-1 block text-amber-600';
+        inputEl.classList.remove('border-rose-500', 'border-emerald-500');
+        return;
+      }
+      if (!isValidNationalID(clean)) {
+        hintEl.textContent = 'رقم الهوية غير صحيح حسب معادلة التحقق الحسابية';
+        hintEl.className = 'text-[11px] font-bold mt-1 block text-rose-600';
+        inputEl.classList.add('border-rose-500');
+        inputEl.classList.remove('border-emerald-500');
+        return;
+      }
+      const dup = findDuplicateNationalIdInSystem(clean, excludeContext);
+      if (dup) {
+        hintEl.textContent = `مكرر: مسجل مسبقاً في ${dup.source} (${dup.holder})`;
+        hintEl.className = 'text-[11px] font-bold mt-1 block text-rose-600';
+        inputEl.classList.add('border-rose-500');
+        inputEl.classList.remove('border-emerald-500');
+        return;
+      }
+      hintEl.textContent = '✓ رقم هوية صحيح ومتاح';
+      hintEl.className = 'text-[11px] font-bold mt-1 block text-emerald-600';
+      inputEl.classList.remove('border-rose-500');
+      inputEl.classList.add('border-emerald-500');
+    }
+
+    function readCurrentSpousesFromDom() {
+      const container = getEl(cfg.spousesContainerId);
+      if (!container) return [];
+      return Array.from(container.querySelectorAll('.selfreg-spouse-card')).map(card => {
+        const sick = card.querySelector('.family-s-health[value="sick"]')?.checked || false;
+        return {
+          ...readEducation(card),
+          full_name: card.querySelector('.family-s-name')?.value.trim() || '',
+          national_id: cleanDigits(card.querySelector('.family-s-nid')?.value || ''),
+          dob: formatIsoDate(card.querySelector('.family-s-dob')?.value || ''),
+          is_sick: sick,
+          illness_name: sick ? (card.querySelector('.family-s-illness')?.value.trim() || '') : '',
+          is_pregnant: card.querySelector('.family-s-pregnant')?.checked || false,
+          is_breastfeeding: card.querySelector('.family-s-breastfeeding')?.checked || false
+        };
+      });
+    }
+
+    function syncFamilyCount() {
+      const countInput = getEl(cfg.familyCountId);
+      const hintEl = getEl(cfg.familyFormulaHintId);
+      const container = getEl(cfg.spousesContainerId);
+      const listEl = getEl(cfg.membersListId);
+      const spouseCount = isMarried() && container ? container.querySelectorAll('.selfreg-spouse-card').length : 0;
+      const memberCount = listEl ? listEl.querySelectorAll('.selfreg-member-row').length : 0;
+      const total = 1 + spouseCount + memberCount;
+      if (countInput) countInput.value = String(total);
+      if (hintEl) {
+        const partnerLabel = getGender() === 'أنثى' ? 'زوج' : (spouseCount > 1 ? 'زوجات' : 'زوجة');
+        const parts = ['1 رب أسرة'];
+        if (spouseCount > 0) parts.push(`${spouseCount} ${partnerLabel}`);
+        if (memberCount > 0) parts.push(`${memberCount} ${memberCount === 1 ? 'ابن/فرد' : 'أبناء/أفراد'}`);
+        hintEl.textContent = `الحساب التلقائي: ${parts.join(' + ')} = ${total} ${total === 1 ? 'فرد' : 'أفراد'}`;
+      }
+    }
+
+    function syncHeadHealthAndGender() {
+      const gender = getGender();
+      const headSick = document.querySelector(`input[name="${cfg.headHealthName}"]:checked`)?.value === 'sick';
+      const illnessWrap = getEl(cfg.headIllnessWrapId);
+      if (illnessWrap) illnessWrap.classList.toggle('hidden', !headSick);
+      const matWrap = getEl(cfg.headMaternityWrapId);
+      if (matWrap) {
+        matWrap.classList.toggle('hidden', gender !== 'أنثى');
+        if (gender !== 'أنثى') {
+          const p = getEl(cfg.headPregnantId);
+          const b = getEl(cfg.headBreastfeedingId);
+          if (p) p.checked = false;
+          if (b) b.checked = false;
+        }
+      }
+    }
+
+    function buildSpouseCard(sp = {}, index = 0, isFemaleHead = false, totalCount = 1) {
+      const radioName = `${cfg.prefix}_sp_health_${++familyRadioSeq}`;
+      const health = normalizePersonHealth(sp);
+      const title = isFemaleHead ? 'بيانات الزوج' : (totalCount > 1 ? `بيانات الزوجة (${index + 1})` : 'بيانات الزوجة');
+      const card = document.createElement('div');
+      card.className = 'selfreg-spouse-card p-3.5 rounded-xl border border-slate-200 bg-white space-y-3';
+      card.innerHTML = `
+        <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+          <span class="font-extrabold text-xs text-sky-800">${escapeHtml(title)}</span>
+        </div>
+        <div>
+          <label class="app-label">${isFemaleHead ? 'اسم الزوج الرباعي *' : 'اسم الزوجة الرباعي *'}</label>
+          <input type="text" class="app-input family-s-name font-semibold" value="${escapeHtml(sp.full_name || '')}" placeholder="الاسم الرباعي">
+          <div class="family-inline-health">
+            <span class="text-[11px] text-slate-500 font-bold">الحالة الصحية:</span>
+            <label class="family-health-pill">
+              <input type="radio" name="${radioName}" value="healthy" class="family-s-health" ${!health.isSick ? 'checked' : ''}>
+              <span>سليم</span>
+            </label>
+            <label class="family-health-pill">
+              <input type="radio" name="${radioName}" value="sick" class="family-s-health" ${health.isSick ? 'checked' : ''}>
+              <span>مريض</span>
+            </label>
+          </div>
+          <div class="family-s-illness-wrap ${health.isSick ? '' : 'hidden'} mt-2">
+            <label class="app-label text-rose-700">اسم المرض / الحالة الصحية *</label>
+            <input type="text" class="app-input family-s-illness border-rose-300" list="illnessDatalist" value="${escapeHtml(health.illnessName || '')}" placeholder="اكتب اسم المرض...">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+          <div>
+            <label class="app-label">رقم الهوية (9 أرقام صحيحة) *</label>
+            <input type="text" inputmode="numeric" maxlength="9" class="app-input num-en font-bold family-s-nid" value="${escapeHtml(cleanDigits(sp.national_id || ''))}" placeholder="9 أرقام">
+            <span class="family-s-nid-hint hidden text-[11px] font-bold mt-1 block"></span>
+          </div>
+          <div>
+            <label class="app-label">تاريخ الميلاد *</label>
+            <input type="hidden" class="split-date-input family-s-dob" data-year-min="1920" data-year-max="2026" value="${escapeHtml(formatIsoDate(sp.dob || ''))}">
+          </div>
+        </div>
+        ${!isFemaleHead ? `
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <label class="family-maternity-pill">
+            <input type="checkbox" class="family-s-pregnant" ${sp.is_pregnant ? 'checked' : ''}>
+            <span>حامل</span>
+          </label>
+          <label class="family-maternity-pill">
+            <input type="checkbox" class="family-s-breastfeeding" ${sp.is_breastfeeding ? 'checked' : ''}>
+            <span>مرضعة</span>
+          </label>
+        </div>` : ''}
+      `;
+      card.insertAdjacentHTML('beforeend', '<div class="grid grid-cols-2 gap-3"></div>');
+      mountEducation(card.lastElementChild, sp);
+      card.querySelectorAll('.family-s-health').forEach(rad => {
+        rad.addEventListener('change', () => {
+          const sick = card.querySelector('.family-s-health[value="sick"]')?.checked || false;
+          const wrap = card.querySelector('.family-s-illness-wrap');
+          if (wrap) wrap.classList.toggle('hidden', !sick);
+          if (!sick) {
+            const inp = card.querySelector('.family-s-illness');
+            if (inp) inp.value = '';
+          }
+        });
+      });
+      const nidInput = card.querySelector('.family-s-nid');
+      const nidHint = card.querySelector('.family-s-nid-hint');
+      nidInput?.addEventListener('input', () => updateNationalIdBadge(nidInput, nidHint));
+      return card;
+    }
+
+    function syncSpousesUI(presetSpouses = null) {
+      const container = getEl(cfg.spousesContainerId);
+      const wifeCountWrap = getEl(cfg.wifeCountWrapId);
+      const wifeCountSel = getEl(cfg.wifeCountId);
+      if (!container) return;
+
+      const married = isMarried();
+      const gender = getGender();
+      const isFemaleHead = gender === 'أنثى';
+
+      if (!married) {
+        wifeCountWrap?.classList.add('hidden');
+        container.classList.add('hidden');
+        container.innerHTML = '';
+        syncFamilyCount();
+        return;
+      }
+
+      const existing = Array.isArray(presetSpouses) ? presetSpouses : readCurrentSpousesFromDom();
+      let count = 1;
+      if (isFemaleHead) {
+        wifeCountWrap?.classList.add('hidden');
+        count = 1;
+      } else {
+        wifeCountWrap?.classList.remove('hidden');
+        if (Array.isArray(presetSpouses) && presetSpouses.length >= 1) {
+          count = Math.min(4, Math.max(1, presetSpouses.length));
+          if (wifeCountSel) wifeCountSel.value = String(count);
+        } else {
+          count = Math.min(4, Math.max(1, parseInt(wifeCountSel?.value || '1', 10) || 1));
+        }
+      }
+
+      container.classList.remove('hidden');
+      container.innerHTML = '';
+      for (let i = 0; i < count; i++) {
+        const card = buildSpouseCard(existing[i] || {}, i, isFemaleHead, count);
+        container.appendChild(card);
+        if (typeof window.__tamkeenInitSplitDates === 'function') window.__tamkeenInitSplitDates(card);
+        shared.prepareChoices?.(card);
+      }
+      syncFamilyCount();
+    }
+
+    function addMemberRow(member = {}) {
+      const listEl = getEl(cfg.membersListId);
+      const hintEl = getEl(cfg.noMembersHintId);
+      if (!listEl) return;
+      const radioName = `${cfg.prefix}_mb_health_${++familyRadioSeq}`;
+      const health = normalizePersonHealth(member);
+      const row = document.createElement('div');
+      row.className = 'selfreg-member-row p-3.5 rounded-xl border border-slate-200 bg-white space-y-3';
+      row.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex-1">
+            <label class="app-label">اسم الابن / الفرد الكامل *</label>
+            <input type="text" class="app-input family-m-name font-semibold" value="${escapeHtml(member.full_name || member.fullName || member.name || '')}" placeholder="الاسم الكامل">
+            <div class="family-inline-health">
+              <span class="text-[11px] text-slate-500 font-bold">الحالة الصحية:</span>
+              <label class="family-health-pill">
+                <input type="radio" name="${radioName}" value="healthy" class="family-m-health" ${!health.isSick ? 'checked' : ''}>
+                <span>سليم</span>
+              </label>
+              <label class="family-health-pill">
+                <input type="radio" name="${radioName}" value="sick" class="family-m-health" ${health.isSick ? 'checked' : ''}>
+                <span>مريض</span>
+              </label>
+            </div>
+            <div class="family-m-illness-wrap ${health.isSick ? '' : 'hidden'} mt-2">
+              <label class="app-label text-rose-700">اسم المرض / الحالة الصحية *</label>
+              <input type="text" class="app-input family-m-illness border-rose-300" list="illnessDatalist" value="${escapeHtml(health.illnessName || '')}" placeholder="اكتب اسم المرض...">
+            </div>
+          </div>
+          <button type="button" class="family-m-del selfreg-m-del app-btn-sm border border-rose-400 text-rose-700 shrink-0 mt-5">حذف</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+          <div>
+            <label class="app-label">رقم الهوية (9 أرقام صحيحة) *</label>
+            <input type="text" inputmode="numeric" maxlength="9" class="app-input num-en font-bold family-m-nid" value="${escapeHtml(cleanDigits(member.national_id || member.nationalId || ''))}" placeholder="9 أرقام">
+            <span class="family-m-nid-hint hidden text-[11px] font-bold mt-1 block"></span>
+          </div>
+          <div>
+            <label class="app-label">تاريخ الميلاد *</label>
+            <input type="hidden" class="split-date-input family-m-dob" data-year-min="1920" data-year-max="2026" value="${escapeHtml(formatIsoDate(member.dob || member.birth_date || ''))}">
+          </div>
+        </div>
+      `;
+      row.insertAdjacentHTML('beforeend', `
+        <label class="app-label block">الجنس *
+          <select class="app-input family-m-gender" required>
+            <option value="">اختر الجنس</option><option>ذكر</option><option>أنثى</option>
+          </select>
+        </label>
+        <div class="grid grid-cols-2 gap-3"></div>`);
+      row.querySelector('.family-m-gender').value = member.gender || '';
+      mountEducation(row.lastElementChild, member);
+      row.querySelectorAll('.family-m-health').forEach(rad => {
+        rad.addEventListener('change', () => {
+          const sick = row.querySelector('.family-m-health[value="sick"]')?.checked || false;
+          const wrap = row.querySelector('.family-m-illness-wrap');
+          if (wrap) wrap.classList.toggle('hidden', !sick);
+          if (!sick) {
+            const inp = row.querySelector('.family-m-illness');
+            if (inp) inp.value = '';
+          }
+        });
+      });
+      const nidInput = row.querySelector('.family-m-nid');
+      const nidHint = row.querySelector('.family-m-nid-hint');
+      nidInput?.addEventListener('input', () => updateNationalIdBadge(nidInput, nidHint));
+
+      listEl.appendChild(row);
+      if (typeof window.__tamkeenInitSplitDates === 'function') window.__tamkeenInitSplitDates(row);
+      shared.prepareChoices?.(row);
+      if (hintEl) hintEl.classList.add('hidden');
+      syncFamilyCount();
+    }
+
+    function populate(record = {}) {
+      const cf = (record.citizenFamily && typeof record.citizenFamily === 'object') ? record.citizenFamily : {};
+      const gender = record.gender || cf.gender || 'ذكر';
+      mountEducation(headEducation(), { ...cf, ...record });
+      document.querySelectorAll(`input[name="${cfg.genderName}"]`).forEach(r => { r.checked = (r.value === gender); });
+
+      const nidEl = getEl(cfg.nationalIdId);
+      if (nidEl) nidEl.value = cleanDigits(record.nationalId || '');
+      const nidHint = getEl(cfg.nationalIdHintId);
+      if (nidHint) nidHint.classList.add('hidden');
+      nidEl?.classList.remove('border-rose-500', 'border-emerald-500');
+
+      const nameEl = getEl(cfg.fullNameId);
+      if (nameEl) nameEl.value = record.fullName || '';
+
+      const health = normalizePersonHealth({
+        isSick: record.isSick ?? cf.isSick,
+        illnessName: record.illnessName ?? record.healthDetails ?? cf.illnessName ?? cf.healthDetails,
+        healthStatus: record.healthStatus
+      });
+      document.querySelectorAll(`input[name="${cfg.headHealthName}"]`).forEach(r => {
+        r.checked = health.isSick ? (r.value === 'sick') : (r.value === 'healthy');
+      });
+      const headIllnessEl = getEl(cfg.headIllnessNameId);
+      if (headIllnessEl) headIllnessEl.value = health.illnessName || '';
+
+      const headPreg = getEl(cfg.headPregnantId);
+      const headBreast = getEl(cfg.headBreastfeedingId);
+      if (headPreg) headPreg.checked = gender === 'أنثى' && Boolean(record.isPregnant ?? cf.isPregnant);
+      if (headBreast) headBreast.checked = gender === 'أنثى' && Boolean(record.isBreastfeeding ?? cf.isBreastfeeding);
+      syncHeadHealthAndGender();
+
+      const dobEl = getEl(cfg.dobId);
+      if (dobEl) dobEl.value = formatIsoDate(record.dob || '');
+      const phoneEl = getEl(cfg.phoneId);
+      if (phoneEl) phoneEl.value = cleanDigits(record.phone || '');
+      const altPhoneEl = getEl(cfg.altPhoneId);
+      if (altPhoneEl) altPhoneEl.value = cleanDigits(record.altPhone || record.whatsapp || cf.altPhone || cf.whatsapp || '');
+      const addrEl = getEl(cfg.addressId);
+      if (addrEl) addrEl.value = record.address || '';
+      getEl(cfg.regionId).value = shared.residentialRegion(record);
+      shared.fillDatalist(cfg.regionId + 's', visibleRegistrantRows().map(shared.residentialRegion));
+      const notesEl = getEl(cfg.notesId);
+      if (notesEl) notesEl.value = record.notes || '';
+
+      const mSel = getEl(cfg.maritalId);
+      const mappedMarital = normalizeMaritalOptionValue(record.maritalStatus || '');
+      if (mSel) {
+        if (mappedMarital && !Array.from(mSel.options).some(o => o.value === mappedMarital)) {
+          const opt = document.createElement('option');
+          opt.value = mappedMarital; opt.textContent = mappedMarital;
+          mSel.appendChild(opt);
+        }
+        mSel.value = mappedMarital;
+      }
+
+      const spouses = normalizeSpouses(record.spouses ?? cf.spouses, {
+        spouseName: record.spouseName ?? cf.spouseName,
+        spouseNationalId: record.spouseNationalId ?? cf.spouseNationalId,
+        spouseDob: record.spouseDob ?? cf.spouseDob
+      });
+      syncSpousesUI(spouses);
+
+      const listEl = getEl(cfg.membersListId);
+      const hintEl = getEl(cfg.noMembersHintId);
+      if (listEl) listEl.innerHTML = '';
+      const members = normalizeFamilyMembers(record.familyMembers ?? cf.familyMembers);
+      if (members.length) {
+        members.forEach(m => addMemberRow(m));
+        hintEl?.classList.add('hidden');
+      } else {
+        hintEl?.classList.remove('hidden');
+      }
+      syncFamilyCount();
+    }
+
+    function collectAndValidate(ctx = {}) {
+      setExcludeContext(ctx);
+      const fail = (msg, el) => {
+        showToast(msg, false);
+        if (el && typeof el.focus === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus();
+        }
+        return null;
+      };
+
+      const nidEl = getEl(cfg.nationalIdId);
+      const nationalId = cleanDigits(nidEl?.value || '');
+      if (!isValidNationalID(nationalId)) {
+        return fail('رقم هوية رب الأسرة غير صحيح (يجب أن يكون 9 أرقام صحيحة وفق المعادلة الحسابية)', nidEl);
+      }
+
+      const gender = getGender();
+      if (!['ذكر', 'أنثى'].includes(gender)) return fail('اختر جنس رب الأسرة');
+      const education = readEducation(headEducation(), 'رب الأسرة', fail);
+      if (!education) return null;
+
+      const nameEl = getEl(cfg.fullNameId);
+      const fullName = (nameEl?.value || '').trim();
+      if (!fullName) return fail('أدخل الاسم الرباعي الكامل لرب الأسرة', nameEl);
+
+      const headSick = document.querySelector(`input[name="${cfg.headHealthName}"]:checked`)?.value === 'sick';
+      const headIllnessEl = getEl(cfg.headIllnessNameId);
+      const illnessName = headSick ? (headIllnessEl?.value || '').trim() : '';
+      if (headSick && !illnessName) return fail('أدخل اسم المرض لرب الأسرة', headIllnessEl);
+
+      const isPregnant = gender === 'أنثى' ? Boolean(getEl(cfg.headPregnantId)?.checked) : false;
+      const isBreastfeeding = gender === 'أنثى' ? Boolean(getEl(cfg.headBreastfeedingId)?.checked) : false;
+
+      const dobEl = getEl(cfg.dobId);
+      const dob = formatIsoDate(dobEl?.value || '');
+      if (!dob) return fail('أدخل تاريخ ميلاد رب الأسرة بالكامل', dobEl?.nextElementSibling?.querySelector('select'));
+
+      const phoneEl = getEl(cfg.phoneId);
+      const phone = cleanDigits(phoneEl?.value || '');
+      if (!isValidPhone(phone)) return fail('رقم الهاتف الأساسي إلزامي ويجب أن يتكون من 10 أرقام ويبدأ بالرقم 0', phoneEl);
+
+      const altPhoneEl = getEl(cfg.altPhoneId);
+      const altPhone = cleanDigits(altPhoneEl?.value || '');
+      if (altPhone && !isValidPhone(altPhone)) return fail('الهاتف البديل يجب أن يتكون من 10 أرقام ويبدأ بالرقم 0 (أو اتركه فارغاً)', altPhoneEl);
+
+      const addrEl = getEl(cfg.addressId);
+      const address = (addrEl?.value || '').trim();
+      if (!address) return fail('أدخل العنوان بالتفصيل', addrEl);
+
+      const maritalEl = getEl(cfg.maritalId);
+      const maritalStatus = (maritalEl?.value || '').trim();
+      if (!maritalStatus) return fail('اختر الحالة الاجتماعية', maritalEl);
+
+      const seenIds = new Map([[nationalId, 'رب الأسرة']]);
+      const checkUnique = (id, label, inputEl) => {
+        if (seenIds.has(id)) {
+          return fail(`لا يجوز تكرار رقم الهوية (${id}): مكرر بين ${seenIds.get(id)} و ${label}`, inputEl);
+        }
+        const sysDup = findDuplicateNationalIdInSystem(id, ctx);
+        if (sysDup) {
+          return fail(`رقم الهوية (${id}) الخاص بـ ${label} مسجل مسبقاً في ${sysDup.source} (${sysDup.holder})`, inputEl);
+        }
+        seenIds.set(id, label);
+        return true;
+      };
+      const headSysDup = findDuplicateNationalIdInSystem(nationalId, ctx);
+      if (headSysDup) {
+        return fail(`رقم هوية رب الأسرة (${nationalId}) مسجل مسبقاً في ${headSysDup.source} (${headSysDup.holder})`, nidEl);
+      }
+
+      const spouses = [];
+      if (isMarried()) {
+        const cards = Array.from(getEl(cfg.spousesContainerId)?.querySelectorAll('.selfreg-spouse-card') || []);
+        if (!cards.length) return fail(gender === 'أنثى' ? 'أدخل بيانات الزوج' : 'أدخل بيانات الزوجة');
+        for (let i = 0; i < cards.length; i++) {
+          const card = cards[i];
+          const label = gender === 'أنثى' ? 'الزوج' : (cards.length > 1 ? `الزوجة (${i + 1})` : 'الزوجة');
+          const sNameEl = card.querySelector('.family-s-name');
+          const sName = (sNameEl?.value || '').trim();
+          if (!sName) return fail(`أدخل الاسم الرباعي لـ ${label}`, sNameEl);
+
+          const sSick = card.querySelector('.family-s-health[value="sick"]')?.checked || false;
+          const sIllEl = card.querySelector('.family-s-illness');
+          const sIllness = sSick ? (sIllEl?.value || '').trim() : '';
+          if (sSick && !sIllness) return fail(`أدخل اسم المرض لـ ${label}`, sIllEl);
+
+          const sNidEl = card.querySelector('.family-s-nid');
+          const sNid = cleanDigits(sNidEl?.value || '');
+          if (!isValidNationalID(sNid)) return fail(`رقم هوية ${label} غير صحيح (9 أرقام وفق المعادلة الحسابية)`, sNidEl);
+          if (!checkUnique(sNid, label, sNidEl)) return null;
+
+          const sDobEl = card.querySelector('.family-s-dob');
+          const sDob = formatIsoDate(sDobEl?.value || '');
+          if (!sDob) return fail(`أدخل تاريخ ميلاد ${label}`, sDobEl?.nextElementSibling?.querySelector('select'));
+
+          const spouseEducation = readEducation(card, label, fail);
+          if (!spouseEducation) return null;
+          spouses.push({
+            gender: spouseGender(gender),
+            ...spouseEducation,
+            full_name: sName,
+            national_id: sNid,
+            dob: sDob,
+            is_sick: sSick,
+            illness_name: sIllness,
+            is_pregnant: gender === 'أنثى' ? false : Boolean(card.querySelector('.family-s-pregnant')?.checked),
+            is_breastfeeding: gender === 'أنثى' ? false : Boolean(card.querySelector('.family-s-breastfeeding')?.checked)
+          });
+        }
+      }
+
+      const familyMembers = [];
+      const memberRows = Array.from(getEl(cfg.membersListId)?.querySelectorAll('.selfreg-member-row') || []);
+      for (let i = 0; i < memberRows.length; i++) {
+        const row = memberRows[i];
+        const label = `الابن / الفرد (${i + 1})`;
+        const mNameEl = row.querySelector('.family-m-name');
+        const mName = (mNameEl?.value || '').trim();
+        if (!mName) return fail(`أدخل الاسم الكامل لـ ${label}`, mNameEl);
+
+        const mSick = row.querySelector('.family-m-health[value="sick"]')?.checked || false;
+        const mIllEl = row.querySelector('.family-m-illness');
+        const mIllness = mSick ? (mIllEl?.value || '').trim() : '';
+        if (mSick && !mIllness) return fail(`أدخل اسم المرض لـ ${label}`, mIllEl);
+
+        const mNidEl = row.querySelector('.family-m-nid');
+        const mNid = cleanDigits(mNidEl?.value || '');
+        if (!isValidNationalID(mNid)) return fail(`رقم هوية ${label} غير صحيح (9 أرقام وفق المعادلة الحسابية)`, mNidEl);
+        if (!checkUnique(mNid, label, mNidEl)) return null;
+
+        const mDobEl = row.querySelector('.family-m-dob');
+        const mDob = formatIsoDate(mDobEl?.value || '');
+        if (!mDob) return fail(`أدخل تاريخ ميلاد ${label}`, mDobEl?.nextElementSibling?.querySelector('select'));
+
+        const memberGender = row.querySelector('.family-m-gender');
+        if (!memberGender.value) return fail(`اختر جنس ${label}`, memberGender);
+        const memberEducation = readEducation(row, label, fail);
+        if (!memberEducation) return null;
+        familyMembers.push({
+          gender: memberGender.value,
+          ...memberEducation,
+          full_name: mName,
+          national_id: mNid,
+          dob: mDob,
+          relation: 'ابن/تابع',
+          is_sick: mSick,
+          illness_name: mIllness,
+          health_status: mSick ? `مريض - ${mIllness}` : 'سليم'
+        });
+      }
+
+      const familyCount = computeFamilyCount({ maritalStatus, spouses, familyMembers });
+      const countInput = getEl(cfg.familyCountId);
+      if (countInput) countInput.value = String(familyCount);
+
+      const healthStatus = headSick ? `مريض - ${illnessName}` : 'سليم';
+      const notes = (getEl(cfg.notesId)?.value || '').trim();
+
+      return {
+        nationalId,
+        fullName,
+        gender,
+        ...education,
+        phone,
+        altPhone,
+        whatsapp: altPhone,
+        dob,
+        maritalStatus,
+        familyCount,
+        address,
+        region: shared.residentialRegion({ region: getEl(cfg.regionId).value }),
+        isSick: headSick,
+        illnessName,
+        healthStatus,
+        healthDetails: illnessName,
+        isPregnant,
+        isBreastfeeding,
+        spouses,
+        spouseName: spouses[0]?.full_name || '',
+        spouseNationalId: spouses[0]?.national_id || '',
+        spouseDob: spouses[0]?.dob || '',
+        familyMembers,
+        notes
+      };
+    }
+
+    function bindEvents() {
+      document.querySelectorAll(`input[name="${cfg.genderName}"]`).forEach(rad => {
+        rad.addEventListener('change', () => {
+          syncHeadHealthAndGender();
+          syncSpousesUI();
+        });
+      });
+      document.querySelectorAll(`input[name="${cfg.headHealthName}"]`).forEach(rad => {
+        rad.addEventListener('change', () => {
+          syncHeadHealthAndGender();
+          if (rad.value === 'healthy' && rad.checked) {
+            const inp = getEl(cfg.headIllnessNameId);
+            if (inp) inp.value = '';
+          }
+        });
+      });
+      getEl(cfg.maritalId)?.addEventListener('change', () => syncSpousesUI());
+      getEl(cfg.wifeCountId)?.addEventListener('change', () => syncSpousesUI());
+      getEl(cfg.addMemberBtnId)?.addEventListener('click', () => addMemberRow({}));
+      getEl(cfg.nationalIdId)?.addEventListener('input', () => {
+        updateNationalIdBadge(getEl(cfg.nationalIdId), getEl(cfg.nationalIdHintId));
+      });
+      [cfg.phoneId, cfg.altPhoneId].forEach(pid => {
+        getEl(pid)?.addEventListener('input', e => {
+          e.target.value = cleanDigits(e.target.value).slice(0, 10);
+        });
+      });
+      getEl(cfg.membersListId)?.addEventListener('click', e => {
+        const row = e.target.closest('.family-m-del')?.closest('.selfreg-member-row');
+        if (!row) return;
+        const doRemove = () => {
+          row.remove();
+          const listEl = getEl(cfg.membersListId);
+          const hintEl = getEl(cfg.noMembersHintId);
+          if (listEl && hintEl) hintEl.classList.toggle('hidden', listEl.children.length > 0);
+          syncFamilyCount();
+        };
+        if (cfg.confirmDeleteMember) {
+          openConfirmModal('تحذير: تأكيد الحذف', 'هل تريد حذف هذا الفرد من بطاقة الأسرة؟ سيتم إعادة حساب عدد الأفراد تلقائياً.', doRemove);
+        } else {
+          doRemove();
+        }
+      });
+    }
+
+    return { populate, collectAndValidate, bindEvents, setExcludeContext, syncFamilyCount };
   }
 
-  function addSelfRegMemberRow(member = {}) {
-    const listEl = document.getElementById('selfRegEditFamilyMembersList');
-    const hintEl = document.getElementById('selfRegNoMembersHint');
-    if (!listEl) return;
-    const row = document.createElement('div');
-    row.className = 'selfreg-member-row p-3.5 rounded-xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-12 gap-3 items-end';
-    const nameVal = member.full_name || member.fullName || member.name || '';
-    const nidVal = toEnDigits(member.national_id || member.nationalId || '');
-    const dobVal = formatIsoDate(member.dob || member.birth_date);
-    row.innerHTML = `
-      <div class="sm:col-span-4">
-        <label class="app-label">الاسم الكامل</label>
-        <input type="text" class="app-input selfreg-m-name" value="${escapeHtml(nameVal)}" placeholder="اسم الفرد">
-      </div>
-      <div class="sm:col-span-3">
-        <label class="app-label">رقم الهوية (9 أرقام)</label>
-        <input type="text" inputmode="numeric" maxlength="15" class="app-input num-en selfreg-m-nid" value="${escapeHtml(nidVal)}" placeholder="400000000">
-      </div>
-      <div class="sm:col-span-4">
-        <label class="app-label">تاريخ الميلاد</label>
-        <input type="hidden" class="split-date-input selfreg-m-dob" data-year-min="1930" data-year-max="2026" value="${escapeHtml(dobVal)}">
-      </div>
-      <div class="sm:col-span-1 flex justify-end">
-        <button type="button" class="selfreg-m-del app-btn-sm border border-rose-400 text-rose-700 w-full sm:w-auto">حذف</button>
-      </div>
-    `;
-    listEl.appendChild(row);
-    if (typeof window.__tamkeenInitSplitDates === 'function') window.__tamkeenInitSplitDates(row);
-    if (hintEl) hintEl.classList.add('hidden');
-  }
+  const beneficiaryFormCtrl = createFamilyFormController({
+    prefix: 'ben',
+    nationalIdId: 'benNationalId',
+    nationalIdHintId: 'benNationalIdHint',
+    genderName: 'benGender',
+    headEducationId: 'benHeadEducation',
+    fullNameId: 'benFullName',
+    headHealthName: 'benHeadHealth',
+    headIllnessWrapId: 'benHeadIllnessWrap',
+    headIllnessNameId: 'benHeadIllnessName',
+    headMaternityWrapId: 'benHeadMaternityWrap',
+    headPregnantId: 'benHeadPregnant',
+    headBreastfeedingId: 'benHeadBreastfeeding',
+    dobId: 'benDob',
+    phoneId: 'benPhone',
+    altPhoneId: 'benAltPhone',
+    regionId: 'benRegion', addressId: 'benAddress',
+    maritalId: 'benMaritalStatus',
+    wifeCountWrapId: 'benWifeCountWrap',
+    wifeCountId: 'benWifeCount',
+    spousesContainerId: 'benSpousesContainer',
+    familyCountId: 'benFamilyCount',
+    familyFormulaHintId: 'benFamilyFormulaHint',
+    addMemberBtnId: 'benAddMemberBtn',
+    membersListId: 'benMembersList',
+    noMembersHintId: 'benNoMembersHint',
+    notesId: 'benNotes',
+    confirmDeleteMember: false
+  });
+
+  const selfRegFormCtrl = createFamilyFormController({
+    prefix: 'sr',
+    nationalIdId: 'selfRegEditNationalId',
+    nationalIdHintId: 'selfRegNationalIdHint',
+    genderName: 'selfRegGender',
+    headEducationId: 'selfRegHeadEducation',
+    fullNameId: 'selfRegEditFullName',
+    headHealthName: 'selfRegHeadHealth',
+    headIllnessWrapId: 'selfRegHeadIllnessWrap',
+    headIllnessNameId: 'selfRegHeadIllnessName',
+    headMaternityWrapId: 'selfRegHeadMaternityWrap',
+    headPregnantId: 'selfRegHeadPregnant',
+    headBreastfeedingId: 'selfRegHeadBreastfeeding',
+    dobId: 'selfRegEditDob',
+    phoneId: 'selfRegEditPhone',
+    altPhoneId: 'selfRegEditAltPhone',
+    regionId: 'selfRegEditRegion', addressId: 'selfRegEditAddress',
+    maritalId: 'selfRegEditMaritalStatus',
+    wifeCountWrapId: 'selfRegWifeCountWrap',
+    wifeCountId: 'selfRegWifeCount',
+    spousesContainerId: 'selfRegSpousesContainer',
+    familyCountId: 'selfRegEditFamilyCount',
+    familyFormulaHintId: 'selfRegFamilyFormulaHint',
+    addMemberBtnId: 'selfRegAddMemberBtn',
+    membersListId: 'selfRegEditFamilyMembersList',
+    noMembersHintId: 'selfRegNoMembersHint',
+    notesId: 'selfRegEditNotes',
+    confirmDeleteMember: true
+  });
 
   function renderSelfRegEditFields(r) {
     document.getElementById('selfRegEditId').value = String(r.id);
     const typeBadge = document.getElementById('selfRegCardTypeBadge');
     if (typeBadge) typeBadge.classList.toggle('hidden', (r.requestType || r.request_type) !== 'update');
-
-    document.getElementById('selfRegEditNationalId').value = toEnDigits(r.nationalId || '');
-    document.getElementById('selfRegEditFullName').value = r.fullName || '';
-    document.getElementById('selfRegEditDob').value = formatIsoDate(r.dob);
-    document.getElementById('selfRegEditPhone').value = toEnDigits(r.phone || '');
-    document.getElementById('selfRegEditWhatsapp').value = toEnDigits(r.whatsapp || '');
-    syncSelfRegWhatsappLink();
-
-    const mSel = document.getElementById('selfRegEditMaritalStatus');
-    const rawMarital = (r.maritalStatus || '').trim();
-    let mappedMarital = rawMarital;
-    if (rawMarital === 'متزوج' || rawMarital === 'متزوجة') mappedMarital = 'متزوج/متزوجة';
-    else if (rawMarital === 'أعزب' || rawMarital === 'عزباء') mappedMarital = 'أعزب/عزباء';
-    else if (rawMarital === 'أرمل' || rawMarital === 'أرملة') mappedMarital = 'أرمل/أرملة';
-    else if (rawMarital === 'مطلق' || rawMarital === 'مطلقة') mappedMarital = 'مطلق/مطلقة';
-    else if (rawMarital === 'مهجور' || rawMarital === 'مهجورة') mappedMarital = 'مهجور/ة';
-    if (mappedMarital && !Array.from(mSel.options).some(o => o.value === mappedMarital)) {
-      const opt = document.createElement('option');
-      opt.value = mappedMarital; opt.textContent = mappedMarital;
-      mSel.appendChild(opt);
-    }
-    mSel.value = mappedMarital;
-    toggleSelfRegSpouseSection();
-
-    document.getElementById('selfRegEditSpouseName').value = r.spouseName || '';
-    document.getElementById('selfRegEditSpouseNationalId').value = toEnDigits(r.spouseNationalId || '');
-    document.getElementById('selfRegEditSpouseDob').value = formatIsoDate(r.spouseDob);
-    document.getElementById('selfRegEditSpousePhone').value = toEnDigits(r.spousePhone || '');
-    document.getElementById('selfRegEditFamilyCount').value = r.familyCount !== '' && r.familyCount != null ? toEnDigits(String(r.familyCount)) : '';
-
-    const listEl = document.getElementById('selfRegEditFamilyMembersList');
-    const hintEl = document.getElementById('selfRegNoMembersHint');
-    listEl.innerHTML = '';
-    const members = Array.isArray(r.familyMembers) ? r.familyMembers : [];
-    if (members.length) {
-      members.forEach(m => addSelfRegMemberRow(m));
-      if (hintEl) hintEl.classList.add('hidden');
-    } else {
-      if (hintEl) hintEl.classList.remove('hidden');
-    }
-
-    const rawHealth = (r.healthStatus || '').trim();
-    const isHealthy = !rawHealth || rawHealth === 'سليم' || rawHealth === 'سليم والحمد لله';
-    document.querySelectorAll('input[name="selfRegHealthRadio"]').forEach(rad => {
-      rad.checked = isHealthy ? (rad.value === 'سليم') : (rad.value !== 'سليم');
-    });
-    document.getElementById('selfRegEditHealthDetails').value = r.healthDetails || (!isHealthy ? rawHealth : '');
-    toggleSelfRegHealthDetails();
-
-    document.getElementById('selfRegEditAddress').value = r.address || '';
-    document.getElementById('selfRegEditNotes').value = r.notes || '';
+    selfRegFormCtrl.setExcludeContext({ excludeSelfRegId: String(r.id) });
+    selfRegFormCtrl.populate(r);
   }
 
   function setSelfRegReadOnly(readOnly) {
     const form = document.getElementById('selfRegEditForm');
     form.dataset.readOnly = String(readOnly);
     form.querySelectorAll('input, select, textarea, button').forEach(control => {
-      control.disabled = readOnly;
+      control.disabled = readOnly || (control.matches('.family-education-level') && !control.required);
     });
     const saveButton = document.getElementById('selfRegSaveChangesBtn');
     saveButton.hidden = readOnly;
@@ -782,39 +1422,15 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     if (state.role !== 'admin') return;
     const form = document.getElementById('selfRegEditForm');
     const saveBtn = document.getElementById('selfRegSaveChangesBtn');
-    if (!shared.selfRegCardSnapshot || form.dataset.readOnly === 'true' || saveBtn.disabled || !form.reportValidity()) return;
+    if (!shared.selfRegCardSnapshot || form.dataset.readOnly === 'true' || saveBtn.disabled) return;
     const id = document.getElementById('selfRegEditId').value;
     const current = state.selfRegistrations.find(row => String(row.id) === id);
     if (!current) return;
-    const r = { ...current };
 
-    r.nationalId = toEnDigits(document.getElementById('selfRegEditNationalId').value).trim();
-    r.fullName = document.getElementById('selfRegEditFullName').value.trim();
-    r.dob = formatIsoDate(document.getElementById('selfRegEditDob').value);
-    r.phone = toEnDigits(document.getElementById('selfRegEditPhone').value).trim();
-    r.whatsapp = toEnDigits(document.getElementById('selfRegEditWhatsapp').value).trim();
-    r.maritalStatus = document.getElementById('selfRegEditMaritalStatus').value.trim();
-    r.spouseName = document.getElementById('selfRegEditSpouseName').value.trim();
-    r.spouseNationalId = toEnDigits(document.getElementById('selfRegEditSpouseNationalId').value).trim();
-    r.spouseDob = formatIsoDate(document.getElementById('selfRegEditSpouseDob').value);
-    r.spousePhone = toEnDigits(document.getElementById('selfRegEditSpousePhone').value).trim();
+    const extracted = selfRegFormCtrl.collectAndValidate({ excludeSelfRegId: String(id) });
+    if (!extracted) return;
 
-    const fcRaw = document.getElementById('selfRegEditFamilyCount').value.trim();
-    r.familyCount = fcRaw !== '' ? parseInt(toEnDigits(fcRaw), 10) : '';
-
-    const memberRows = Array.from(document.querySelectorAll('#selfRegEditFamilyMembersList .selfreg-member-row'));
-    r.familyMembers = memberRows.map(row => ({
-      full_name: row.querySelector('.selfreg-m-name')?.value.trim() || '',
-      national_id: toEnDigits(row.querySelector('.selfreg-m-nid')?.value || '').trim(),
-      dob: formatIsoDate(row.querySelector('.selfreg-m-dob')?.value)
-    })).filter(m => m.full_name || m.national_id || m.dob);
-
-    const healthChecked = document.querySelector('input[name="selfRegHealthRadio"]:checked');
-    r.healthStatus = healthChecked ? healthChecked.value : 'سليم';
-    r.healthDetails = r.healthStatus === 'سليم' ? '' : (document.getElementById('selfRegEditHealthDetails').value.trim());
-    r.address = document.getElementById('selfRegEditAddress').value.trim();
-    r.notes = document.getElementById('selfRegEditNotes').value.trim();
-    r.updatedAt = nowDateTimeEn();
+    const r = { ...current, ...extracted, updatedAt: nowDateTimeEn() };
 
     const snapshot = shared.selfRegCardSnapshot;
     saveBtn.disabled = true;
@@ -826,9 +1442,10 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       const index = state.selfRegistrations.findIndex(row => String(row.id) === id);
       if (index !== -1) state.selfRegistrations[index] = r;
       recordAuditLog('update', 'self_registrations', r.id, `تعديل بطاقة طلب التسجيل الذاتي: ${r.fullName} (${r.nationalId})`);
+      persistAll();
       if (shared.selfRegCardSnapshot === snapshot) closeModal('selfRegEditModal');
       refreshAllViews();
-      showToast('تم حفظ تعديلات بطاقة الأسرة وجدولة مزامنتها');
+      showToast('تم حفظ تعديلات بطاقة الأسرة بنجاح');
     } finally {
       if (shared.selfRegCardSnapshot === snapshot) saveBtn.disabled = false;
     }
@@ -838,7 +1455,8 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
   const FIELD_LABELS_AR = {
     nationalId: 'رقم الهوية', fullName: 'الاسم الكامل', phone: 'رقم الهاتف', dob: 'تاريخ الميلاد',
     maritalStatus: 'الحالة الاجتماعية', familyCount: 'أفراد الأسرة', education: 'المستوى التعليمي',
-    address: 'العنوان', healthStatus: 'الوضع الصحي', notes: 'ملاحظات', photoImg: 'الصورة الشخصية',
+    region: 'المنطقة', address: 'العنوان', healthStatus: 'الوضع الصحي', notes: 'ملاحظات', photoImg: 'الصورة الشخصية',
+    gender: 'الجنس', educationStatus: 'الحالة التعليمية', educationLevel: 'المستوى التعليمي',
     difficultyLevel: 'درجة الصعوبة'
   };
 
@@ -876,7 +1494,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           <div><span class="text-slate-500 block">الاسم:</span><span>${escapeHtml(newD.name || '-')}</span></div>
           <div><span class="text-slate-500 block">النوع:</span><span>${escapeHtml(newD.type || '-')}</span></div>
           <div><span class="text-slate-500 block">الهاتف:</span><span class="num-en">${escapeHtml(newD.phone || '-')}</span></div>
-          <div><span class="text-slate-500 block">العنوان:</span><span>${escapeHtml(newD.address || '-')}</span></div>
+          <div><span class="text-slate-500 block">العنوان:</span><span>${escapeHtml([newD.region,newD.address].filter(Boolean).join(" · ") || '-')}</span></div>
         </div>`;
       } else if (req.requestType === 'add_to_needy') {
         const ids = Array.isArray(newD.nationalIds) ? newD.nationalIds : [];
@@ -911,7 +1529,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         </div>`;
       } else {
         const isCreate = req.requestType === 'create';
-        const keys = ['fullName', 'phone', 'dob', 'maritalStatus', 'familyCount', 'education', 'address', 'healthStatus', 'notes', 'difficultyLevel'].filter(k => k !== 'difficultyLevel' || oldD.difficultyLevel !== undefined || newD.difficultyLevel !== undefined);
+        const keys = ['fullName', 'phone', 'dob', 'maritalStatus', 'familyCount', 'gender', 'educationStatus', 'educationLevel', 'region', 'address', 'healthStatus', 'notes', 'difficultyLevel'].filter(k => k !== 'difficultyLevel' || oldD.difficultyLevel !== undefined || newD.difficultyLevel !== undefined);
         titleLine = `${escapeHtml(newD.fullName || req.nationalId)} <span class="num-en text-slate-500">(${escapeHtml(req.nationalId)})</span>`;
         if (isCreate) {
           diffHtml = `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs">
@@ -983,6 +1601,12 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       }
     }
 
+    if (['add_to_aid', 'add_to_training', 'add_to_needy'].includes(req.requestType) &&
+        (!Array.isArray(nd.nationalIds) || nd.nationalIds.some(id => registrantInWorkspace(id, managerId)?.beneficiaryStatus !== 'active'))) {
+      showToast('تعذر الاعتماد. تأكد أن جميع الأسماء ضمن قائمة مستفيدي المخيم.', false);
+      return;
+    }
+
     if (req.requestType === 'add_donor') {
       if (nd && nd.name && !state.donors.some(d => d.id === nd.id)) {
         state.donors.push({ ...nd, managerId });
@@ -990,26 +1614,33 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       }
       recordAuditLog('اعتماد طلب', 'المانحين', nd.id || req.id, `اعتماد إضافة المانح (${nd.name || '-'}) المرسل من ${req.submittedByName}`);
     } else if (req.requestType === 'add_to_needy') {
-      const ids = Array.isArray(nd.nationalIds) ? nd.nationalIds : [];
+      const ids = Array.from(new Set((Array.isArray(nd.nationalIds) ? nd.nationalIds : []).map(x => toEnDigits(String(x ?? '')).trim()).filter(Boolean)))
+        .filter(nid => { const b = registrantInWorkspace(nid, managerId); return b && b.beneficiaryStatus === 'active'; });
       const level = nd.difficultyLevel || '';
-      const existing = new Set(state.needyFamilies.filter(n => (n.managerId || 'main') === managerId).map(n => n.nationalId));
+      const existing = new Set(state.needyFamilies.filter(n => (n.managerId || 'main') === managerId).map(n => toEnDigits(String(n.nationalId || '')).trim()));
       ids.forEach(nid => {
         if (!existing.has(nid)) {
           state.needyFamilies.push({ managerId, nationalId: nid, difficultyLevel: level, addedDate: todayISO() });
           existing.add(nid);
         } else {
-          const found = state.needyFamilies.find(n => n.nationalId === nid && (n.managerId || 'main') === managerId);
+          const found = state.needyFamilies.find(n => toEnDigits(String(n.nationalId || '')).trim() === nid && (n.managerId || 'main') === managerId);
           if (found && level) found.difficultyLevel = level;
         }
       });
       recordAuditLog('اعتماد طلب', 'الحالات', ids.join(','), `اعتماد إدراج (${toEnDigits(String(ids.length))}) أسرة في الحالات المرسل من ${req.submittedByName}`);
     } else if (req.requestType === 'add_to_aid') {
-      const ids = Array.isArray(nd.nationalIds) ? nd.nationalIds : [];
+      const ids = Array.from(new Set((Array.isArray(nd.nationalIds) ? nd.nationalIds : []).map(x => toEnDigits(String(x ?? '')).trim()).filter(Boolean)));
+      const batchId = `BATCH-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const nowTs = Date.now();
+      const addedNids = new Set();
       ids.forEach((nid, i) => {
         const b = registrantInWorkspace(nid, managerId);
-        if (!b) return;
+        if (!b || b.beneficiaryStatus !== 'active') return;
+        const bNid = toEnDigits(String(b.nationalId || '')).trim();
+        if (!bNid || addedNids.has(bNid)) return;
+        addedNids.add(bNid);
         state.aidRecords.push({
-          id: `AID-${Date.now()}-${i}`, managerId, nationalId: b.nationalId, beneficiaryName: b.fullName,
+          id: `AID-${nowTs}-${i}-${Math.random().toString(36).slice(2, 5)}`, batchId, managerId, nationalId: b.nationalId, beneficiaryName: b.fullName,
           beneficiaryPhone: toEnDigits(b.phone || ''), type: nd.type || 'عينية', date: nd.date || todayISO(),
           aidName: nd.aidName || '', templateId: nd.templateId || '', description: nd.description || '',
           amount: nd.amount || '', staff: nd.staff || req.submittedByName,
@@ -1017,18 +1648,19 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         });
       });
       shared.ensureAidInAddons(nd.aidName, nd.type, nd.date, nd.amount, nd.notes);
-      recordAuditLog('اعتماد طلب', 'المساعدات', nd.description || '', `اعتماد ترشيح (${toEnDigits(String(ids.length))}) مستفيد لمساعدة (${nd.description || '-'}) المرسل من ${req.submittedByName}`);
+      recordAuditLog('اعتماد طلب', 'المساعدات', nd.description || '', `اعتماد ترشيح (${toEnDigits(String(addedNids.size))}) مستفيد لمساعدة (${nd.description || '-'}) المرسل من ${req.submittedByName}`);
     } else if (req.requestType === 'add_to_training') {
-      const ids = Array.isArray(nd.nationalIds) ? nd.nationalIds : [];
+      const ids = Array.from(new Set((Array.isArray(nd.nationalIds) ? nd.nationalIds : []).map(x => toEnDigits(String(x ?? '')).trim()).filter(Boolean)))
+        .filter(nid => { const b = registrantInWorkspace(nid, managerId); return b && b.beneficiaryStatus === 'active'; });
       if (nd.existingWorkshopId) {
         const w = state.workshops.find(x => x.id === nd.existingWorkshopId && (x.managerId || 'main') === managerId);
         if (w) {
-          const set = new Set(w.attendeeIds || []);
+          const set = new Set((w.attendeeIds || []).map(x => toEnDigits(String(x ?? '')).trim()).filter(Boolean));
           ids.forEach(nid => set.add(nid));
           w.attendeeIds = Array.from(set);
           w.attendeeCount = w.attendeeIds.length;
         }
-      } else {
+      } else if (ids.length) {
         state.workshops.push({
           id: 'WS-' + Date.now(), managerId, title: nd.title || 'برنامج تدريب', trainer: nd.trainer || '-',
           date: nd.date || todayISO(), location: nd.location || 'قاعة الجمعية',
@@ -1041,7 +1673,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       const existingIdx = state.beneficiaries.indexOf(registrantInWorkspace(req.nationalId, managerId));
       if (existingIdx === -1) {
         state.beneficiaries.push({
-          ...nd, ...target, isNewlyAdded: true, registrationPending: true,
+          ...nd, ...target, beneficiaryStatus: 'active', isNewlyAdded: true, registrationPending: true,
           createdBy: req.submittedById, createdByName: req.submittedByName, createdAt: req.submittedAt,
           updatedBy: state.currentUser.id, updatedByName: state.currentUser.fullName, updatedAt: now
         });
@@ -1180,20 +1812,18 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
 
     document.getElementById('beneficiaryModalTitle').textContent = req ? 'تعديل الطلب المعلق' : key ? 'تعديل مستفيد' : 'إضافة مستفيد جديد';
     document.getElementById('benEditingRequestId').value = req?.id || '';
-    nidInput.value = d.nationalId || req?.nationalId || '';
+    document.getElementById('benOpenBulkImportBtn').classList.toggle('hidden', Boolean(key || req) || state.role !== 'admin');
+    document.getElementById('benDownloadTemplateBtn')?.classList.toggle('hidden', Boolean(key || req) || state.role !== 'admin');
     nidInput.readOnly = req ? req.requestType !== 'create' : Boolean(key);
-    document.getElementById('benFullName').value = d.fullName || '';
-    document.getElementById('benPhone').value = d.phone || '';
-    document.getElementById('benDob').value = d.dob || '';
-    document.getElementById('benMaritalStatus').value = d.maritalStatus || '';
-    document.getElementById('benFamilyCount').value = d.familyCount || '';
-    document.getElementById('benAddress').value = d.address || '';
-    document.getElementById('benNotes').value = d.notes || '';
-    if (d.difficultyLevel !== undefined && benNeedyWrap && benNeedySel) {
-      benNeedySel.value = d.difficultyLevel || '';
+
+    beneficiaryFormCtrl.setExcludeContext({ excludeBenKey: key });
+    beneficiaryFormCtrl.populate({ ...d, nationalId: d.nationalId || req?.nationalId || '' });
+
+    const linkedCase = key && state.needyFamilies.find(row => selfRegPickerKey(row) === key);
+    if ((linkedCase || d.difficultyLevel !== undefined) && benNeedyWrap && benNeedySel) {
+      benNeedySel.value = linkedCase ? linkedCase.difficultyLevel || '' : d.difficultyLevel || '';
       benNeedyWrap.classList.remove('hidden');
     }
-    document.getElementById('benHealthStatus').value = (d.healthStatus && d.healthStatus !== '-') ? d.healthStatus : '';
     openModal('beneficiaryModal');
   }
 
@@ -1233,12 +1863,6 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     if (render) renderBeneficiaries();
   }
 
-  function canUseSelfRegPicker() {
-    return shared.selfRegPickerSession && canManageCitizenRequests() &&
-      shared.selfRegPickerSession.userId === state.currentUser.id &&
-      shared.selfRegPickerSession.managerId === getActiveManagerId();
-  }
-
   function newestSelfRegistrationFirst(a, b) {
     return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) ||
       String(b.id).localeCompare(String(a.id), 'en', { numeric: true });
@@ -1267,162 +1891,15 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     return records;
   }
 
-  function unregisteredPickerRecords() {
-    const records = getSelfRegPickerRecords();
-    for (const row of state.beneficiaries) records.delete(selfRegPickerKey(row));
-    return records;
-  }
-
-  function updateSelfRegPickerCount() {
-    const { selected, refreshing, saving, pageKeys, matchingKeys } = shared.selfRegPickerSession;
-    const busy = refreshing || saving;
-    const header = document.getElementById('selfRegPickerSelectPage');
-    const pageCount = pageKeys.filter(key => selected.has(key)).length;
-    header.checked = pageCount > 0 && pageCount === pageKeys.length;
-    header.indeterminate = pageCount > 0 && pageCount < pageKeys.length;
-    header.disabled = busy || !pageKeys.length;
-    const all = document.getElementById('selfRegPickerSelectAll');
-    all.disabled = busy || !matchingKeys.length;
-    all.textContent = matchingKeys.length && matchingKeys.every(key => selected.has(key))
-      ? 'إلغاء تحديد الكل' : 'تحديد الكل';
-    for (const box of document.querySelectorAll('#selfRegPickerRows [data-selfreg-pick]')) {
-      box.checked = selected.has(box.dataset.selfregPick);
-      box.disabled = busy;
-    }
-    document.getElementById('selfRegPickerCount').textContent = String(selected.size);
-    document.getElementById('selfRegPickerConfirmBtn').disabled = !selected.size || busy;
-  }
-
-  function toggleSelfRegPickerSelection(pageOnly, checked) {
-    const session = shared.selfRegPickerSession;
-    if (!canUseSelfRegPicker() || session.refreshing || session.saving) return;
-    if (session.search !== normAr(document.getElementById('selfRegPickerSearchInput').value)) renderSelfRegPicker();
-    const keys = pageOnly ? session.pageKeys : session.matchingKeys;
-    const select = pageOnly ? checked : !keys.every(key => session.selected.has(key));
-    for (const key of keys) {
-      if (select) session.selected.add(key);
-      else session.selected.delete(key);
-    }
-    updateSelfRegPickerCount();
-  }
-
-  function renderSelfRegPicker() {
-    const session = shared.selfRegPickerSession;
-    const records = unregisteredPickerRecords();
-    for (const key of session.selected) {
-      if (!records.has(key)) session.selected.delete(key);
-    }
-    const search = normAr(document.getElementById('selfRegPickerSearchInput').value);
-    const rows = [...records].filter(([, row]) => [row.fullName, row.nationalId, row.phone].some(value => normAr(value).includes(search)));
-    rows.sort(([, a], [, b]) => newestSelfRegistrationFirst(a, b));
-    const status = document.getElementById('selfRegPickerStatus');
-    status.textContent = session.refreshing ? 'جاري تحديث قاعدة البيانات…' : session.refreshFailed ? 'تعذر التحديث. تظهر البيانات المحفوظة على هذا الجهاز.' : '';
-    status.classList.toggle('hidden', !status.textContent);
-    const { rows: pageList } = getListPage('selfRegPickerPaginationBar', rows, renderSelfRegPicker);
-    session.search = search;
-    session.matchingKeys = rows.map(([key]) => key);
-    session.pageKeys = pageList.map(([key]) => key);
-    document.getElementById('selfRegPickerTotal').textContent = String(rows.length);
-    document.getElementById('selfRegPickerRows').innerHTML = pageList.length ? pageList.map(([key, row]) => `
-      <tr>
-        <td class="p-2 text-center"><input type="checkbox" data-selfreg-pick="${escapeHtml(key)}" aria-label="اختيار ${escapeHtml(row.fullName || row.nationalId)}"></td>
-        <td class="p-2 font-bold break-words">${escapeHtml(row.fullName || '—')}</td>
-        <td class="p-2 num-en whitespace-nowrap">${escapeHtml(row.nationalId)}</td>
-        <td class="p-2 num-en whitespace-nowrap">${escapeHtml(row.phone || '—')}</td>
-        <td class="p-2 text-center num-en">${escapeHtml(readFamilyCount(row) ?? '—')}</td>
-      </tr>`).join('') : '<tr><td colspan="5" class="p-3 text-center text-slate-500">لا توجد نتائج</td></tr>';
-    updateSelfRegPickerCount();
-  }
-
-  async function openSelfRegPicker() {
-    if (!canManageCitizenRequests()) return;
-    mountModal('selfRegPickerModal');
-    const session = {
-      userId: state.currentUser.id, managerId: getActiveManagerId(),
-      selected: new Set(), refreshing: Boolean(shared.cloudClient && navigator.onLine),
-      saving: false, refreshFailed: false
-    };
-    shared.selfRegPickerSession = session;
-    shared.listPages.delete(document.getElementById('selfRegPickerPaginationBar'));
-    const searchInput = document.getElementById('selfRegPickerSearchInput');
-    searchInput.value = '';
-    renderSelfRegPicker();
-    openModal('selfRegPickerModal');
-    searchInput.focus();
-    if (!session.refreshing) return;
-    try {
-      session.refreshFailed = !await syncFromCloud(['self_registrations', 'beneficiaries']);
-    } catch (error) {
-      session.refreshFailed = true;
-      console.warn('Unable to refresh self registrations:', error);
-    } finally {
-      session.refreshing = false;
-      if (shared.selfRegPickerSession === session && canUseSelfRegPicker()) renderSelfRegPicker();
-    }
-  }
-
-  async function saveSelfRegPickerSelection() {
-    if (!canUseSelfRegPicker()) return;
-    const session = shared.selfRegPickerSession;
-    if (!session.selected.size || session.refreshing || session.saving) return;
-    session.saving = true;
-    updateSelfRegPickerCount();
-
-    const records = unregisteredPickerRecords();
-    let selection;
-    try {
-      selection = await filterRegistrantImport([...session.selected].map(key => records.get(key)).filter(Boolean)
-        .map(row => ({ ...row, sourceRegistrationId: row.id })));
-    } catch {
-      session.saving = false;
-      if (shared.selfRegPickerSession === session) {
-        updateSelfRegPickerCount();
-        showToast('تعذر التحقق من تكرار أرقام الهوية في السحابة', false);
-      }
-      return;
-    }
-    if (shared.selfRegPickerSession !== session || !canUseSelfRegPicker()) return;
-    const registered = new Set(state.beneficiaries.map(selfRegPickerKey));
-    const writes = [];
-    for (const row of selection.accepted) {
-      const key = selfRegPickerKey(row);
-      const nationalId = toEnDigits(row.nationalId).trim();
-      const managerId = row.managerId || 'main';
-      if (registered.has(key)) continue;
-
-      const beneficiary = {
-        nationalId, fullName: row.fullName || '', phone: toEnDigits(row.phone).trim(),
-        dob: formatIsoDate(row.dob), maritalStatus: row.maritalStatus || '',
-        familyCount: readFamilyCount(row) ?? '', address: row.address || '',
-        healthStatus: row.healthStatus || '', notes: row.notes || '',
-        managerId, sourceRegistrationId: row.id, isNewlyAdded: true, registrationPending: true,
-        createdAt: nowDateTimeEn(), updatedAt: nowDateTimeEn()
-      };
-      const fields = registrantDbFields(row, 'self_registrations');
-      beneficiary.citizenFamily = Object.fromEntries(Object.entries(fields).filter(([k]) => k in registrantFamilyFields));
-      beneficiary.reviewedDbVersions = { self_registrations: { updatedAt: row.updatedAt || '', key: registrantValueKey(fields) } };
-      registered.add(key);
-      state.beneficiaries.push(beneficiary);
-      writes.push(syncRecordToCloud('beneficiaries', beneficiary, 'national_id'));
-    }
-    if (writes.length) {
-      persistAll();
-      refreshAllViews();
-    }
-    if (shared.selfRegPickerSession === session) closeModal('selfRegPickerModal');
-    const queued = await Promise.all(writes);
-    if (state.currentUser?.id !== session.userId) return;
-    if (selection.conflict) showToast(registrationConflictMessage(selection.conflict), false);
-    else if (queued.some(ok => !ok)) showToast('حُفظ الاختيار محليًا وتعذرت جدولة مزامنة بعض السجلات', false);
-    else if (writes.length) showToast(`تم حفظ ${writes.length} في سجل المسجلين`);
-    else showToast('جميع الأشخاص المحددين مسجلون بالفعل.');
-  }
-
-  function registrantIdBadge(row, classes) {
+  function registrantIdBadge(row, classes, clickable = false) {
     const id = escapeHtml(row.nationalId);
-    if (row.pendingDbUpdate) return `<span class="${classes} text-orange-500 font-bold" style="color:#f97316" title="يوجد تحديث في قاعدة البيانات">${id}</span>`;
-    if (row.isNewlyAdded) return `<span class="${classes} text-emerald-500 font-bold" style="color:#22c55e" title="أضيف حديثًا إلى السجل">${id}</span> <span class="text-xs font-bold text-emerald-700">جديد</span>`;
-    return `<span class="${classes} text-slate-800 font-extrabold">${id}</span>`;
+    const openTag = (extraClass, extraAttrs = '') => clickable
+      ? `<button type="button" data-action="view-profile" data-id="${escapeHtml(selfRegPickerKey(row))}" class="${classes} ${extraClass}"${extraAttrs}>`
+      : `<span class="${classes} ${extraClass}"${extraAttrs}>`;
+    const closeTag = clickable ? '</button>' : '</span>';
+    if (row.pendingDbUpdate) return `${openTag('text-orange-500 font-bold', ' style="color:#f97316" title="يوجد تحديث في قاعدة البيانات"')}${id}${closeTag}`;
+    if (row.isNewlyAdded) return `${openTag('text-emerald-500 font-bold', ' style="color:#22c55e" title="أضيف حديثًا إلى السجل"')}${id}${closeTag} <span class="text-xs font-bold text-emerald-700">جديد</span>`;
+    return `${openTag('text-slate-800 font-extrabold')}${id}${closeTag}`;
   }
 
   function visibleRegistrantRows() {
@@ -1437,9 +1914,25 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     if (counter && counter.textContent !== count) counter.textContent = count;
   }
 
+  let registryFilter = 'all';
+  function statusBadge(row) {
+    const active = row.beneficiaryStatus === 'active';
+    return `<span class="registry-status whitespace-nowrap ${active ? 'active' : ''}">${active ? 'المخيم' : 'خارجي'}</span>`;
+  }
+  function statusToggleButton(row) {
+    const active = row.beneficiaryStatus === 'active';
+    return `<button type="button" class="registry-toggle whitespace-nowrap" data-action="toggle-beneficiary" data-id="${escapeHtml(selfRegPickerKey(row))}">${active ? 'نقل للخارجي' : 'إدخال للمخيم'}</button>`;
+  }
+  function statusControls(row) {
+    const badge = statusBadge(row);
+    if (state.role !== 'admin') return badge;
+    return badge + statusToggleButton(row);
+  }
+
   function getFilteredBeneficiaries(visibleRegistrants = visibleRegistrantRows(), countFor) {
     const search = normAr(document.getElementById('beneficiarySearchInput')?.value || '');
     const filterCampaign = (document.getElementById('benFilterCampaign')?.value) || 'all';
+    const region = document.getElementById('benRegionFilter').value;
     const filterHealth = document.getElementById('benFilterHealth')?.value || 'all';
     const filterEdu = (document.getElementById('benFilterEdu')?.value) || 'all';
     const filterCreator = (document.getElementById('benFilterCreatedBy')?.value) || 'all';
@@ -1453,19 +1946,15 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         (beneficiary.pendingDbUpdate ? null : readFamilyCount(registrations.get(selfRegPickerKey(beneficiary))));
     }
     return visibleRegistrants.filter(b => {
+      if (registryFilter !== 'all' && b.beneficiaryStatus !== registryFilter) return false;
       if (manager && String(b.managerId || 'main') !== manager) return false;
-      const matchSearch = !search || normAr(b.nationalId).includes(search) || normAr(b.fullName).includes(search) ||
-        (b.phone && normAr(b.phone).includes(search)) || (b.address && normAr(b.address).includes(search)) ||
-        (b.healthStatus && normAr(b.healthStatus).includes(search)) || (b.education && normAr(b.education).includes(search));
-      if (!matchSearch) return false;
+      if (region && shared.regionKey(b) !== region) return false;
+      if (search && !matchesFamilySearch(b, search)) return false;
       if (filterCampaign !== 'all') {
         const cList = normalizeCampaigns(b.campaigns || b.campaignTitle);
         if (!cList.includes(filterCampaign)) return false;
       }
-      if (filterHealth !== 'all') {
-        if (filterHealth === 'custom') { if (!b.healthStatus || b.healthStatus === 'سليم') return false; }
-        else if (!b.healthStatus || !b.healthStatus.includes(filterHealth)) return false;
-      }
+      if (filterHealth !== 'all' && registrantHealth(b).isSick !== (filterHealth === 'sick')) return false;
       if (state.role === 'admin' && filterCreator !== 'all' && b.createdByName !== filterCreator) return false;
       if (filterEdu !== 'all') {
         if (filterEdu === 'custom') { if (STANDARD_EDUS.includes(b.education)) return false; }
@@ -1482,12 +1971,22 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const visibleRegistrants = visibleRegistrantRows();
     updateRegistrantCount(visibleRegistrants);
     if (state.currentTab !== 'beneficiaries') return;
+    const manager = getManagerFilterValue('beneficiariesUserFilter');
+    const scoped = visibleRegistrants.filter(b => !manager || String(b.managerId || 'main') === manager);
+    shared.syncRegions('benRegionFilter', scoped);
+    for (const btn of document.querySelectorAll('[data-registry-filter]')) {
+      const filter = btn.dataset.registryFilter;
+      btn.setAttribute('aria-pressed', String(filter === registryFilter));
+      btn.querySelector('b').textContent = scoped.filter(b => filter === 'all' || b.beneficiaryStatus === filter).length;
+    }
     const registrations = getSelfRegPickerRecords();
     const countFor = beneficiary => readFamilyCount(beneficiary) ??
       (beneficiary.pendingDbUpdate ? null : readFamilyCount(registrations.get(selfRegPickerKey(beneficiary))));
     const filtered = getFilteredBeneficiaries(visibleRegistrants, countFor);
     const countBadge = document.getElementById('benFilteredCountBadge');
     if (countBadge) countBadge.textContent = toEnDigits(String(filtered.length));
+    const headerCountBadge = document.getElementById('benHeaderCountBadge');
+    if (headerCountBadge) headerCountBadge.textContent = toEnDigits(String(visibleRegistrants.length));
 
     const { rows: displayList, startIndex: startIdx } = getListPage('benPaginationBar', filtered, renderBeneficiaries);
     state.displayedBeneficiaries = displayList;
@@ -1504,16 +2003,16 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         tbody.innerHTML = displayList.map((b, idx) => {
           const key = selfRegPickerKey(b);
           const isSel = state.selectedBeneficiaryIds.has(key);
-          const actions = state.role === 'admin' ? [{ type: 'edit', label: 'تعديل', action: 'edit-ben', id: key }, { type: 'delete', label: 'حذف', action: 'delete-ben', id: key }] : [];
           return `
-            <tr class="hover:bg-slate-50 transition ${isSel ? 'bg-teal-50/50' : ''}">
+            <tr class="hover:bg-slate-50 transition ${isSel ? 'is-selected-row bg-teal-50/50' : ''}">
               <td class="p-3.5 text-center text-slate-500 font-bold num-en">${startIdx + idx + 1}</td>
               <td class="p-3 text-center"><input type="checkbox" data-action="select-ben" data-id="${escapeHtml(key)}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500"></td>
-              <td class="p-3.5">${registrantIdBadge(b, 'bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 text-xs num-en')}</td>
-              <td class="p-3.5 font-bold text-slate-800"><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="view-profile" data-id="${escapeHtml(key)}" class="text-teal-700 hover:text-teal-900 no-underline text-right">${escapeHtml(b.fullName)}</button>${renderManagerBadge(b.managerId)}</div></td>
+              <td class="p-3.5">${registrantIdBadge(b, 'bg-slate-100 hover:bg-slate-200 px-2.5 py-0.5 rounded-md border border-slate-200 text-xs num-en cursor-pointer transition', true)}</td>
+              <td class="p-3.5 font-bold text-slate-800"><div class="flex flex-wrap items-center gap-1.5"><button type="button" data-action="view-profile" data-id="${escapeHtml(key)}" class="record-name-link text-teal-700 hover:text-teal-900 hover:underline cursor-pointer text-right">${escapeHtml(b.fullName)}</button>${renderManagerBadge(b.managerId)}</div></td>
               <td class="p-3.5 text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
               <td class="p-3.5 text-slate-700"><span class="num-en font-bold">${countFor(b) ?? '-'}</span> أفراد</td>
-              <td class="p-3.5 text-center">${actions.length ? renderThreeDotsBtn(actions) : ''}</td>
+              <td class="p-3.5 text-center whitespace-nowrap">${statusBadge(b)}</td>
+              ${state.role === 'admin' ? `<td class="p-3.5 text-center whitespace-nowrap">${statusToggleButton(b)}</td>` : ''}
             </tr>`;
         }).join('');
       } else {
@@ -1521,22 +2020,21 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         cards.innerHTML = displayList.map(b => {
           const key = selfRegPickerKey(b);
           const isSel = state.selectedBeneficiaryIds.has(key);
-          const actions = state.role === 'admin' ? [{ type: 'edit', label: 'تعديل', action: 'edit-ben', id: key }, { type: 'delete', label: 'حذف', action: 'delete-ben', id: key }] : [];
           return `
             <div data-action="view-profile" data-id="${escapeHtml(key)}" class="cursor-pointer bg-white/90 p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-teal-500 shadow-sm space-y-2.5 ${isSel ? 'ring-2 ring-teal-500 bg-teal-50/20' : ''}">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex items-center gap-2">
                   <input type="checkbox" data-action="select-ben" data-id="${escapeHtml(key)}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500 mt-0.5">
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <h4 class="text-slate-800 text-sm">${escapeHtml(b.fullName)} ${registrantIdBadge(b, 'text-xs num-en')}</h4>
-                    ${renderManagerBadge(b.managerId)}
+                    <h4 class="text-slate-800 text-sm"><span class="record-name-link">${escapeHtml(b.fullName)}</span> ${registrantIdBadge(b, 'text-xs num-en')}</h4>
+                    ${renderManagerBadge(b.managerId)}${statusControls(b)}
                   </div>
                 </div>
-                ${actions.length ? renderThreeDotsBtn(actions) : ''}
               </div>
-              <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                <div><span class="text-slate-400">رقم الهاتف:</span> <span class="font-semibold text-slate-700 num-en">${escapeHtml(b.phone || '-')}</span></div>
-                <div><span class="text-slate-400">عدد أفراد الأسرة:</span> <span class="font-semibold text-slate-700 num-en">${countFor(b) ?? '-'}</span> أفراد</div>
+              <div class="record-meta">
+                <bdi class="num-en">${escapeHtml(b.phone || '—')}</bdi>
+                <span>${escapeHtml(countFor(b) ?? '—')} أفراد</span>
+                <span>${escapeHtml(shared.residentialRegion(b) || '—')}</span>
               </div>
             </div>`;
         }).join('');
@@ -1564,10 +2062,12 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const editing = direct && key && state.beneficiaries.find(row => selfRegPickerKey(row) === key);
     if (direct && key && !editing) return;
 
-    const nationalId = toEnDigits(document.getElementById('benNationalId').value).replace(/[^\d]/g, '').trim();
-    if (nationalId.length < 5) { showToast('رقم الهوية يجب أن يتكون من 5 أرقام على الأقل', false); return; }
     const isNew = direct ? !editing : req.requestType === 'create';
     const managerId = editing ? editing.managerId || 'main' : req?.managerId || getActiveManagerId();
+    const extracted = beneficiaryFormCtrl.collectAndValidate({ excludeBenKey: isNew ? '' : key });
+    if (!extracted) return;
+
+    const nationalId = extracted.nationalId;
     if (!isNew && nationalId !== String(editing ? editing.nationalId : req.nationalId)) return;
     if (isNew) {
       const generation = shared.authGeneration;
@@ -1586,24 +2086,37 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const needyEntry = state.needyFamilies.find(n => selfRegPickerKey(n) === selfRegPickerKey({ nationalId, managerId }));
     const difficultyInput = document.getElementById('benNeedyDifficultySelect');
     const hasDifficulty = needyEntry && difficultyInput && !document.getElementById('benNeedyDifficultyWrap').classList.contains('hidden');
-    const fullName = document.getElementById('benFullName').value.trim();
-    if (!fullName) { showToast('أدخل اسم المستفيد', false); return; }
+    const fullName = extracted.fullName;
+
+    const citizenFamily = {
+      ...(previous?.citizenFamily && typeof previous.citizenFamily === 'object' ? previous.citizenFamily : {}),
+      gender: extracted.gender,
+      educationStatus: extracted.educationStatus,
+      educationLevel: extracted.educationLevel,
+      altPhone: extracted.altPhone,
+      whatsapp: extracted.altPhone,
+      isSick: extracted.isSick,
+      illnessName: extracted.illnessName,
+      healthDetails: extracted.illnessName,
+      isPregnant: extracted.isPregnant,
+      isBreastfeeding: extracted.isBreastfeeding,
+      spouses: extracted.spouses,
+      spouseName: extracted.spouseName,
+      spouseNationalId: extracted.spouseNationalId,
+      spouseDob: extracted.spouseDob,
+      familyMembers: extracted.familyMembers
+    };
+
     const data = {
-      nationalId, fullName,
-      phone: toEnDigits(document.getElementById('benPhone').value).trim(),
-      dob: document.getElementById('benDob').value,
-      maritalStatus: document.getElementById('benMaritalStatus').value,
-      familyCount: parseInt(document.getElementById('benFamilyCount').value, 10) || '',
-      education: previous?.education || '',
-      address: document.getElementById('benAddress').value.trim(),
-      healthStatus: document.getElementById('benHealthStatus').value.trim(),
-      notes: document.getElementById('benNotes').value.trim(),
+      ...extracted,
+      education: extracted.educationLevel || extracted.educationStatus,
+      citizenFamily,
       ...(hasDifficulty ? { difficultyLevel: difficultyInput.value } : {})
     };
     if (direct) {
       const now = nowDateTimeEn();
       const actor = state.currentUser;
-      const row = previous || { managerId, nationalId, createdAt: now, createdBy: actor.id,
+      const row = previous || { managerId, nationalId, beneficiaryStatus: 'active', createdAt: now, createdBy: actor.id,
         createdByName: actor.fullName, isNewlyAdded: true, registrationPending: true };
       Object.assign(row, data, { managerId, updatedAt: now, updatedBy: actor.id, updatedByName: actor.fullName });
       if (isNew) {
@@ -1615,14 +2128,24 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           aid.beneficiaryPhone = data.phone;
         }
       }
-      if (hasDifficulty) needyEntry.difficultyLevel = data.difficultyLevel;
+      if (hasDifficulty) {
+        needyEntry.difficultyLevel = data.difficultyLevel;
+        shared.dropdownManager?.ensureValue('difficultyDatalist', data.difficultyLevel, { persist: false });
+      }
+      if (data.region) shared.dropdownManager?.ensureValue('benRegions', data.region, { persist: false });
+      if (data.illnessName) shared.dropdownManager?.ensureValue('illnessDatalist', data.illnessName, { persist: false });
+      for (const p of [...(data.spouses || []), ...(data.familyMembers || [])]) {
+        if (p?.illness_name) shared.dropdownManager?.ensureValue('illnessDatalist', p.illness_name, { persist: false });
+      }
+      shared.dropdownManager?.refresh?.();
       void syncRecordToCloud('beneficiaries', row, 'national_id');
       recordAuditLog(isNew ? 'إضافة' : 'تعديل', 'المستفيدين', nationalId, fullName);
       persistAll();
       closeModal('beneficiaryModal');
       syncCreatorFilterDropdown();
       renderBeneficiaries();
-      showToast(isNew ? 'تمت إضافة المستفيد' : 'تم تعديل بيانات المستفيد');
+      if (hasDifficulty) shared.renderNeedyView();
+      showToast(isNew ? 'تمت إضافة المستفيد بنجاح' : 'تم تعديل بيانات المستفيد بنجاح');
       return;
     }
     req.nationalId = nationalId;
@@ -1676,6 +2199,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     });
 
     state.beneficiaries = state.beneficiaries.filter(b => !idsSet.has(selfRegPickerKey(b)));
+    state.selfRegistrations = state.selfRegistrations.filter(row => !idsSet.has(selfRegPickerKey(row)));
     state.needyFamilies = state.needyFamilies.filter(n => !idsSet.has(selfRegPickerKey(n)));
 
     for (const row of deletedList) {
@@ -1709,11 +2233,15 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       showToast('يرجى تحديد المسجلين من المنطقة الحالية لهذه العملية', false);
       return [];
     }
+    if (rows.some(row => row.beneficiaryStatus !== 'active')) {
+      showToast('اختر من مستفيدي المخيم فقط لهذه العملية', false);
+      return [];
+    }
     return rows.map(row => row.nationalId);
   }
 
   // Beneficiary profile
-  function viewBeneficiaryProfile(id) {
+  function viewBeneficiaryProfile(id, fromCase = false) {
     const normalizeId = value => toEnDigits(value).trim();
     const b = visibleRegistrantRows().find(row => selfRegPickerKey(row) === id);
     if (!b) { showToast('سجل المستفيد غير موجود أو تم حذفه', false); return; }
@@ -1721,10 +2249,43 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const nationalId = normalizeId(b.nationalId);
     state.viewingProfileId = id;
     document.getElementById('profOpenDbCardBtn').textContent = 'عرض الأسرة';
+    const isAdmin = state.role === 'admin';
+    document.getElementById('profMenuEditBtn')?.classList.toggle('hidden', !isAdmin);
+    const caseEntry = state.needyFamilies.find(n => selfRegPickerKey(n) === id);
+    const remove = document.getElementById('profMenuDeleteBtn');
+    remove.classList.toggle('hidden', !isAdmin || (fromCase && !caseEntry));
+    remove.dataset.caseOnly = String(fromCase);
+    remove.textContent = fromCase ? 'إزالة من الحالات' : 'حذف';
+    document.getElementById('profMarital').textContent = b.maritalStatus || '—';
+    document.getElementById('profAddress').textContent = b.address || '—';
+    document.getElementById('profRegion').textContent = shared.residentialRegion(b) || '—';
+    document.getElementById('profDifficultyWrap').classList.toggle('hidden', !caseEntry);
+    document.getElementById('profDifficulty').innerHTML = caseEntry ? shared.difficultyBadge(caseEntry.difficultyLevel) : '';
     const dob = formatIsoDate(b.dob);
+    const cf = (b.citizenFamily && typeof b.citizenFamily === 'object') ? b.citizenFamily : {};
+    const gender = b.gender || cf.gender || '-';
+    const altPhone = b.altPhone || b.whatsapp || cf.altPhone || cf.whatsapp || '';
+    const health = normalizePersonHealth({
+      isSick: b.isSick ?? cf.isSick,
+      illnessName: b.illnessName ?? b.healthDetails ?? cf.illnessName ?? cf.healthDetails,
+      healthStatus: b.healthStatus
+    });
+    const maternity = gender === 'أنثى' ? [
+      (b.isPregnant ?? cf.isPregnant) ? 'حامل' : '',
+      (b.isBreastfeeding ?? cf.isBreastfeeding) ? 'مرضعة' : ''
+    ].filter(Boolean) : [];
+    const healthSummary = [health.healthStatus, ...maternity].filter(Boolean).join(' · ');
+
     document.getElementById('profName').textContent = b.fullName || '-';
     document.getElementById('profId').textContent = `رقم الهوية: ${toEnDigits(b.nationalId)}`;
     document.getElementById('profPhone').textContent = toEnDigits(b.phone || '-');
+    const altEl = document.getElementById('profAltPhone');
+    if (altEl) altEl.textContent = altPhone ? toEnDigits(altPhone) : '-';
+    const genderEl = document.getElementById('profGender');
+    if (genderEl) genderEl.textContent = gender;
+    document.getElementById('profEducation').textContent = educationText({ ...cf, ...b });
+    const healthEl = document.getElementById('profHealthSummary');
+    if (healthEl) healthEl.textContent = healthSummary || 'سليم';
     document.getElementById('profDob').textContent = dob || '-';
     document.getElementById('profAge').textContent = toEnDigits(calculateAge(dob || toEnDigits(b.dob)));
     document.getElementById('profFamilyCount').textContent = toEnDigits(b.familyCount || b.family_size || '-');
@@ -1820,6 +2381,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
 
   async function openBeneficiaryDbCard() {
     const id = state.viewingProfileId;
+    const fromCase = document.getElementById('profMenuDeleteBtn').dataset.caseOnly === 'true';
     const beneficiary = visibleRegistrantRows().find(row => selfRegPickerKey(row) === id);
     if (!beneficiary) return;
     const nationalId = toEnDigits(beneficiary.nationalId).trim();
@@ -1864,15 +2426,46 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     if (beneficiary.pendingDbUpdate || beneficiary.citizenFamily) {
       closeModal('profileModal');
       renderRegistrantFamilyModal(beneficiary);
+      shared.returnOnBack('selfRegFamilyModal', () => viewBeneficiaryProfile(id, fromCase));
       return;
     }
     if (!registration) { showToast('لم تُعثر على بطاقة أسرة لهذا المستفيد', false); return; }
     closeModal('profileModal');
     openSelfRegEditModal(registration.id, { readOnly: true });
+    shared.returnOnBack('selfRegEditModal', () => viewBeneficiaryProfile(id, fromCase));
   }
 
   const registrantActions = {
-    'open-bulk-import': (id, actionEl) => shared.openBulkImportModal(actionEl.dataset.mode),
+    'toggle-beneficiary': key => {
+      if (state.role !== 'admin') return;
+      const row = visibleRegistrantRows().find(b => selfRegPickerKey(b) === key);
+      if (!row) return;
+      const activate = row.beneficiaryStatus !== 'active';
+      const title = activate ? 'تأكيد الإدخال للمخيم' : 'تأكيد النقل للخارجي';
+      const label = row.fullName || row.nationalId;
+      const msg = activate
+        ? `هل أنت متأكد من إدخال المستفيد «${label}» (هوية: ${toEnDigits(row.nationalId)}) إلى قائمة مستفيدي المخيم؟`
+        : `هل أنت متأكد من نقل المستفيد «${label}» (هوية: ${toEnDigits(row.nationalId)}) من قائمة مستفيدي المخيم إلى تصنيف «خارجي»؟`;
+      const confirmLabel = activate ? 'نعم، أدخل' : 'نعم، انقل';
+      const confirmTone = activate ? 'success' : 'warning';
+      openConfirmModal(title, msg, () => {
+        if (state.role !== 'admin') return;
+        const currentRow = visibleRegistrantRows().find(b => selfRegPickerKey(b) === key);
+        if (!currentRow) return;
+        currentRow.beneficiaryStatus = activate ? 'active' : 'archived';
+        currentRow.updatedAt = nowDateTimeEn();
+        currentRow.updatedBy = state.currentUser.id;
+        currentRow.updatedByName = state.currentUser.fullName;
+        state.selectedBeneficiaryIds.delete(key);
+        if (getActiveManagerId() === (currentRow.managerId || 'main')) state.selectedNeedyIds.delete(currentRow.nationalId);
+        recordAuditLog(activate ? 'إدخال للمخيم' : 'نقل للخارجي', 'المسجلين', currentRow.nationalId, currentRow.fullName);
+        persistAll();
+        void shared.flushPendingStateSave();
+        renderBeneficiaries();
+        refreshAllViews();
+        showToast(activate ? 'تم إدخال المستفيد إلى قائمة مستفيدي المخيم' : 'تم نقل المستفيد إلى تصنيف «خارجي»');
+      }, confirmLabel, confirmTone);
+    },
     'selfreg-read': (id) => openSelfRegEditModal(id, { readOnly: true }),
     'selfreg-edit': (id) => openSelfRegEditModal(id),
     'selfreg-delete': (id) => {
@@ -1890,12 +2483,12 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         if (!state.selfRegistrations.some(matchesId)) return;
         state.selfRegistrations = state.selfRegistrations.filter(row => !matchesId(row));
         recordAuditLog('حذف', 'self_registrations', id, `حذف طلب التسجيل الذاتي: ${label}`);
-        renderSelfRegistrationsView();
+        renderBeneficiaries();
         updatePendingBadges();
         showToast('تم حذف الطلب من القائمة وجدولة مزامنته');
       });
     },
-    'view-profile': (id) => viewBeneficiaryProfile(id),
+    'view-profile': (id, el) => viewBeneficiaryProfile(id, el?.dataset.fromCase === 'true'),
     'edit-ben': id => openBeneficiaryEditor(id),
     'delete-ben': (id) => requestDeleteBeneficiary(id),
     'approve-request': (id) => approvePendingRequest(id),
@@ -1928,7 +2521,8 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const citizenRequest = e.target.closest('[data-citizen-request]');
     if (citizenRequest && canManageCitizenRequests()) {
       closeAllHeaderMenus();
-      openSelfRegEditModal(citizenRequest.dataset.citizenRequest);
+      const source = state.selfRegistrations.find(row => String(row.id) === citizenRequest.dataset.citizenRequest);
+      if (source) viewBeneficiaryProfile(selfRegPickerKey(source));
       return true;
     }
     return false;
@@ -1947,13 +2541,12 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
 
   function bindRegistrantEvents() {
     for (const [button, bar] of [
-      ['resetBenFiltersBtn', 'benPaginationBar'], ['resetSelfRegFiltersBtn', 'selfRegPaginationBar'],
+      ['resetBenFiltersBtn', 'benPaginationBar'],
     ]) {
       document.getElementById(button)?.addEventListener('click', () => shared.listPages.delete(document.getElementById(bar)));
     }
     bindLiveListSearch(['beneficiarySearchInput', 'benFilterFamilyMin', 'benFilterFamilyMax'], renderBeneficiaries);
     document.getElementById('beneficiariesUserFilter').addEventListener('change', renderBeneficiaries);
-    bindLiveListSearch(['selfRegSearchInput'], renderSelfRegistrationsView);
     document.getElementById('approvalsStatusFilter').addEventListener('change', renderApprovalsView);
     document.getElementById('myReqStatusFilter').addEventListener('change', renderMyRequestsView);
 
@@ -2007,10 +2600,17 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     document.getElementById('benFilterCreatedBy').addEventListener('change', renderBeneficiaries);
     document.getElementById('benViewTableBtn').addEventListener('click', () => setBeneficiaryViewMode('table'));
     document.getElementById('benViewCardsBtn').addEventListener('click', () => setBeneficiaryViewMode('cards'));
-    document.getElementById('benImportFromSelfRegBtn').addEventListener('click', openSelfRegPicker);
+    for (const btn of document.querySelectorAll('[data-registry-filter]')) {
+      btn.addEventListener('click', () => {
+        registryFilter = btn.dataset.registryFilter;
+        state.selectedBeneficiaryIds.clear();
+        shared.listPages.delete(document.getElementById('benPaginationBar'));
+        renderBeneficiaries();
+      });
+    }
     document.getElementById('benSearchBtn').addEventListener('click', renderBeneficiaries);
     ['beneficiarySearchInput', 'benFilterFamilyMin', 'benFilterFamilyMax'].forEach(id => document.getElementById(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); renderBeneficiaries(); } }));
-    ['benFilterCampaign', 'benFilterHealth', 'benFilterEdu'].forEach(id => document.getElementById(id)?.addEventListener('change', renderBeneficiaries));
+    ['benRegionFilter', 'benFilterCampaign', 'benFilterHealth', 'benFilterEdu'].forEach(id => document.getElementById(id)?.addEventListener('change', renderBeneficiaries));
     document.getElementById('benSelectAllHeader').addEventListener('change', (e) => {
       if (e.target.checked) state.displayedBeneficiaries.forEach(b => state.selectedBeneficiaryIds.add(selfRegPickerKey(b)));
       else state.displayedBeneficiaries.forEach(b => state.selectedBeneficiaryIds.delete(selfRegPickerKey(b)));
@@ -2027,29 +2627,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     });
 
     document.getElementById('benPrintBtn').addEventListener('click', () => {
-      const search = toEnDigits(document.getElementById('beneficiarySearchInput').value || '').trim().toLowerCase();
-      const filterHealth = document.getElementById('benFilterHealth').value;
-      const filterEdu = (document.getElementById('benFilterEdu')?.value) || 'all';
-      const minFam = parseInt(document.getElementById('benFilterFamilyMin').value, 10);
-      const maxFam = parseInt(document.getElementById('benFilterFamilyMax').value, 10);
-      const filtered = state.beneficiaries.filter(b => {
-        const matchSearch = !search || b.nationalId.toLowerCase().includes(search) || b.fullName.toLowerCase().includes(search) ||
-          (b.phone && b.phone.includes(search)) || (b.address && b.address.toLowerCase().includes(search)) ||
-          (b.healthStatus && b.healthStatus.toLowerCase().includes(search)) || (b.education && b.education.toLowerCase().includes(search));
-        if (!matchSearch) return false;
-        if (filterHealth !== 'all') {
-          if (filterHealth === 'custom') { if (!b.healthStatus || b.healthStatus === 'سليم') return false; }
-          else if (!b.healthStatus || !b.healthStatus.includes(filterHealth)) return false;
-        }
-        if (filterEdu !== 'all') {
-          if (filterEdu === 'custom') { if (STANDARD_EDUS.includes(b.education)) return false; }
-          else if (!b.education || !b.education.includes(filterEdu)) return false;
-        }
-        const fCount = Number(b.familyCount) || 0;
-        if (!isNaN(minFam) && fCount < minFam) return false;
-        if (!isNaN(maxFam) && fCount > maxFam) return false;
-        return true;
-      });
+      const filtered = getFilteredBeneficiaries();
       if (!filtered.length) { showToast('لا توجد سجلات للطباعة!', false); return; }
       const rowsHtml = filtered.map((b, idx) => `
         <tr>
@@ -2061,15 +2639,15 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           <td>${escapeHtml(b.maritalStatus || '-')}</td>
           <td class="num-en">${escapeHtml(readFamilyCount(b) ?? '-')}</td>
           <td>${escapeHtml(b.education || '-')}</td>
-          <td>${escapeHtml(b.address || '-')}</td>
+          <td>${escapeHtml([shared.residentialRegion(b), b.address].filter(Boolean).join(' · ') || '-')}</td>
           <td>${escapeHtml(b.healthStatus || 'سليم')}</td>
           <td>${escapeHtml(b.notes || '-')}</td>
         </tr>`).join('');
       const html = buildPrintDocumentHtml(
-        'سجل المستفيدين الكامل',
+        'سجل المسجلين',
         `إجمالي السجلات: <span class="num-en">${toEnDigits(String(filtered.length))}</span> | تاريخ الطباعة: <span class="num-en">${toEnDigits(todayISO())}</span>`,
         `<table><thead><tr><th class="text-center">#</th><th>رقم الهوية</th><th>الاسم الكامل</th><th>رقم الهاتف</th><th>تاريخ الميلاد</th><th>الحالة الاجتماعية</th><th>أفراد الأسرة</th><th>المستوى التعليمي</th><th>العنوان</th><th>الوضع الصحي</th><th>ملاحظات</th></tr></thead><tbody>${rowsHtml}</tbody></table>`,
-        { landscape: true, fontSize: '10.5px', heading: 'منصة التمكين المجتمعي - كشف المستفيدين الشامل' }
+        { landscape: true, fontSize: '10.5px', heading: 'منصة التمكين المجتمعي - كشف المسجلين' }
       );
       openPrintWindow(html, `سجل_المستفيدين_الشامل_${todayISO()}.html`, showToast, {
         openMsg: 'تم فتح نافذة الطباعة الشاملة', downloadMsg: 'تم تنزيل نسخة شاملة جاهزة للطباعة'
@@ -2092,69 +2670,54 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       openPrintWindow(html, `${title}_${todayISO()}.html`, showToast, { width: 1000, openMsg: '' });
     });
 
-    document.getElementById('selfRegSearchBtn')?.addEventListener('click', renderSelfRegistrationsView);
-    document.getElementById('selfRegModeTableBtn')?.addEventListener('click', () => setSelfRegViewMode('table'));
-    document.getElementById('selfRegModeCardBtn')?.addEventListener('click', () => setSelfRegViewMode('cards'));
-    document.getElementById('selfRegRefreshBtn')?.addEventListener('click', () => manualCloudSync(true));
-    document.getElementById('selfRegTableBody')?.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-selfreg-action]');
-      if (!btn) return;
-      const id = btn.dataset.selfregId, action = btn.dataset.selfregAction;
-      if (action === 'family') openSelfRegFamilyModal(id);
-      else if (action === 'edit') openSelfRegEditModal(id);
-    });
-
     // Lazy modal binders
-    registerModalBinder('selfRegPickerModal', () => {
-      bindLiveListSearch(['selfRegPickerSearchInput'], () => {
-        if (canUseSelfRegPicker()) renderSelfRegPicker();
-      });
-      document.getElementById('selfRegPickerSearchForm')?.addEventListener('submit', e => {
-        e.preventDefault();
-        if (canUseSelfRegPicker()) renderSelfRegPicker();
-      });
-      document.getElementById('selfRegPickerSelectPage')?.addEventListener('change', e => {
-        toggleSelfRegPickerSelection(true, e.target.checked);
-      });
-      document.getElementById('selfRegPickerSelectAll')?.addEventListener('click', () => {
-        toggleSelfRegPickerSelection(false);
-      });
-      document.getElementById('selfRegPickerRows')?.addEventListener('change', e => {
-        const key = e.target.dataset.selfregPick;
-        if (!key || !canUseSelfRegPicker()) return;
-        if (e.target.checked) shared.selfRegPickerSession.selected.add(key);
-        else shared.selfRegPickerSession.selected.delete(key);
-        updateSelfRegPickerCount();
-      });
-      document.getElementById('selfRegPickerConfirmBtn')?.addEventListener('click', saveSelfRegPickerSelection);
-    });
-
     document.getElementById('addBeneficiaryBtn').addEventListener('click', () => openBeneficiaryEditor());
     registerModalBinder('beneficiaryModal', () => {
+      document.getElementById('benOpenBulkImportBtn').addEventListener('click', () => {
+        if (state.role !== 'admin' || document.getElementById('beneficiaryForm').dataset.recordKey ||
+            document.getElementById('benEditingRequestId').value) return;
+        document.getElementById('benExcelFileInput')?.click();
+      });
+      document.getElementById('benExcelFileInput')?.addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f || state.role !== 'admin') return;
+        await shared.importBeneficiariesExcelFile(f);
+      });
+      document.getElementById('benDownloadTemplateBtn')?.addEventListener('click', () => {
+        if (state.role !== 'admin' || document.getElementById('beneficiaryForm').dataset.recordKey ||
+            document.getElementById('benEditingRequestId').value) return;
+        shared.downloadBeneficiariesTemplate();
+      });
       document.getElementById('beneficiaryForm')?.addEventListener('submit', saveBeneficiaryForm);
+      beneficiaryFormCtrl.bindEvents();
     });
 
     registerModalBinder('profileModal', () => {
-      document.getElementById('profPrintBtn')?.addEventListener('click', () => printModalCard('profileModal', 'بطاقة معلومات المستفيد'));
+      document.getElementById('profMenuPrintBtn')?.addEventListener('click', () => {
+        printModalCard('profileModal', 'بطاقة معلومات المستفيد');
+      });
+      document.getElementById('profMenuEditBtn')?.addEventListener('click', () => {
+        if (state.role !== 'admin') return;
+        const id = state.viewingProfileId;
+        if (!id) return;
+        const fromCase = document.getElementById('profMenuDeleteBtn').dataset.caseOnly === 'true';
+        closeModal('profileModal');
+        openBeneficiaryEditor(id);
+        shared.returnOnBack('beneficiaryModal', () => viewBeneficiaryProfile(id, fromCase));
+      });
+      document.getElementById('profMenuDeleteBtn')?.addEventListener('click', e => {
+        const id = state.viewingProfileId;
+        if (!id || state.role !== 'admin') return;
+        if (e.currentTarget.dataset.caseOnly === 'true') shared.removeCase(id);
+        else requestDeleteBeneficiary(id);
+      });
       document.getElementById('profOpenDbCardBtn')?.addEventListener('click', openBeneficiaryDbCard);
     });
 
     registerModalBinder('selfRegEditModal', () => {
       document.getElementById('selfRegEditForm')?.addEventListener('submit', saveSelfRegEditForm);
-      document.getElementById('selfRegEditWhatsapp')?.addEventListener('input', syncSelfRegWhatsappLink);
-      document.getElementById('selfRegEditMaritalStatus')?.addEventListener('change', toggleSelfRegSpouseSection);
-      document.querySelectorAll('input[name="selfRegHealthRadio"]').forEach(rad => rad.addEventListener('change', toggleSelfRegHealthDetails));
-      document.getElementById('selfRegAddMemberBtn')?.addEventListener('click', () => addSelfRegMemberRow({}));
-      document.getElementById('selfRegEditFamilyMembersList')?.addEventListener('click', (e) => {
-        const row = e.target.closest('.selfreg-m-del')?.closest('.selfreg-member-row');
-        if (!row) return;
-        openConfirmModal('تحذير: تأكيد الحذف', 'هل تريد حذف هذا الفرد من بطاقة الأسرة؟ سيتم حفظ الحذف عند حفظ البطاقة.', () => {
-          row.remove();
-          const listEl = document.getElementById('selfRegEditFamilyMembersList');
-          const hintEl = document.getElementById('selfRegNoMembersHint');
-          if (listEl && hintEl) hintEl.classList.toggle('hidden', listEl.children.length > 0);
-        });
-      });
+      selfRegFormCtrl.bindEvents();
       document.getElementById('selfRegPrintBtn')?.addEventListener('click', () => {
         const modalEl = document.getElementById('selfRegEditModal');
         if (!modalEl) return;
@@ -2170,13 +2733,14 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
   }
 
   return {
+    familyRules: { educationStatuses, educationLevels, noSchool, normalizeMaritalOptionValue, spouseGender },
     bindRegistrantEvents, handleRegistrantAction, handleRegistrantNotifications,
     handleRegistrantSelectionChange, DUPLICATE_GROUP_MESSAGE, DUPLICATE_WORKSPACE_MESSAGE,
-    canUseSelfRegPicker, canViewBellMessage, checkRegistrantRows, filterRegistrantImport,
+    canViewBellMessage, checkRegistrantRows, filterRegistrantImport,
     formatFamilyMemberText, getFilteredBeneficiaries, getFilteredSelfRegistrations, loadCitizenNotifications,
     mergeCloudRegistrants, registrantInWorkspace, registrationConflictMessage,
-    renderApprovalsView, renderBeneficiaries, renderMyRequestsView, renderSelfRegPicker,
-    renderSelfRegistrationsView, selectedRegistrantIdsForWorkspace, selfRegPickerKey,
-    setBeneficiaryViewMode, setSelfRegViewMode, syncCreatorFilterDropdown, updatePendingBadges,
+    renderApprovalsView, renderBeneficiaries, renderMyRequestsView,
+    mergeCitizenRecords, selectedRegistrantIdsForWorkspace, selfRegPickerKey,
+    setBeneficiaryViewMode, syncCreatorFilterDropdown, updatePendingBadges,
   };
 };

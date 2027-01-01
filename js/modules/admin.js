@@ -840,12 +840,13 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
     });
 
     document.getElementById('needyExportExcelBtn').addEventListener('click', () => {
-      if (!state.needyFamilies.length) { showToast('لا توجد أسر في القائمة!', false); return; }
-      openExportConfirmModal('تأكيد تصدير الحالات', `سيتم تصدير كشف الحالات (${state.needyFamilies.length} أسرة) بصيغة Excel (.xlsx). هل تود المتابعة؟`, async () => {
+      const benById = new Map(state.beneficiaries.filter(b => b.beneficiaryStatus === 'active').map(b => [selfRegPickerKey(b), b]));
+      const activeCases = state.needyFamilies.filter(n => benById.has(selfRegPickerKey(n)));
+      if (!activeCases.length) { showToast('لا توجد أسر في القائمة!', false); return; }
+      openExportConfirmModal('تأكيد تصدير الحالات', `سيتم تصدير كشف الحالات (${activeCases.length} أسرة) بصيغة Excel (.xlsx). هل تود المتابعة؟`, async () => {
         const headers = [...BENEFICIARY_HEADERS, 'درجة الصعوبة'];
-        const benById = new Map(state.beneficiaries.map(x => [x.nationalId, x]));
-        const rows = state.needyFamilies.map(n => {
-          const b = benById.get(n.nationalId);
+        const rows = activeCases.map(n => {
+          const b = benById.get(selfRegPickerKey(n));
           return b ? [...beneficiaryToRow(b), n.difficultyLevel] : [n.nationalId, '', '', '', '', '', '', '', '', '', n.difficultyLevel];
         });
         await downloadNativeExcel(headers, rows, `الحالات_${todayISO()}`, 'الحالات');
@@ -967,6 +968,7 @@ window.__tamkeenModules.admin = function createTamkeenAdmin(shared) {
               item.familyCount = readFamilyCount(item);
               if (benMap.has(key)) { Object.assign(benMap.get(key), item); updated++; }
               else {
+                item.beneficiaryStatus ||= 'active';
                 item.isNewlyAdded = true;
                 item.registrationPending = true;
                 item.createdAt ||= nowDateTimeEn();

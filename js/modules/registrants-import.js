@@ -4,20 +4,19 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
   'use strict';
 
   const {
-    state, batchUpsertToCloud, closeModal, ensureXlsxLoaded, escapeHtml,
+    state, closeModal, ensureXlsxLoaded, escapeHtml,
     filterRegistrantImport, formatFamilyMemberText, formatIsoDate, fromCloudRow,
     getActiveManagerId, getFilteredBeneficiaries, getFilteredSelfRegistrations, mountModal, normAr,
-    nowDateTimeEn, openModal, persistAll, readFamilyCount, recordAuditLog,
-    refreshAllViews, registerModalBinder, registrantInWorkspace,
-    registrationConflictMessage, renderBeneficiaries, renderDashboard,
-    renderPagedMarkup, selfRegPickerKey, showToast, switchTab, toEnDigits,
+    openModal, persistAll, recordAuditLog, refreshAllViews, registerModalBinder,
+    registrationConflictMessage, selfRegPickerKey, showToast, switchTab, toEnDigits,
     todayISO, checkRegistrantRows, DUPLICATE_GROUP_MESSAGE,
+    normalizeSpouses, normalizePersonHealth,
   } = shared;
 
   const citizenSpreadsheetColumns = Object.entries({
-    nationalId: 'رقم الهوية', fullName: 'الاسم', requestType: 'نوع الطلب',
-    phone: 'الهاتف', whatsapp: 'الواتساب', dob: 'تاريخ الميلاد',
-    maritalStatus: 'الحالة الاجتماعية', spouse: 'بيانات الزوج/ة',
+    nationalId: 'رقم الهوية', fullName: 'الاسم', gender: 'الجنس', requestType: 'نوع الطلب',
+    phone: 'الهاتف', altPhone: 'الهاتف البديل', dob: 'تاريخ الميلاد',
+    maritalStatus: 'الحالة الاجتماعية', spouse: 'بيانات الزوجات/الزوج',
     familyCount: 'عدد أفراد الأسرة', familyMembers: 'أفراد الأسرة',
     address: 'العنوان', healthStatus: 'الوضع الصحي', notes: 'ملاحظات', createdAt: 'تاريخ التسجيل'
   });
@@ -28,15 +27,27 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
       const membersStr = Array.isArray(r.familyMembers) && r.familyMembers.length
         ? r.familyMembers.map(formatFamilyMemberText).join(' | ')
         : '';
-      const spouseStr = [
-        r.spouseName ? `الاسم: ${r.spouseName}` : '',
-        r.spouseNationalId ? `الهوية: ${toEnDigits(r.spouseNationalId)}` : '',
-        r.spouseDob ? `الميلاد: ${toEnDigits(r.spouseDob)}` : '',
-        r.spousePhone ? `الهاتف: ${toEnDigits(r.spousePhone)}` : ''
-      ].filter(Boolean).join(' | ');
+      const spouses = normalizeSpouses(r.spouses, r);
+      const spouseStr = spouses.map((sp, idx) => {
+        const spHealth = normalizePersonHealth(sp);
+        const flags = [
+          spHealth.isSick ? `مريض: ${spHealth.illnessName || 'غير محدد'}` : 'سليم',
+          sp.is_pregnant ? 'حامل' : '',
+          sp.is_breastfeeding ? 'مرضعة' : ''
+        ].filter(Boolean).join('، ');
+        return [
+          spouses.length > 1 ? `(${idx + 1})` : '',
+          sp.full_name ? `الاسم: ${sp.full_name}` : '',
+          sp.national_id ? `الهوية: ${toEnDigits(sp.national_id)}` : '',
+          sp.dob ? `الميلاد: ${toEnDigits(sp.dob)}` : '',
+          flags ? `الحالة: ${flags}` : ''
+        ].filter(Boolean).join(' - ');
+      }).join(' | ');
       const reqTypeLabel = (r.requestType || r.request_type) === 'update' ? 'تعديل' : 'جديد';
-      const healthFull = [r.healthStatus, r.healthDetails].filter(Boolean).join(' - ');
-      const values = { ...r, requestType: reqTypeLabel, spouse: spouseStr, familyMembers: membersStr, healthStatus: healthFull };
+      const health = normalizePersonHealth(r);
+      const maternity = r.gender === 'أنثى' ? [r.isPregnant ? 'حامل' : '', r.isBreastfeeding ? 'مرضعة' : ''].filter(Boolean).join('، ') : '';
+      const healthFull = [health.healthStatus, maternity].filter(Boolean).join(' | ');
+      const values = { ...r, altPhone: r.altPhone || r.whatsapp || '', requestType: reqTypeLabel, spouse: spouseStr, familyMembers: membersStr, healthStatus: healthFull };
       return citizenSpreadsheetColumns.map(([key]) => {
         const text = toEnDigits(values[key] ?? '');
         return key === 'familyCount' && /^\d{1,9}$/.test(text) ? Number(text) : text;
@@ -44,7 +55,7 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
     });
     const xlsx = window.XLSX;
     const sheet = xlsx.utils.aoa_to_sheet([headers, ...rows]);
-    sheet['!cols'] = [16,32,14,17,17,16,21,55,18,65,40,32,42,26].map(wch => ({ wch }));
+    sheet['!cols'] = [16,32,10,14,17,17,16,21,65,18,65,40,36,42,26].map(wch => ({ wch }));
     sheet['!autofilter'] = { ref: sheet['!ref'] };
     const book = xlsx.utils.book_new();
     book.Workbook = { Views: [{ RTL: true }] };
@@ -110,7 +121,7 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
       });
       const now = new Date().toISOString();
       records.set(data.nationalId, {
-        ...data, managerId, status: 'pending', requestType: data.requestType === 'تعديل' ? 'update' : 'new',
+        ...data, whatsapp: data.altPhone || '', managerId, status: 'pending', requestType: data.requestType === 'تعديل' ? 'update' : 'new',
         dob: citizenImportDate(data.dob),
         spouseName: spouse('الاسم:'),
         spouseNationalId: spouse('الهوية:'),
@@ -330,11 +341,17 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
     { key: 'dob', label: 'تاريخ الميلاد', aliases: ['تاريخ الميلاد', 'الميلاد', 'تاريخ الولاده', 'تولد', 'dob', 'birth', 'birthdate'] },
     { key: 'maritalStatus', label: 'الحالة الاجتماعية', aliases: ['الحاله الاجتماعيه', 'الوضع الاجتماعي', 'اجتماعيه', 'marital'] },
     { key: 'familyCount', label: 'عدد أفراد الأسرة', aliases: ['عدد افراد الاسره', 'افراد الاسره', 'عدد الافراد', 'حجم الاسره', 'الاسره', 'الافراد', 'family', 'members'] },
-    { key: 'education', label: 'المستوى التعليمي', aliases: ['المستوى التعليمي', 'التعليم', 'المؤهل', 'الشهاده', 'التخصص', 'education'] },
-    { key: 'address', label: 'العنوان / السكن', aliases: ['العنوان بالتفصيل', 'العنوان', 'مكان السكن', 'السكن', 'المنطقه', 'الحي', 'عنوان', 'address'] },
-    { key: 'healthStatus', label: 'الوضع الصحي', aliases: ['الوضع الصحي', 'الحاله الصحيه', 'الصحه', 'المرض', 'صحي', 'health'] },
+    { key: 'educationLevel', label: 'المستوى التعليمي', aliases: ['المستوى التعليمي', 'التعليم', 'المؤهل', 'الشهاده', 'التخصص', 'education'] },
+    { key: 'address', label: 'العنوان / السكن', aliases: ['العنوان بالتفصيل', 'العنوان', 'مكان السكن', 'السكن', 'الحي', 'عنوان', 'address'] },
+    { key: 'healthStatus', label: 'الوضع الصحي', aliases: ['الوضع الصحي', 'الحاله الصحيه', 'الصحه', 'صحي', 'health'] },
     { key: 'notes', label: 'ملاحظات', aliases: ['ملاحظات', 'ملاحظه', 'notes', 'note'] },
-    { key: 'customAidDesc', label: 'تفاصيل المساعدة (اختياري)', aliases: ['تفاصيل المساعده', 'وصف المساعده', 'نوع المساعده', 'المساعده', 'aid'] }
+    { key:'gender', label:'الجنس', aliases:['النوع','gender','sex'] },
+    { key:'educationStatus', label:'الحالة التعليمية', aliases:['حالة التعليم','education status','education_status'] },
+    { key:'illnessName', label:'اسم المرض', aliases:['illness','disease'] },
+    { key:'altPhone', label:'الهاتف البديل', aliases:['رقم الهاتف البديل','الجوال البديل','هاتف 2','جوال بديل','alt phone','secondary phone','whatsapp'] },
+    { key:'region', label:'المنطقة', aliases:['منطقة','القطاع','area','district','zone'] },
+    { key:'spouses', label:'الأزواج JSON', aliases:['بيانات الزوجات','بيانات الزوج','الزوجات'] },
+    { key:'familyMembers', label:'التابعون JSON', aliases:['الأبناء','التابعون','family_members'] }
   ];
 
   function colIdxToLetter(idx) {
@@ -347,100 +364,152 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
     return s;
   }
 
-  function autoDetectColumnMapping(rawRows) {
-    if (!Array.isArray(rawRows) || rawRows.length === 0) return null;
-    const firstRow = rawRows[0].map(c => String(c ?? '').trim());
-    const normHeaders = firstRow.map(normAr);
-    const allAliases = IMPORT_FIELD_DEFS.flatMap(f => f.aliases);
-    const looksLikeHeader = normHeaders.some(nh => nh && allAliases.some(al => nh === al || nh.includes(al)));
-
-    const dataRows = looksLikeHeader ? rawRows.slice(1) : rawRows;
-    const cleanDataRows = dataRows.filter(cols => Array.isArray(cols) && cols.some(c => String(c ?? '').trim() !== ''));
-    const maxCols = Math.max(firstRow.length, ...cleanDataRows.map(r => r.length), 0);
-    const headers = Array.from({ length: maxCols }, (_, i) => (looksLikeHeader && firstRow[i]) ? firstRow[i] : `عمود ${colIdxToLetter(i)}`);
-
-    const mapping = {};
-    const usedCols = new Set();
-    if (looksLikeHeader) {
-      IMPORT_FIELD_DEFS.forEach(def => {
-        let bestCol = -1, bestScore = 0;
-        normHeaders.forEach((nh, cIdx) => {
-          if (!nh || usedCols.has(cIdx)) return;
-          def.aliases.forEach(al => {
-            if (nh === al && 100 + al.length > bestScore) { bestScore = 100 + al.length; bestCol = cIdx; }
-            else if (nh.includes(al) && 50 + al.length > bestScore) { bestScore = 50 + al.length; bestCol = cIdx; }
-          });
-        });
-        mapping[def.key] = bestCol;
-        if (bestCol >= 0) usedCols.add(bestCol);
-      });
-    } else {
-      IMPORT_FIELD_DEFS.forEach((def, idx) => { mapping[def.key] = idx < maxCols ? idx : -1; });
+  const review = window.__tamkeenModules.bulkReview(shared,citizenImportDate);
+  const headerKey = value => normAr(value).replace(/[\s_*()\-/]+/g,'');
+  function autoDetectColumnMapping(rows) {
+    if (!rows?.length) return null;
+    const fields = IMPORT_FIELD_DEFS;
+    const mapping = Object.fromEntries(fields.map(f => [f.key,-1]));
+    const names = rows[0].map(headerKey);
+    // Reserve exact aliases first so the alternate phone cannot take the primary phone column.
+    for (const def of fields) {
+      const aliases = [def.key,def.label,...def.aliases].map(headerKey);
+      mapping[def.key] = names.findIndex((value,i) => value && aliases.includes(value) && !Object.values(mapping).includes(i));
     }
-    return { headers, dataRows: cleanDataRows, mapping };
+    const hasHeader = Object.values(mapping).some(i => i >= 0);
+    if (hasHeader) {
+      for (const def of fields) {
+        if (mapping[def.key] >= 0) continue;
+        const aliases = [def.label,...def.aliases].map(headerKey).filter(x => x.length >= 4);
+        mapping[def.key] = names.findIndex((value,i) => !Object.values(mapping).includes(i) &&
+          aliases.some(alias => value.includes(alias)));
+      }
+    }
+    const width = rows.reduce((n,r) => Math.max(n,r.length),0);
+    if (!hasHeader) {
+      fields.forEach((f,i) => { if (i < width) mapping[f.key] = i; });
+    }
+    const headers = Array.from({length:width},(_,i) => (hasHeader && rows[0][i]) || 'عمود ' + colIdxToLetter(i));
+    const dataRows = rows.map((cols,i) => ({cols,line:i+1})).filter(({cols,line}) =>
+      !(hasHeader && line === 1) && cols.some(v => String(v ?? '').trim()));
+    return {fields,mapping,headers,dataRows};
   }
 
-  function buildParsedRowsFromMapping(ctx) {
-    const { dataRows, mapping } = ctx;
-    const parsed = [];
-    const existingBenIds = new Set(state.beneficiaries.map(b => b.nationalId));
-    const existingNeedyIds = ctx.filterNewOnly ? new Set(state.needyFamilies.map(n => n.nationalId)) : null;
-    dataRows.forEach(cols => {
-      const getVal = (key) => {
-        const cIdx = mapping[key];
-        return (cIdx >= 0 && cIdx < cols.length) ? String(cols[cIdx] ?? '').trim() : '';
-      };
-      const rawId = toEnDigits(getVal('nationalId')).replace(/[^\d]/g, '');
-      if (!rawId || rawId.length < 5) return;
-      const famStr = toEnDigits(getVal('familyCount')).trim();
-      const famNum = famStr ? parseInt(famStr, 10) : null;
-      if (ctx.filterNewOnly && (existingBenIds.has(rawId) || existingNeedyIds.has(rawId))) return;
-      parsed.push({
-        nationalId: rawId, fullName: getVal('fullName'), phone: toEnDigits(getVal('phone')),
-        dob: toEnDigits(getVal('dob')), maritalStatus: getVal('maritalStatus'),
-        familyCount: (famNum && famNum > 0) ? famNum : null, education: getVal('education'),
-        address: getVal('address'), healthStatus: getVal('healthStatus'), notes: getVal('notes'),
-        customAidDesc: getVal('customAidDesc'), isExisting: existingBenIds.has(rawId)
-      });
-    });
-    return parsed;
+  function decisions(ctx) {
+    const active = ctx.items.filter(i => i.action !== 'skip');
+    const added = active.filter(i => i.action === 'add').length;
+    const updated = active.filter(i => i.action === 'update').length;
+    const skipped = ctx.items.length - active.length;
+    const summary = 'إضافة ' + added + ' · تحديث ' + updated + ' · تجاوز ' + skipped;
+    return { active,summary };
+  }
+
+  function updateSummary(ctx) {
+    const {active,summary} = decisions(ctx);
+    document.getElementById('bulkDecisionSummary').textContent = summary;
+    document.getElementById('confirmExcelMappingBtn').disabled = !active.length || !!ctx.saving;
   }
 
   function renderExcelMappingPreview() {
     const ctx = state.excelMappingContext;
     if (!ctx) return;
-    const parsed = buildParsedRowsFromMapping(ctx);
-    document.getElementById('mapTotalRowsCount').textContent = toEnDigits(String(parsed.length));
-    const previewFields = IMPORT_FIELD_DEFS.filter(f => ctx.mapping[f.key] >= 0);
-    const headEl = document.getElementById('excelMappingPreviewHead');
-    const bodyEl = document.getElementById('excelMappingPreviewBody');
-    if (previewFields.length === 0) {
-      headEl.innerHTML = '';
-      bodyEl.innerHTML = '<tr><td class="p-3 text-center text-slate-400">يرجى مطابقة عمود واحد على الأقل لعرض المعاينة.</td></tr>';
+    if (ctx.target === 'picker') return renderRecipientPreview(ctx);
+    const box = document.getElementById('bulkExcelPreview');
+    const mapped = ctx.fields.filter(f => ctx.mapping[f.key] >= 0);
+    const indexes = mapped.map(f => ctx.mapping[f.key]);
+    document.getElementById('mapTotalRowsCount').textContent = ctx.dataRows.length;
+    if (ctx.mapping.nationalId < 0 || new Set(indexes).size !== indexes.length) {
+      ctx.items = [];
+      box.textContent = 'حدّد عمود الهوية واستخدم كل عمود مرة واحدة فقط.';
+      document.getElementById('confirmExcelMappingBtn').disabled = true;
       return;
     }
-    headEl.innerHTML = '<tr>' + previewFields.map(f => `<th class="p-2 whitespace-nowrap">${escapeHtml(f.label)}</th>`).join('') + '</tr>';
-    if (parsed.length === 0) {
-      bodyEl.innerHTML = `<tr><td colspan="${previewFields.length}" class="p-3 text-center text-slate-400">لا توجد صفوف صالحة تحتوي على رقم هوية مطابق.</td></tr>`;
-      return;
+    ctx.inputs = ctx.dataRows.map(({cols,line}) => {
+      const raw = {};
+      for (const f of mapped) {
+        const value = String(cols[ctx.mapping[f.key]] ?? '').trim();
+        if (value) raw[f.key] = value;
+      }
+      return {raw,line};
+    });
+    ctx.items = review.classify(ctx.inputs);
+    ctx.items.forEach((item,index) => {
+      item.index = index;
+    });
+    const group = key => ctx.items.filter(i => i.kind === key);
+    const exact = group('exact'), fresh = group('new'), similar = group('similar'), errors = group('invalid');
+    const esc = v => escapeHtml(String(v ?? ''));
+    const detail = source => `<dl class="bulk-fields">${mapped.map(f =>
+      `<div><dt>${esc(f.label)}</dt><dd>${esc(source[f.key] || '—')}</dd></div>`).join('')}</dl>`;
+    const compare = item => {
+      const saved = item.previous || item.candidate;
+      const fields = ctx.fields.filter(f => ['nationalId','fullName','phone','region'].includes(f.key) ||
+        (item.raw[f.key] && String(saved[f.key] ?? '') !== item.raw[f.key]));
+      return `<div class="bulk-compare"><b>الحقل</b><b>الملف</b><b>المسجل</b>${fields.map(f =>
+        `<span>${esc(f.label)}</span><span>${esc(item.raw[f.key] || '—')}</span><span>${esc(saved[f.key] || '—')}</span>`).join('')}</div>`;
+    };
+    const action = (item,value,label) => `<label><input type="radio" name="review-${item.index}" data-row="${item.index}" value="${value}" ${item.action === value ? 'checked' : ''}> ${label}</label>`;
+    box.innerHTML = `
+      <div class="flex flex-wrap gap-2">
+        <span class="qm-stat qm-stat-id">مطابق ${exact.length}</span>
+        <span class="qm-stat qm-badge-partial">جديد ${fresh.length}</span>
+        <span class="qm-stat qm-stat-name">للمراجعة ${similar.length}</span>
+        <span class="qm-stat qm-stat-none">مرفوض ${errors.length}</span>
+      </div>
+      <p>الخلايا الفارغة تحفظ القيم السابقة. لا يمكن تغيير رقم الهوية.</p>
+      ${errors.length ? `<details open><summary>أخطاء الصفوف (${errors.length})</summary><div class="bulk-scroll">${errors.map(i =>
+        `<p>صف ${i.line} · ${esc(i.raw.nationalId || 'بلا هوية')}${i.raw.fullName ? ' · ' + esc(i.raw.fullName) : ''} · ${esc(i.error)}</p>`).join('')}</div></details>` : ''}
+      ${exact.length ? `<label class="block"><input type="checkbox" id="bulkUpdateExact"> تحديث جميع الهويات المطابقة</label>
+        <details><summary>عرض المطابقين (${exact.length})</summary><div class="bulk-scroll">${exact.map(item =>
+          `<article><label><input type="checkbox" data-update="${item.index}"> تحديث صف ${item.line}</label>${compare(item)}</article>`).join('')}</div></details>` : ''}
+      <details open><summary>سجلات جديدة · عرض ${Math.min(50,fresh.length)} من ${fresh.length}</summary>
+        <div class="bulk-scroll">${fresh.slice(0,50).map(item => `<article>صف ${item.line}${detail(item.raw)}</article>`).join('')}</div></details>
+      <details open><summary>مراجعة التشابه والتعارض (${similar.length})</summary>
+        <div class="bulk-scroll">${similar.map(item => `<article><b>صف ${item.line} · ${esc(item.reason)}</b>
+          ${compare(item)}<div class="flex gap-3 flex-wrap">${action(item,'skip','تجاهل')}
+          ${!item.previous ? action(item,'add','إضافة كجديد') : item.blockUpdate ? '' : action(item,'update','تحديث الموجود بنفس الهوية')}</div></article>`).join('')}</div></details>
+      <strong class="block p-2 bg-slate-50" id="bulkDecisionSummary" aria-live="polite"></strong>`;
+    updateSummary(ctx);
+  }
+
+  function changeDecision(event) {
+    const ctx = state.excelMappingContext;
+    if (!ctx || ctx.target !== 'bulk' || ctx.saving) return;
+    const el = event.target;
+    if (el.dataset.row != null) {
+      ctx.items[el.dataset.row].action = el.value;
+    } else {
+      const all = document.getElementById('bulkUpdateExact');
+      const boxes = [...document.querySelectorAll('#bulkExcelPreview [data-update]')];
+      for (const check of boxes) {
+        if (el === all) check.checked = all.checked;
+        ctx.items[check.dataset.update].action = check.checked ? 'update' : 'skip';
+      }
+      all.checked = boxes.every(c => c.checked);
+      all.indeterminate = !all.checked && boxes.some(c => c.checked);
     }
-    bodyEl.innerHTML = parsed.slice(0, 3).map(row => '<tr>' + previewFields.map(f => {
-      const val = row[f.key];
-      return `<td class="p-2 whitespace-nowrap ${f.key === 'nationalId' || f.key === 'phone' || f.key === 'dob' || f.key === 'familyCount' ? 'num-en' : ''}">${escapeHtml(val === null || val === undefined || val === '' ? '' : String(val))}</td>`;
-    }).join('') + '</tr>').join('');
+    updateSummary(ctx);
   }
 
   function openExcelMappingModal(rawRows, target) {
-    const detected = autoDetectColumnMapping(rawRows);
+    const picker = target === 'picker';
+    const detected = picker ? recipientColumns(rawRows) : autoDetectColumnMapping(rawRows);
     if (!detected || detected.dataRows.length === 0) {
       showToast('الملف فارغ أو لا يحتوي على صفوف بيانات صالحة', false);
       return;
     }
     mountModal('excelMappingModal');
-    const filterNewOnly = (target === 'picker' && state.pickerTarget === 'needy');
-    state.excelMappingContext = { ...detected, target, filterNewOnly };
+    state.excelMappingContext = picker
+      ? { ...detected, target, selection:state.pickerTempSet, generation:shared.authGeneration }
+      : { ...detected, target, managerId:getActiveManagerId(), generation:shared.authGeneration };
+    document.getElementById('pickerExcelPreview').classList.toggle('hidden', !picker);
+    document.getElementById('bulkExcelPreview').classList.toggle('hidden', picker);
+    document.getElementById('mappingCountLabel').firstChild.nodeValue = picker ? 'صفوف المطابقة فقط ' : 'صفوف الملف ';
+    document.getElementById('confirmExcelMappingBtn').disabled = false;
+    document.getElementById('confirmExcelMappingBtn').textContent = picker ? 'اعتماد التحديد فقط' : 'تأكيد واستيراد البيانات';
     const tbody = document.getElementById('excelMappingTableBody');
-    tbody.innerHTML = IMPORT_FIELD_DEFS.map(def => {
+    const fields = picker ? recipientFields : detected.fields;
+    tbody.innerHTML = fields.map(def => {
       const selectedIdx = detected.mapping[def.key];
       const optionsHtml = ['<option value="-1">-- تجاهل / غير موجود --</option>', ...detected.headers.map((h, i) => `<option value="${i}" ${i === selectedIdx ? 'selected' : ''}>${escapeHtml(h)} (عمود ${colIdxToLetter(i)})</option>`)].join('');
       return `
@@ -453,173 +522,238 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
     openModal('excelMappingModal');
   }
 
-  function rowsArrayToParsedBeneficiaries(rawRows) {
-    const parsed = [];
-    rawRows.forEach((cols, idx) => {
-      if (!Array.isArray(cols) || cols.length === 0) return;
-      const first = toEnDigits(cols[0] ?? '').trim();
-      if (idx === 0 && (first.includes('هوية') || first.includes('الرقم') || first.toLowerCase().includes('id'))) return;
-      const nationalId = first.replace(/[^\d]/g, '');
-      if (!nationalId || nationalId.length < 5) return;
-      parsed.push({
-        nationalId, fullName: String(cols[1] ?? '').trim(), phone: toEnDigits(cols[2] ?? '').trim(),
-        dob: toEnDigits(cols[3] ?? '').trim(), maritalStatus: String(cols[4] ?? '').trim(),
-        familyCount: parseInt(toEnDigits(cols[5] ?? ''), 10) || null, education: String(cols[6] ?? '').trim(),
-        address: String(cols[7] ?? '').trim(), healthStatus: String(cols[8] ?? '').trim(), notes: String(cols[9] ?? '').trim(),
-        customAidDesc: String(cols[10] ?? '').trim(), isExisting: Boolean(registrantInWorkspace(nationalId))
-      });
-    });
-    return parsed;
-  }
+  const matcher = window.__tamkeenModules.pickerMatching(shared);
+  const recipientFields = IMPORT_FIELD_DEFS.slice(0,2).map(field => ({
+    ...field, label:field.label.replace(' *','')
+  }));
 
-  function upsertBeneficiaryFromRow(row) {
-    const managerId = row.managerId || getActiveManagerId();
-    let target = registrantInWorkspace(row.nationalId, managerId);
-    let status = 'unchanged';
-    if (target) {
-      let changed = false;
-      if (row.fullName && !target.fullName) { target.fullName = row.fullName; changed = true; }
-      if (row.phone && target.phone !== row.phone) { target.phone = row.phone; changed = true; }
-      if (row.dob && !target.dob) { target.dob = row.dob; changed = true; }
-      if (row.maritalStatus && !target.maritalStatus) { target.maritalStatus = row.maritalStatus; changed = true; }
-      if (row.familyCount && row.familyCount > 0 && !target.familyCount) { target.familyCount = row.familyCount; changed = true; }
-      if (row.education && !target.education) { target.education = row.education; changed = true; }
-      if (row.address && !target.address) { target.address = row.address; changed = true; }
-      if (row.healthStatus && !target.healthStatus) { target.healthStatus = row.healthStatus; changed = true; }
-      if (row.notes && !target.notes) { target.notes = row.notes; changed = true; }
-      if (changed) target.updatedAt = nowDateTimeEn();
-      status = changed ? 'updated' : 'existing';
-    } else {
-      target = {
-        nationalId: row.nationalId, managerId, fullName: row.fullName || '', phone: row.phone || '',
-        dob: row.dob || '', maritalStatus: row.maritalStatus || '',
-        familyCount: (row.familyCount && row.familyCount > 0) ? row.familyCount : '',
-        education: row.education || '', address: row.address || '', healthStatus: row.healthStatus || '',
-        notes: row.notes || '', isNewlyAdded: true, registrationPending: true,
-        createdAt: nowDateTimeEn(), updatedAt: nowDateTimeEn()
-      };
-      state.beneficiaries.push(target);
-      status = 'added';
+  function recipientColumns(rows) {
+    const dataRows = rows.filter(row => row.some(cell => String(cell ?? '').trim()));
+    if (!dataRows.length) return null;
+    const mapping = { nationalId:-1, fullName:-1 };
+    for (const field of recipientFields) {
+      mapping[field.key] = dataRows[0].findIndex(cell => field.aliases.includes(normAr(cell)));
     }
-    return { target, status };
+    const hasHeader = Object.values(mapping).some(i => i >= 0);
+    const labels = hasHeader ? dataRows.shift() : [];
+    const width = dataRows.reduce((n,row) => Math.max(n,row.length),labels.length);
+    const headers = Array.from({length:width}, (_,i) => labels[i] || 'عمود ' + colIdxToLetter(i));
+    if (!hasHeader) {
+      const sample = dataRows[0];
+      mapping.nationalId = sample.findIndex(v => /^\d{9}$/.test(toEnDigits(v).replace(/[\s-]/g,'')));
+      mapping.fullName = sample.findIndex(v => /\p{L}/u.test(String(v)));
+      if (width === 1 && mapping.nationalId < 0 && mapping.fullName < 0) mapping.nationalId = 0;
+    }
+    return { headers, dataRows, mapping };
   }
 
-  async function applyPickerExcelRows(parsedRows) {
-    if (!parsedRows.length) { showToast('لم يتم العثور على أرقام هوية صالحة', false); return; }
-    const generation = shared.authGeneration;
-    const pickerTarget = state.pickerTarget;
-    let checked;
-    try {
-      const managerId = shared.pickerWorkspace();
-      checked = await filterRegistrantImport(parsedRows.map(row => ({ ...row, managerId })));
-    } catch (error) {
-      if (generation === shared.authGeneration) showToast(error?.message || 'تعذر فحص تكرار أرقام الهوية', false);
+  function renderRecipientPreview(ctx) {
+    const confirm = document.getElementById('confirmExcelMappingBtn');
+    const sameColumn = ctx.mapping.nationalId >= 0 && ctx.mapping.nationalId === ctx.mapping.fullName;
+    confirm.disabled = sameColumn || (ctx.mapping.nationalId < 0 && ctx.mapping.fullName < 0);
+    if (confirm.disabled) {
+      document.getElementById('pickerExcelPreview').textContent = sameColumn
+        ? 'اختر عمودين مختلفين للاسم والهوية.' : 'اختر عمود الاسم أو رقم الهوية للمطابقة.';
       return;
     }
-    if (generation !== shared.authGeneration || pickerTarget !== state.pickerTarget) return;
-    let linked = 0, added = 0;
-    const benPayloads = [];
-    checked.accepted.forEach(row => {
-      const { target, status } = upsertBeneficiaryFromRow(row);
-      if (status === 'added') added++; else linked++;
-      if (status === 'added' || status === 'updated') benPayloads.push({ ...target });
-      state.pickerTempSet.add(row.nationalId);
+    const entries = ctx.dataRows
+      .map((row,index) => {
+        const id = String(row[ctx.mapping.nationalId] ?? '').trim();
+        const name = String(row[ctx.mapping.fullName] ?? '').trim();
+        return { id, name, raw:'سطر ' + (index+1) + ' · ' + [name,id].filter(Boolean).join(' — ') };
+      })
+      .filter(e => e.id || e.name);
+    const results = matcher.match(entries, shared.pickerPool(), 5);
+    document.getElementById('mapTotalRowsCount').textContent = entries.length;
+    ctx.allowed = new Set();
+    const exactItems = [];
+    const reviewItems = [];
+    const unmatchedItems = [];
+    const seenExactIds = new Set();
+    let duplicateCount = 0;
+
+    for (const result of results) {
+      if (result.type === 'exact' && result.matches.length) {
+        const id = toEnDigits(String(result.matches[0].person.nationalId || '')).trim();
+        if (seenExactIds.has(id)) {
+          duplicateCount++;
+          unmatchedItems.push({ ...result, isDuplicate: true, duplicateLabel: `${result.matches[0].person.fullName} (${id})` });
+        } else {
+          seenExactIds.add(id);
+          exactItems.push(result);
+        }
+      } else if (result.matches.length) {
+        reviewItems.push(result);
+      } else {
+        unmatchedItems.push(result);
+      }
+    }
+
+    ctx.previewCounts = {
+      exact: exactItems.length,
+      review: reviewItems.length,
+      unmatched: unmatchedItems.filter(i => !i.isDuplicate).length,
+      duplicate: duplicateCount
+    };
+
+    const summaryBar = `<div class="flex flex-wrap items-center gap-1.5 mb-2">
+      <span class="picker-badge-exact">تطابق تام: <span class="num-en mr-1">${exactItems.length}</span></span>
+      ${reviewItems.length ? `<span class="picker-badge-fuzzy">للمراجعة: <span class="num-en mr-1">${reviewItems.length}</span></span>` : ''}
+      ${ctx.previewCounts.unmatched ? `<span class="picker-alert-chip picker-alert-chip-unmatched">غير مطابق/ناقص: <span class="num-en">${ctx.previewCounts.unmatched}</span></span>` : ''}
+      ${duplicateCount ? `<span class="picker-alert-chip picker-alert-chip-duplicate">مكرر بالملف: <span class="num-en">${duplicateCount}</span></span>` : ''}
+    </div>`;
+
+    const sections = [
+      ['تطابق تام — محدد تلقائياً', exactItems, 'picker-group-exact', 'exact'],
+      ['تطابق مشابه — للمراجعة اليدوية', reviewItems, 'picker-group-fuzzy', 'fuzzy'],
+      ['غير مطابق أو ناقص أو مكرر (تم التخطي)', unmatchedItems, '', 'none']
+    ];
+    const preview = document.getElementById('pickerExcelPreview');
+    preview.innerHTML = '<p class="text-slate-600 mb-2">للاختيار من المسجلين فقط. لن تُضاف أو تُعدّل أي سجلات. راجع الهوية قبل اعتماد التشابه.</p>' +
+      summaryBar +
+      sections.filter(([,items]) => items.length > 0).map(([label,items,headerCls,kind]) => {
+        const rows = items.map(result => {
+          if (result.isDuplicate) {
+            return `<div class="p-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>${escapeHtml(result.raw)}</span>
+              <span class="picker-alert-chip picker-alert-chip-duplicate">مكرر · ${escapeHtml(result.duplicateLabel)}</span>
+            </div>`;
+          }
+          const options = result.matches.map(({person,score,reason}) => {
+            const id = toEnDigits(String(person.nationalId || '')).trim();
+            ctx.allowed.add(id);
+            const checked = kind === 'exact' && !shared.isPickerExcluded(id);
+            const pct = Math.min(99, Math.round(score * 100));
+            const badge = kind === 'exact'
+              ? '<span class="picker-badge-exact">تطابق تام</span>'
+              : `<span class="picker-badge-fuzzy">تشابه <span class="num-en mr-0.5">${pct}%</span></span>`;
+            return `<label class="flex items-center gap-2 p-2 cursor-pointer ${kind === 'exact' ? 'picker-row-exact' : 'picker-row-fuzzy'}">
+              <input type="checkbox" data-recipient-id="${escapeHtml(id)}" ${checked ? 'checked' : ''}>
+              <span><span class="font-bold">${escapeHtml(person.fullName)}</span> ${badge} · <span class="num-en">${escapeHtml(id)}</span> · <span class="num-en">${escapeHtml(person.phone || '')}</span>
+              <small class="block picker-match-hint">${escapeHtml(reason)} · ${Math.round(score*100)}%</small></span></label>`;
+          }).join('');
+          const unmatchedTag = kind === 'none'
+            ? `<span class="picker-alert-chip ${result.type === 'incomplete' ? 'picker-alert-chip-incomplete' : 'picker-alert-chip-unmatched'}">${result.type === 'incomplete' ? 'ناقص' : 'غير مطابق'}</span>`
+            : '';
+          return `<div class="p-2 border-b border-slate-200">${escapeHtml(result.raw)} ${unmatchedTag}${options}</div>`;
+        }).join('');
+        return `<section class="mb-2 border border-slate-200 rounded-xl overflow-hidden"><h4 class="p-2 font-bold ${headerCls ? headerCls : 'bg-slate-50 text-slate-700'}">${label} (<span class="num-en">${items.length}</span>)</h4>${rows}</section>`;
+      }).join('');
+  }
+
+  function confirmRecipientSelection(ctx) {
+    if (state.role !== 'admin' || ctx.selection !== state.pickerTempSet ||
+        ctx.generation !== shared.authGeneration || document.getElementById('namesPickerModal').classList.contains('hidden')) return;
+    const eligible = new Set(shared.pickerPool().map(person => toEnDigits(String(person.nationalId || '')).trim()));
+    const ids = new Set();
+    document.querySelectorAll('#pickerExcelPreview [data-recipient-id]:checked').forEach(box => {
+      const id = toEnDigits(String(box.dataset.recipientId || '')).trim();
+      if (ctx.allowed.has(id) && eligible.has(id)) ids.add(id);
     });
-    persistAll();
-    if (benPayloads.length) batchUpsertToCloud('beneficiaries', benPayloads, 'national_id');
+    if (!ids.size) return showToast('اختر اسماً مسجلاً ومؤهلاً من نتائج المطابقة', false);
+    ids.forEach(id => shared.selectRecipient(id,true));
+    const skippedUnmatched = ctx.previewCounts?.unmatched || 0;
+    const skippedDuplicate = ctx.previewCounts?.duplicate || 0;
+    state.excelMappingContext = null;
+    closeModal('excelMappingModal');
+    document.getElementById('pickerSearchInput').value = '';
     shared.renderPickerTable();
-    renderBeneficiaries();
-    renderDashboard();
-    document.getElementById('pickerImportStatus').textContent = `تم ربط ${linked} موجود مسبقاً وإضافة ${added} جديد للقاعدة.`;
-    if (checked.conflict) showToast(registrationConflictMessage(checked.conflict), false);
-    else showToast(`تم جلب ${linked} و إضافة ${added} اسم جديد`);
-  }
-
-  function setImportMode(mode) {
-    state.bulkImportMode = mode;
-    const tabAid = document.getElementById('importTabAid'), tabBen = document.getElementById('importTabBen'), box = document.getElementById('bulkAidConfigBox');
-    if (mode === 'aid_sheet') { tabAid.className = 'app-btn-sm flex-1 btn-active-emerald'; tabBen.className = 'app-btn-sm flex-1 border border-transparent text-slate-600'; box.classList.remove('hidden'); }
-    else { tabBen.className = 'app-btn-sm flex-1 btn-active-emerald'; tabAid.className = 'app-btn-sm flex-1 border border-transparent text-slate-600'; box.classList.add('hidden'); }
-    parseBulkInput();
-  }
-
-  function renderBulkPreview(rows) {
-    state.parsedBulkRows = rows;
-    shared.listPages.delete(document.getElementById('bulkPreviewPaginationBar'));
-    const previewSec = document.getElementById('bulkPreviewSection'), confirmBtn = document.getElementById('bulkConfirmBtn');
-    if (!rows.length) { previewSec.classList.add('hidden'); confirmBtn.disabled = true; return; }
-    previewSec.classList.remove('hidden'); confirmBtn.disabled = false;
-    document.getElementById('bulkStatsBadge').textContent = `تم تمييز ${rows.length} صف`;
-    renderPagedMarkup('bulkPreviewPaginationBar', document.getElementById('bulkPreviewTableBody'), rows, page => page.map(r => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-2 font-extrabold num-en">${escapeHtml(r.nationalId)}</td>
-        <td class="p-2 font-semibold text-slate-800">${escapeHtml(r.fullName || '-')}</td>
-        <td class="p-2 num-en">${escapeHtml(r.phone || '-')}</td>
-        <td class="p-2 num-en">${escapeHtml(readFamilyCount(r) ?? '-')}</td>
-        <td class="p-2">${escapeHtml(r.healthStatus || '-')}</td>
-        <td class="p-2">${r.isExisting ? '<span class="bg-sky-100 text-sky-800 px-2 py-0.5 rounded font-bold">موجود (تحديث)</span>' : '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">جديد (إضافة)</span>'}</td>
-      </tr>`).join(''));
+    const parts = [`تم اعتماد ${toEnDigits(String(ids.size))} من المسجلين دون تعديل السجلات`];
+    if (skippedUnmatched > 0) parts.push(`تخطي ${toEnDigits(String(skippedUnmatched))} غير مطابق`);
+    if (skippedDuplicate > 0) parts.push(`منع ${toEnDigits(String(skippedDuplicate))} مكرر`);
+    showToast(parts.join(' · '));
   }
 
   function parseBulkInput() {
-    const textEl = document.getElementById('bulkPasteTextarea');
-    if (!textEl) return;
-    const text = textEl.value.trim();
-    if (!text) { renderBulkPreview([]); return; }
-    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
-    renderBulkPreview(rowsArrayToParsedBeneficiaries(lines.map(l => l.includes('\t') ? splitDelimitedLine(l, '\t') : l.includes(',') ? splitDelimitedLine(l, ',') : l.includes(';') ? splitDelimitedLine(l, ';') : l.trim().split(/\s{2,}/))));
+    document.getElementById('bulkConfirmBtn').disabled = !document.getElementById('bulkPasteTextarea').value.trim();
   }
 
-  async function executeBulkImport() {
-    if (state.role !== 'admin') return;
-    if (!state.parsedBulkRows.length) return;
-    const generation = shared.authGeneration;
-    const rows = state.parsedBulkRows;
-    const confirmButton = document.getElementById('bulkConfirmBtn');
-    if (confirmButton.disabled) return;
-    confirmButton.disabled = true;
-    let checked;
-    try {
-      checked = await filterRegistrantImport(rows.map(row => ({ ...row, managerId: getActiveManagerId() })));
-    } catch (error) {
-      if (generation === shared.authGeneration) showToast(error?.message || 'تعذر فحص تكرار أرقام الهوية', false);
-      return;
-    } finally {
-      if (generation === shared.authGeneration && state.parsedBulkRows === rows) confirmButton.disabled = false;
-    }
-    if (generation !== shared.authGeneration || state.parsedBulkRows !== rows) return;
-    if (!checked.accepted.length) { showToast(registrationConflictMessage(checked.conflict), false); return; }
-    let addedBen = 0, updatedBen = 0, addedAid = 0;
-    const benPayloads = [];
-    const aidPayloads = [];
-    const aidType = document.getElementById('bulkAidType').value || '', defaultDesc = document.getElementById('bulkAidDesc').value.trim(), aidDate = document.getElementById('bulkAidDate').value || '', aidStaff = document.getElementById('bulkAidStaff').value.trim();
-    checked.accepted.forEach((row, i) => {
-      const { target, status } = upsertBeneficiaryFromRow(row);
-      if (status === 'added') addedBen++; if (status === 'updated') updatedBen++;
-      if (status === 'added' || status === 'updated') benPayloads.push({ ...target });
-      if (state.bulkImportMode === 'aid_sheet') {
-        const aidObj = { id: `AID-BULK-${Date.now()}-${i}`, nationalId: target.nationalId, beneficiaryName: target.fullName, beneficiaryPhone: toEnDigits(target.phone || ''), type: aidType, date: aidDate, description: row.customAidDesc || defaultDesc, amount: '', staff: aidStaff, notes: row.notes || '' };
-        state.aidRecords.push(aidObj);
-        aidPayloads.push({ id: aidObj.id, national_id: aidObj.nationalId, beneficiary_name: aidObj.beneficiaryName, type: aidObj.type, date: aidObj.date, aid_name: '', template_id: '', description: aidObj.description, amount: aidObj.amount, staff: aidObj.staff, donor_id: '', notes: aidObj.notes, sheet_imgs: [] });
-        addedAid++;
-      }
+  function reviewPaste() {
+    const text = document.getElementById('bulkPasteTextarea').value;
+    const rows = text.split(/\r?\n/).map(line => {
+      if (line.includes('\t')) return line.split('\t');
+      if (line.includes('|')) return line.split('|');
+      const sep = [';',','].find(char => line.includes(char));
+      return sep ? splitDelimitedLine(line,sep) : line.trim().split(/\s{2,}/);
     });
-    persistAll(); closeModal('bulkImportModal'); renderBeneficiaries(); shared.renderAidView(); renderDashboard(); shared.runAdvancedReport();
-    if (checked.conflict) showToast(registrationConflictMessage(checked.conflict), false);
-    else showToast(`تم الاستيراد: إضافة ${addedBen}، تحديث ${updatedBen}، وتسجيل ${addedAid} مساعدة.`);
-    switchTab(state.bulkImportMode === 'aid_sheet' ? 'aid' : 'beneficiaries');
-    if (benPayloads.length) batchUpsertToCloud('beneficiaries', benPayloads, 'national_id');
-    if (aidPayloads.length) batchUpsertToCloud('aid_records', aidPayloads, 'id');
+    openExcelMappingModal(rows,'bulk');
   }
 
-  function openBulkImportModal(mode) {
+  async function executeBulkImport(ctx) {
+    const current = () => state.role === 'admin' && ctx.generation === shared.authGeneration &&
+      ctx.managerId === getActiveManagerId() && ctx === state.excelMappingContext &&
+      !document.getElementById('excelMappingModal').classList.contains('hidden');
+    if (!current() || ctx.saving) return;
+    const {active,summary} = decisions(ctx);
+    if (!active.length) return;
+    const items = ctx.items;
+    ctx.saving = true;
+    updateSummary(ctx);
+    try {
+      const checked = await filterRegistrantImport(active.map(i => i.data));
+      if (!current() || items !== ctx.items) return;
+      if (checked.accepted.length !== active.length) return showToast(registrationConflictMessage(checked.conflict),false);
+      // Recheck the entire sheet, including overlapping household IDs, before the first write.
+      const fresh = review.classify(ctx.inputs);
+      for (const item of active) {
+        const next = fresh[item.index];
+        const allowed = next.kind !== 'invalid' && !next.blockUpdate &&
+          (item.action === 'add' ? !next.previous : item.action === 'update' && !!next.previous);
+        if (!allowed || next.previous !== item.previous || next.kind !== item.kind ||
+            JSON.stringify(next.data) !== JSON.stringify(item.data)) {
+          renderExcelMappingPreview();
+          return showToast('تغيّرت البيانات. راجع المعاينة المحدثة قبل الحفظ.',false);
+        }
+      }
+      for (const item of active) review.save(item);
+      recordAuditLog('استيراد','المستفيدين','Excel',summary);
+      persistAll();
+      state.excelMappingContext = null;
+      closeModal('excelMappingModal');
+      closeModal('bulkImportModal');
+      shared.listPages.delete(document.getElementById('benPaginationBar'));
+      shared.syncCreatorFilterDropdown();
+      switchTab('beneficiaries');
+      refreshAllViews();
+      showToast('تم الاستيراد · ' + summary);
+    } catch (error) {
+      if (current()) showToast(error.message || 'تعذر الاستيراد',false);
+    } finally {
+      ctx.saving = false;
+      if (current() && ctx.items.length) updateSummary(ctx);
+    }
+  }
+
+  function downloadBeneficiariesTemplate() {
+    shared.adminData.openExportConfirmModal('تأكيد تنزيل نموذج الإكسل', 'سيتم تنزيل ملف نموذج استيراد المستفيدين المعتمد بصيغة Excel (.xlsx). هل تود المتابعة؟', async () => {
+      const example = {nationalId:'100000009',fullName:'مثال محمد علي حسن',phone:'0590000000',
+        dob:'1982-04-15',maritalStatus:'أعزب',familyCount:'1',educationLevel:'ثانوي (توجيهي)',
+        address:'عنوان تجريبي',healthStatus:'سليم',gender:'ذكر',educationStatus:'أنهى الدراسة / متخرج'};
+      const fields = IMPORT_FIELD_DEFS;
+      await shared.adminData.downloadNativeExcel(fields.map(f => f.label),[fields.map(f => example[f.key] || '')],
+        'نموذج_استيراد_المستفيدين','نموذج البيانات');
+      showToast('تم تنزيل نموذج الإكسل المعتمد (.xlsx)');
+    });
+  }
+
+  async function importBeneficiariesExcelFile(file) {
+    if (!file || state.role !== 'admin') return;
+    const generation = shared.authGeneration;
+    try {
+      const rows = await readSpreadsheetFileToRows(file, { dateNF: 'yyyy-mm-dd' });
+      if (generation === shared.authGeneration && state.role === 'admin') {
+        openExcelMappingModal(rows, 'bulk');
+      }
+    } catch {
+      showToast('تعذر قراءة ملف الإكسل', false);
+    }
+  }
+
+  function openBulkImportModal() {
     if (state.role !== 'admin') { showToast('عذراً: استيراد إكسل متاح للمدير فقط', false); return; }
     mountModal('bulkImportModal');
-    setImportMode(mode === 'beneficiaries' ? 'beneficiary_sheet' : 'aid_sheet');
-    const dateEl = document.getElementById('bulkAidDate');
-    if (dateEl && !dateEl.value) dateEl.value = todayISO();
     document.getElementById('bulkPasteTextarea').value = '';
-    document.getElementById('bulkPreviewSection').classList.add('hidden');
+
     document.getElementById('bulkConfirmBtn').disabled = true;
     openModal('bulkImportModal');
   }
@@ -654,10 +788,10 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
     });
 
     const selfRegExcelInput = document.getElementById('selfRegExcelInput');
-    document.getElementById('importSelfRegExcelBtn').addEventListener('click', () => {
+    document.getElementById('importSelfRegExcelBtn')?.addEventListener('click', () => {
       if (shared.canManageCitizenRequests()) selfRegExcelInput.click();
     });
-    selfRegExcelInput.addEventListener('change', () => {
+    selfRegExcelInput?.addEventListener('change', () => {
       const file = selfRegExcelInput.files[0];
       selfRegExcelInput.value = '';
       if (file) void importSelfRegExcel(file);
@@ -690,20 +824,18 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
     registerModalBinder('namesPickerModal', () => {
       document.getElementById('pickerToggleImportBtn')?.addEventListener('click', () => {
         if (state.role !== 'admin') { showToast('عذراً: استيراد إكسل متاح للمدير فقط', false); return; }
-        document.getElementById('pickerImportBox').classList.toggle('hidden');
+        document.getElementById('pickerExcelFileInput').click();
       });
-      document.getElementById('pickerChooseFileBtn')?.addEventListener('click', () => document.getElementById('pickerExcelFileInput').click());
-      document.getElementById('pickerExcelFileInput')?.addEventListener('change', async (e) => {
-        const f = e.target.files[0]; if (!f) return;
-        try { openExcelMappingModal(await readSpreadsheetFileToRows(f), 'picker'); }
-        catch { showToast('تعذر قراءة ملف الإكسل', false); }
+      document.getElementById('pickerExcelFileInput').addEventListener('change', async e => {
+        const file = e.target.files[0];
+        if (!file || state.role !== 'admin') return;
+        const selection = state.pickerTempSet, generation = shared.authGeneration;
+        try {
+          const rows = await readSpreadsheetFileToRows(file);
+          if (generation === shared.authGeneration && selection === state.pickerTempSet &&
+              !document.getElementById('namesPickerModal').classList.contains('hidden')) openExcelMappingModal(rows,'picker');
+        } catch { showToast('تعذر قراءة ملف الإكسل', false); }
         finally { e.target.value = ''; }
-      });
-      document.getElementById('pickerApplyPasteBtn')?.addEventListener('click', () => {
-        const text = document.getElementById('pickerPasteInput').value.trim();
-        if (!text) { showToast('يرجى لصق البيانات أو اختيار ملف أولاً', false); return; }
-        const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
-        applyPickerExcelRows(rowsArrayToParsedBeneficiaries(lines.map(l => l.includes('\t') ? splitDelimitedLine(l, '\t') : l.includes(',') ? splitDelimitedLine(l, ',') : splitDelimitedLine(l, ';'))));
       });
       document.getElementById('pickerExportExcelBtn')?.addEventListener('click', () => {
         const ids = Array.from(state.pickerTempSet);
@@ -720,26 +852,32 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
     });
 
     registerModalBinder('bulkImportModal', () => {
-      document.getElementById('importTabAid')?.addEventListener('click', () => setImportMode('aid_sheet'));
-      document.getElementById('importTabBen')?.addEventListener('click', () => setImportMode('beneficiary_sheet'));
-      document.getElementById('bulkDownloadTemplateBtn')?.addEventListener('click', () => {
-        shared.adminData.openExportConfirmModal('تأكيد تنزيل نموذج الإكسل', 'سيتم تنزيل ملف نموذج استيراد المستفيدين المعتمد بصيغة Excel (.xlsx). هل تود المتابعة؟', async () => {
-          await shared.adminData.downloadNativeExcel(shared.adminData.BENEFICIARY_HEADERS, [['401928374', 'محمد إبراهيم النجار', '0599123456', '1982-04-15', 'متزوج', 6, 'ثانوي', 'حي الزيتون', 'سليم', '']], 'نموذج_استيراد_المستفيدين', 'نموذج البيانات');
-          showToast('تم تنزيل نموذج الإكسل المعتمد (.xlsx)');
-        });
-      });
+      document.getElementById('bulkDownloadTemplateBtn')?.addEventListener('click', downloadBeneficiariesTemplate);
       document.getElementById('bulkChooseFileBtn')?.addEventListener('click', () => document.getElementById('bulkCsvFileInput').click());
       document.getElementById('bulkCsvFileInput')?.addEventListener('change', async (e) => {
         const f = e.target.files[0]; if (!f) return;
-        try { openExcelMappingModal(await readSpreadsheetFileToRows(f), 'bulk'); }
+        const generation = shared.authGeneration;
+        try {
+          const rows = await readSpreadsheetFileToRows(f,{dateNF:'yyyy-mm-dd'});
+          if (generation === shared.authGeneration && state.role === 'admin' &&
+              !document.getElementById('bulkImportModal').classList.contains('hidden')) openExcelMappingModal(rows,'bulk');
+        }
         catch { showToast('تعذر قراءة ملف الإكسل', false); }
         finally { e.target.value = ''; }
       });
       document.getElementById('bulkPasteTextarea')?.addEventListener('input', parseBulkInput);
-      document.getElementById('bulkConfirmBtn')?.addEventListener('click', executeBulkImport);
+      document.getElementById('bulkConfirmBtn')?.addEventListener('click', reviewPaste);
     });
 
     registerModalBinder('excelMappingModal', () => {
+      document.getElementById('bulkExcelPreview').addEventListener('change',changeDecision);
+      document.getElementById('pickerExcelPreview').addEventListener('change', e => {
+        const id = e.target.dataset.recipientId;
+        if (!id) return;
+        for (const box of e.currentTarget.querySelectorAll('[data-recipient-id]')) {
+          if (box.dataset.recipientId === id) box.checked = e.target.checked;
+        }
+      });
       document.getElementById('excelMappingTableBody')?.addEventListener('change', (e) => {
         const sel = e.target.closest('[data-map-field]');
         if (!sel || !state.excelMappingContext) return;
@@ -749,21 +887,11 @@ window.__tamkeenModules.registrantsImport = function createTamkeenRegistrantsImp
       document.getElementById('confirmExcelMappingBtn')?.addEventListener('click', () => {
         const ctx = state.excelMappingContext;
         if (!ctx) return;
-        if (ctx.mapping.nationalId < 0) { showToast('يرجى تحديد عمود «رقم الهوية» على الأقل قبل الاستيراد', false); return; }
-        const parsed = buildParsedRowsFromMapping(ctx);
-        if (!parsed.length) { showToast('لا توجد صفوف صالحة تحتوي على رقم هوية', false); return; }
-        const target = ctx.target;
-        state.excelMappingContext = null;
-        closeModal('excelMappingModal');
-        if (target === 'picker') {
-          applyPickerExcelRows(parsed);
-        } else {
-          renderBulkPreview(parsed);
-          executeBulkImport();
-        }
+        if (ctx.target === 'picker') return confirmRecipientSelection(ctx);
+        if (ctx.target === 'bulk') executeBulkImport(ctx);
       });
     });
   }
 
-  return { openBulkImportModal, bindRegistrantImportEvents };
+  return { openBulkImportModal, downloadBeneficiariesTemplate, importBeneficiariesExcelFile, bindRegistrantImportEvents };
 };

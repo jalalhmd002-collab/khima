@@ -7,6 +7,14 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
   const mounted = new Set();
   const binders = new Map();
 
+  function recordActions(prefix) {
+    return `<div class="record-actions">
+      <button type="button" id="${prefix}MenuPrintBtn" class="app-btn-sm">طباعة</button>
+      <button type="button" id="${prefix}MenuEditBtn" class="app-btn-sm admin-only record-edit">تعديل</button>
+      <button type="button" id="${prefix}MenuDeleteBtn" class="app-btn-sm admin-only record-delete">حذف</button>
+    </div>`;
+  }
+
   const adminModalMarkup = {
         dashboardCampaignCard: `<section id="dashboardCampaignCard" class="hidden no-print bg-white rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-900 shadow-sm" aria-labelledby="dashboardCampaignTitle">
         <form id="campaignLinkForm" class="dashboard-campaign-form">
@@ -211,55 +219,20 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
 
       <form id="aidForm" class="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs text-right min-h-0 flex-1">
         <input type="hidden" id="aidEditId" value="new">
-        <div class="bg-indigo-50/60 p-2.5 rounded-xl border border-indigo-200/80">
-          <label class="app-label text-indigo-900">اسم المساعدة</label>
-          <input type="text" id="aidTemplateQuickSelect" list="aidTemplatesDatalist" placeholder="اختر من الملحقات أو اكتب اسم المساعدة يدوياً..." class="app-input text-xs"><datalist id="aidTemplatesDatalist"></datalist>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="app-label">محتويات المساعدة *</label>
-            <input type="text" id="aidDescription" required placeholder="مثلاً: سلة غذائية رمضانية..." class="app-input">
-          </div>
-          <div>
-            <label class="app-label">اسم الموظف المسلم *</label>
-            <input type="text" id="aidStaff" required placeholder="اسم الباحث" class="app-input">
-          </div>
-        </div>
-        <div>
-          <label class="app-label">الجهة المانحة / المتبرع (اختياري)</label>
-          <input type="text" id="aidDonorId" list="donorsDatalist" placeholder="اختر المانح أو اكتب اسمه يدوياً..." class="app-input">
-          <datalist id="donorsDatalist"></datalist>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label class="app-label">تاريخ التسليم *</label>
-            <input type="hidden" id="aidDate" class="split-date-input" data-required="true" data-year-min="2015" data-year-max="2030">
-          </div>
-          <div>
-            <label class="app-label">نوع المساعدة *</label>
-            <input type="text" id="aidType" list="aidTypesDatalist" required placeholder="اختر أو اكتب نوع المساعدة..." class="app-input"><datalist id="aidTypesDatalist"></datalist>
-          </div>
-          <div>
-            <label class="app-label">عدد المستفيدين</label>
-            <input type="number" lang="en" id="aidBeneficiaryCount" min="0" readonly value="0" class="app-input num-en font-extrabold">
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="app-label">القيمة أو الكمية</label>
-            <input type="text" id="aidAmount" placeholder="مثلاً: 500 شيكل" class="app-input">
-          </div>
-          <div>
-            <label class="app-label">ملاحظات</label>
-            <input type="text" id="aidNotes" placeholder="حالة الاستلام، جهة مانحة..." class="app-input">
-          </div>
+        <div class="operation-pairs">
+          <div><label class="app-label" for="aidTemplateQuickSelect">اسم المساعدة</label><input type="text" id="aidTemplateQuickSelect" list="aidTemplatesDatalist" placeholder="اختر أو اكتب الاسم" class="app-input text-xs"><datalist id="aidTemplatesDatalist"></datalist></div>
+          <div><label class="app-label" for="aidType">نوع المساعدة *</label><input type="text" id="aidType" list="aidTypesDatalist" required placeholder="اختر أو اكتب النوع" class="app-input"><datalist id="aidTypesDatalist"></datalist></div>
+          <div><label class="app-label" for="aidDescription">محتويات المساعدة *</label><input type="text" id="aidDescription" required placeholder="مثلاً سلة غذائية" class="app-input"></div>
+          <div><label class="app-label" for="aidAmount">القيمة أو الكمية</label><input type="text" id="aidAmount" placeholder="مثلاً 500 شيكل" class="app-input"></div>
+          <div><label class="app-label" for="aidStaff">اسم الموظف المسلم *</label><input type="text" id="aidStaff" required placeholder="اسم الباحث" class="app-input"></div>
+          <div><label class="app-label" for="aidDonorId">الجهة المانحة / المتبرع</label><input type="text" id="aidDonorId" list="donorsDatalist" placeholder="اختر أو اكتب الاسم" class="app-input"></div>
+          <div><label class="app-label" for="aidDate">تاريخ التسليم *</label><input type="hidden" id="aidDate" class="split-date-input" data-required="true" data-year-min="2015" data-year-max="2030"></div>
+          <div><label class="app-label" for="aidBeneficiaryCount">عدد المستفيدين</label><input type="text" lang="en" dir="ltr" inputmode="numeric" id="aidBeneficiaryCount" readonly value="0" class="app-input num-en font-extrabold"></div>
+          <div class="span-pair"><label class="app-label" for="aidNotes">ملاحظات</label><input type="text" id="aidNotes" placeholder="ملاحظات إضافية (اختياري)" class="app-input"></div>
         </div>
 
         <!-- Dedicated Names Picker Card Trigger -->
-        <div class="p-3 bg-sky-50/70 border border-sky-200 rounded-xl flex flex-wrap items-center justify-between gap-2">
+        <div class="operation-recipients p-3 bg-sky-50/70 border border-sky-200 rounded-xl flex flex-wrap items-center justify-between gap-2">
           <div>
             <span class="font-bold text-slate-800 block">أسماء المستفيدين من المساعدة</span>
             <span class="text-[11px] text-slate-600">العدد المحدد: <strong id="aidSelectedCountText" class="text-sky-800 font-black num-en">0</strong></span>
@@ -285,31 +258,35 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         </button>
       </div>
 
-      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs text-right min-h-0 flex-1">
-        <div class="bg-sky-50/70 p-3.5 rounded-xl border border-sky-200 space-y-1">
-          <h4 id="aidViewTitle" class="font-black text-sm sm:text-base text-slate-900">-</h4>
-          <p id="aidViewStaffDate" class="text-xs text-sky-900 font-semibold">-</p>
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-right text-xs min-h-0 flex-1">
+        <div class="bg-sky-50/70 p-3.5 rounded-xl border border-sky-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h4 id="aidViewTitle" class="font-black text-base text-slate-900">-</h4>
+            <p id="aidViewStaffDate" class="text-xs text-sky-900 font-semibold mt-0.5">-</p>
+          </div>
+          <span id="aidViewCount" class="text-xs font-extrabold text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-sky-200 num-en shrink-0">0 مستفيد</span>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <div><span class="text-slate-500">إجمالي المستفيدين:</span> <strong id="aidViewCount" class="font-bold num-en text-slate-800">0</strong></div>
-          <div><span class="text-slate-500">النوع والقيمة:</span> <strong id="aidViewTypeAmount" class="font-bold text-slate-800">-</strong></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div><span class="text-slate-500 block">النوع والقيمة:</span> <strong id="aidViewTypeAmount" class="font-bold text-slate-800">-</strong></div>
+          <div><span class="text-slate-500 block">حالة التوثيق:</span> <strong class="font-bold text-slate-800">مُسلَّمة وموثَّقة</strong></div>
         </div>
 
-        <div id="aidViewNotesWrap" class="hidden p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-700">
-          <span class="font-bold text-slate-800">ملاحظات: </span><span id="aidViewNotes">-</span>
+        <div id="aidViewNotesWrap" class="hidden p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900">
+          <span class="font-bold block mb-1">ملاحظات:</span>
+          <p id="aidViewNotes" class="leading-relaxed">-</p>
         </div>
 
-        <div>
-          <h4 class="font-bold text-slate-800 mb-2">المستفيدون الموثق استلامهم:</h4>
+        <section class="space-y-2">
+          <h4 class="text-sm font-bold text-slate-800">المستفيدون الموثق استلامهم</h4>
           <div id="aidViewRecipientsList"></div>
           <nav id="aidRecipientsPaginationBar" class="list-pagination no-print" aria-label="صفحات مستفيدي المساعدة" hidden></nav>
-        </div>
+        </section>
       </div>
 
-      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 no-print flex-wrap">
-        <button type="button" id="aidPrintBtn" class="app-btn bg-white hover:bg-slate-50 text-slate-700 border border-slate-300"><svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg><span>طباعة</span></button>
-        <button type="button" data-close-modal="aidViewModal" class="app-btn bg-slate-200 hover:bg-slate-300 text-slate-800">إغلاق</button>
+      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
+        ${recordActions('aid')}
+        <button type="button" data-close-modal="aidViewModal" class="app-btn bg-slate-200 hover:bg-slate-300 text-slate-700">إغلاق</button>
       </div>
     </div>
   </div>`,
@@ -324,24 +301,17 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
 
       <form id="workshopForm" class="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs text-right min-h-0 flex-1">
         <input type="hidden" id="wsEditId" value="new">
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="app-label">اسم التدريب أو النشاط *</label><input type="text" id="wsTitle" required placeholder="مثلاً: دورة تمكين الحرف اليدوية" class="app-input"></div>
-          <div><label class="app-label">اسم المدرب أو الجهة *</label><input type="text" id="wsTrainer" list="wsTrainersDatalist" required placeholder="أ. أحمد خليل" class="app-input"><datalist id="wsTrainersDatalist"></datalist><datalist id="wsLocationsDatalist"></datalist></div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div><label class="app-label">تاريخ التنفيذ *</label><input type="hidden" id="wsDate" class="split-date-input" data-required="true" data-year-min="2015" data-year-max="2030"></div>
-          <div><label class="app-label">مكان الانعقاد</label><input type="text" id="wsLocation" list="wsLocationsDatalist" placeholder="قاعة الجمعية" class="app-input"></div>
-          <div><label class="app-label">عدد الحضور</label><input type="number" lang="en" id="wsAttendeeCount" min="0" readonly value="0" class="app-input num-en font-extrabold"></div>
-        </div>
-        <div>
-          <label class="app-label">الجهة المانحة / المتبرع (اختياري)</label>
-          <input type="text" id="wsDonorId" list="donorsDatalist" placeholder="اختر المانح أو اكتب اسمه يدوياً..." class="app-input">
+        <div class="operation-pairs">
+          <div><label class="app-label" for="wsTitle">اسم التدريب أو النشاط *</label><input type="text" id="wsTitle" list="wsTitlesDatalist" required placeholder="اسم التدريب" class="app-input"></div>
+          <div><label class="app-label" for="wsTrainer">اسم المدرب أو الجهة *</label><input type="text" id="wsTrainer" list="wsTrainersDatalist" required placeholder="المدرب أو الجهة" class="app-input"></div>
+          <div><label class="app-label" for="wsLocation">مكان الانعقاد</label><input type="text" id="wsLocation" list="wsLocationsDatalist" placeholder="قاعة الجمعية" class="app-input"></div>
+          <div><label class="app-label" for="wsDonorId">الجهة المانحة / المتبرع</label><input type="text" id="wsDonorId" list="donorsDatalist" placeholder="اختر أو اكتب الاسم" class="app-input"></div>
+          <div><label class="app-label" for="wsDate">تاريخ التنفيذ *</label><input type="hidden" id="wsDate" class="split-date-input" data-required="true" data-year-min="2015" data-year-max="2030"></div>
+          <div><label class="app-label" for="wsAttendeeCount">عدد الحضور</label><input type="text" lang="en" dir="ltr" inputmode="numeric" id="wsAttendeeCount" readonly value="0" class="app-input num-en font-extrabold"></div>
         </div>
 
         <!-- Dedicated Names Picker Card Trigger -->
-        <div class="p-3 bg-amber-50/70 border border-amber-200 rounded-xl flex flex-wrap items-center justify-between gap-2">
+        <div class="operation-recipients p-3 bg-amber-50/70 border border-amber-200 rounded-xl flex flex-wrap items-center justify-between gap-2">
           <div>
             <span class="font-bold text-slate-800 block">أسماء المشاركين في التدريب</span>
             <span class="text-[11px] text-slate-600">العدد المحدد: <strong id="wsSelectedCountText" class="text-amber-800 font-black num-en">0</strong></span>
@@ -362,62 +332,53 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
     <div id="namesPickerCard" class="bg-white rounded-2xl shadow-2xl w-full flex flex-col overflow-hidden border border-slate-200 border-t-4 border-t-amber-600 modal-card max-w-2xl max-h-[85vh]">
       <div class="bg-slate-50/95 text-slate-900 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
         <div>
-          <h3 id="pickerModalTitle" class="font-bold text-base">بطاقة اختيار وإدارة الأسماء</h3>
+          <h3 id="pickerModalTitle" class="font-bold text-sm sm:text-base truncate">بطاقة اختيار وإدارة الأسماء</h3>
         </div>
-        <button type="button" data-close-modal="namesPickerModal" class="text-slate-400 hover:text-slate-700 p-1">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div class="admin-only flex items-center gap-1.5">
+            <button type="button" id="pickerExportExcelBtn" class="app-btn-sm bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 whitespace-nowrap" title="تصدير إكسل (.xlsx)"><svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل (.xlsx)</span></button>
+            <button type="button" id="pickerToggleImportBtn" class="admin-only app-btn-sm border border-emerald-500 text-emerald-700 hover:border-emerald-600 shadow-sm whitespace-nowrap" title="استيراد إكسل"><svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>مطابقة إكسل</span></button>
+          </div>
+          <button type="button" data-close-modal="namesPickerModal" class="text-slate-400 hover:text-slate-700 p-1">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
 
-      <div class="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs text-right flex-1 min-h-0">
-        <!-- Toolbar: Search + Excel Import/Export -->
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-          <div class="flex-1 flex items-center gap-2">
-            <input type="text" id="pickerSearchInput" placeholder="ابحث بالاسم أو رقم الهوية أو الهاتف..." class="app-input flex-1">
-            <button type="button" id="pickerSearchBtn" class="app-btn border border-emerald-500 text-emerald-700 shrink-0">بحث</button>
-          </div>
-          <div class="admin-only flex flex-wrap items-center gap-2">
-            <button type="button" id="pickerExportExcelBtn" class="app-btn bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300" title="تصدير إكسل (.xlsx)"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل (.xlsx)</span></button>
-            <button type="button" id="pickerToggleImportBtn" class="admin-only app-btn border border-emerald-500 text-emerald-700 hover:border-emerald-600 shadow-sm" title="استيراد إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>إكسل</span></button>
-          </div>
+      <div class="p-3 sm:p-3.5 overflow-y-auto space-y-2 text-xs text-right flex-1 min-h-0">
+        <!-- Compact Search Row -->
+        <div class="flex items-center gap-1.5">
+          <textarea rows="1" id="pickerSearchInput" aria-label="بحث أو لصق قائمة" placeholder="ابحث أو ألصق أسماء أو هويات أو هواتف…" class="app-input flex-1 min-w-0 min-h-[38px] py-1.5"></textarea>
+          <button type="button" id="pickerClearSearchBtn" class="app-btn-sm hidden shrink-0" aria-label="مسح البحث">مسح</button>
+          <button type="button" id="pickerSearchBtn" class="app-btn-sm border border-emerald-500 text-emerald-700 shrink-0 min-h-[38px] px-3">بحث</button>
         </div>
 
-        <!-- Expandable Excel Import Inside the Names Card -->
-        <div id="pickerImportBox" class="admin-only hidden p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-bold text-slate-700">ارفع ملف (.xlsx / .csv) أو ألصق الأعمدة (حسب بطاقة المستفيد):</span>
-            <div>
-              <input type="file" id="pickerExcelFileInput" accept=".xlsx,.xls,.csv,.txt" class="hidden">
-              <button type="button" id="pickerChooseFileBtn" class="app-btn-sm bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">اختيار ملف إكسل</button>
-            </div>
+        <input type="file" id="pickerExcelFileInput" accept=".xlsx,.xls,.csv,.txt" class="hidden">
+        <p class="text-[11px] text-slate-500 leading-snug">سطر لكل شخص · Shift + Enter لسطر جديد. يُحدّد تطابق الهوية تلقائياً.</p>
+        <div id="pickerBatchSummary" aria-live="polite" class="flex flex-wrap items-center gap-1"></div>
+        <div id="pickerAlerts" class="hidden"></div>
+
+        <!-- Compact Selection Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="pickerSelectAllBtn" class="app-btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">تحديد 0</button>
+            <button type="button" id="pickerSelectEveryBtn" class="app-btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">الكل</button>
+            <button type="button" id="pickerClearAllBtn" class="app-btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">إلغاء</button>
           </div>
-          <textarea id="pickerPasteInput" rows="3" placeholder="رقم الهوية | الاسم الكامل | الهاتف | تاريخ الميلاد | الحالة الاجتماعية | أفراد الأسرة | التعليم | العنوان | الصحة | ملاحظات" class="app-input text-xs"></textarea>
-          <div class="flex items-center justify-between gap-2">
-            <span id="pickerImportStatus" class="text-[11px] text-slate-500">الأسماء الموجودة تُجلب تلقائياً دون تكرار وتُضاف الجديدة للقاعدة.</span>
-            <button type="button" id="pickerApplyPasteBtn" class="app-btn-sm border border-emerald-500 text-emerald-700 hover:border-emerald-600">تطبيق الأسماء</button>
-          </div>
+          <span class="font-bold text-slate-700">المحدد: <strong id="pickerSelectedBadge" class="text-emerald-700 font-black num-en">0</strong></span>
         </div>
 
-        <!-- Select All / Clear + Count -->
-        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
-          <div class="flex items-center gap-2">
-            <button type="button" id="pickerSelectAllBtn" class="app-btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">تحديد الظاهرين</button>
-            <button type="button" id="pickerClearAllBtn" class="app-btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">إلغاء التحديد</button>
-          </div>
-          <span class="font-bold text-slate-700">المحدد حالياً: <strong id="pickerSelectedBadge" class="text-emerald-700 font-black num-en">0</strong></span>
-        </div>
-
-        <!-- Spacious Clear Table of Names & National IDs -->
+        <!-- Compact Table of Names & National IDs -->
         <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
-          <div class="overflow-x-auto max-h-72 overflow-y-auto max-w-full">
+          <div class="overflow-x-auto max-h-64 overflow-y-auto max-w-full">
             <table class="w-full text-right text-xs">
               <thead class="bg-[#f8fafc] text-slate-700 font-bold border-b border-slate-200 sticky top-0 z-20">
                 <tr>
-                  <th class="p-2.5 w-10 text-center">اختيار</th>
-                  <th class="p-2.5">الاسم الكامل</th>
-                  <th class="p-2.5 text-center">رقم الهوية</th>
-                  <th class="p-2.5 text-center">الهاتف</th>
-                  <th class="p-2.5 text-center">الأسرة</th>
+                  <th class="p-2 w-10 text-center">اختيار</th>
+                  <th class="p-2">الاسم الكامل</th>
+                  <th class="p-2 text-center">رقم الهوية</th>
+                  <th class="p-2 text-center">الهاتف</th>
+                  <th class="p-2 text-center">الأسرة</th>
                 </tr>
               </thead>
               <tbody id="pickerTableBody" class="divide-y divide-slate-100"></tbody>
@@ -427,9 +388,21 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         </div>
       </div>
 
-      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between flex-wrap">
-        <button type="button" data-close-modal="namesPickerModal" class="app-btn bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">إلغاء</button>
-        <button type="button" id="pickerConfirmBtn" class="app-btn border border-emerald-500 text-emerald-700 hover:border-emerald-600 shadow-sm">
+      <!-- Compact Alert Banner for Unmatched, Incomplete, or Duplicate Entries -->
+      <div id="pickerMatchAlertBanner" role="alert" class="hidden px-3 py-2 border-t border-amber-200 picker-alert-banner text-xs text-right">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5 text-amber-900 font-bold">
+            <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            <span id="pickerMatchAlertTitle">تنبيه قبل الاعتماد</span>
+          </div>
+          <div id="pickerMatchAlertCounts" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+        </div>
+        <div id="pickerMatchAlertList" class="flex flex-wrap gap-1.5 mt-1 max-h-20 overflow-y-auto"></div>
+      </div>
+
+      <div class="px-3 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+        <button type="button" data-close-modal="namesPickerModal" class="app-btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 min-h-[38px] px-4">إلغاء</button>
+        <button type="button" id="pickerConfirmBtn" class="app-btn-sm border border-emerald-500 text-emerald-700 hover:border-emerald-600 shadow-sm min-h-[38px] px-4 font-bold">
           اعتماد الأسماء المحددة (<span id="pickerConfirmCount" class="num-en">0</span>)
         </button>
       </div>
@@ -444,27 +417,30 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         </button>
       </div>
 
-      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs text-right min-h-0 flex-1">
-        <div class="bg-amber-50/70 p-3.5 rounded-xl border border-amber-200 space-y-1">
-          <h4 id="wsViewTitle" class="font-black text-sm sm:text-base text-slate-900">-</h4>
-          <p id="wsViewDateTrainer" class="text-xs text-amber-900 font-semibold">-</p>
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-right text-xs min-h-0 flex-1">
+        <div class="bg-amber-50/70 p-3.5 rounded-xl border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h4 id="wsViewTitle" class="font-black text-base text-slate-900">-</h4>
+            <p id="wsViewDateTrainer" class="text-xs text-amber-900 font-semibold mt-0.5">-</p>
+          </div>
+          <span id="wsViewCount" class="text-xs font-extrabold text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-amber-200 num-en shrink-0">0 مشارك</span>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <div><span class="text-slate-500">إجمالي الحضور:</span> <strong id="wsViewCount" class="font-bold num-en text-slate-800">0</strong></div>
-          <div><span class="text-slate-500">المكان:</span> <strong id="wsViewLoc" class="font-bold text-slate-800">-</strong></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div><span class="text-slate-500 block">المكان:</span> <strong id="wsViewLoc" class="font-bold text-slate-800">-</strong></div>
+          <div><span class="text-slate-500 block">حالة التوثيق:</span> <strong class="font-bold text-slate-800">موثّق في السجل</strong></div>
         </div>
 
-        <div>
-          <h4 class="font-bold text-slate-800 mb-2">المستفيدون الموثق حضورهم:</h4>
+        <section class="space-y-2">
+          <h4 class="text-sm font-bold text-slate-800">المستفيدون الموثق حضورهم</h4>
           <div id="wsViewAttendeesList"></div>
           <nav id="workshopAttendeesPaginationBar" class="list-pagination no-print" aria-label="صفحات المشاركين في التدريب" hidden></nav>
-        </div>
+        </section>
       </div>
 
-      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 no-print flex-wrap">
-        <button type="button" id="wsPrintBtn" class="app-btn bg-white hover:bg-slate-50 text-slate-700 border border-slate-300"><svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg><span>طباعة</span></button>
-        <button type="button" data-close-modal="workshopViewModal" class="app-btn bg-slate-200 hover:bg-slate-300 text-slate-800">إغلاق</button>
+      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
+        ${recordActions('ws')}
+        <button type="button" data-close-modal="workshopViewModal" class="app-btn bg-slate-200 hover:bg-slate-300 text-slate-700">إغلاق</button>
       </div>
     </div>
   </div>`,
@@ -524,10 +500,9 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         </button>
       </div>
       <div class="p-4 space-y-3 text-xs text-right min-h-0 flex-1 overflow-y-auto">
-        <p class="text-slate-600">سيتم إرسال (<strong id="needyPendingCount" class="text-rose-700 num-en">0</strong>) أسرة إلى شاشة الحالات.</p>
-        <div>
-          <label class="app-label">اختر درجة الصعوبة *</label>
-          <input type="text" id="needySendDifficultySelect" list="difficultyDatalist" placeholder="اختر أو اكتب درجة الصعوبة..." class="app-input">
+        <div class="operation-pairs">
+          <div><label class="app-label" for="needySendDifficultySelect">درجة الصعوبة *</label><input type="text" required id="needySendDifficultySelect" list="difficultyDatalist" placeholder="اختر أو اكتب الدرجة" class="app-input"></div>
+          <div><label class="app-label" for="needyPendingCount">عدد الأسر</label><output id="needyPendingCount" lang="en" dir="ltr" class="app-input num-en">0</output></div>
         </div>
       </div>
       <div class="bg-slate-50 px-4 py-3 border-t border-slate-200 flex items-center justify-end gap-2 flex-wrap">
@@ -584,7 +559,7 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="app-label">نوع المانح</label>
-            <input type="text" id="donorType" class="app-input" placeholder="اكتب نوع المانح...">
+            <input type="text" id="donorType" list="donorTypesDatalist" class="app-input" placeholder="اكتب نوع المانح...">
           </div>
           <div>
             <label class="app-label">رقم الهاتف</label>
@@ -608,40 +583,40 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
     </div>
   </div>`,
         donorViewModal: `<div id="donorViewModal" class="fixed inset-0 z-50 flex items-center justify-center hidden modal-backdrop" data-modal="donorViewModal">
-    <div class="bg-white rounded-2xl shadow-2xl w-full flex flex-col overflow-hidden border border-slate-200 border-t-4 border-t-purple-600 modal-card max-w-2xl max-h-[85vh]">
-      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between no-print">
-        <h3 class="text-base text-slate-900">بطاقة بيانات المانح</h3>
+    <div class="bg-white rounded-2xl shadow-xl w-full flex flex-col overflow-hidden border border-slate-200 border-t-4 border-t-purple-600 modal-card max-w-2xl max-h-[85vh]">
+      <div class="bg-slate-50/90 text-slate-900 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between no-print">
+        <h3 class="font-bold text-base">بطاقة بيانات المانح</h3>
         <button type="button" data-close-modal="donorViewModal" class="text-slate-400 hover:text-slate-700 p-1"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>
-      <div class="p-5 overflow-y-auto space-y-4 text-xs min-h-0 flex-1">
-        <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl border border-purple-200">
-          <div>
-            <h4 id="donorViewName" class="text-base text-slate-900">-</h4>
-            <p id="donorViewTypeDate" class="text-slate-600 mt-0.5 num-en">-</p>
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-right text-xs min-h-0 flex-1">
+        <div class="bg-purple-50/40 p-3.5 rounded-xl border border-purple-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h4 id="donorViewName" class="font-black text-base text-slate-900">-</h4>
+            <p id="donorViewTypeDate" class="text-xs text-purple-800 font-semibold mt-0.5 num-en">-</p>
           </div>
-          <span id="donorViewAmountBadge" class="px-3 py-1 rounded-lg border border-purple-200 text-slate-800 num-en">-</span>
+          <span id="donorViewAmountBadge" class="text-xs font-extrabold text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-purple-200 num-en shrink-0">-</span>
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-3 rounded-xl border border-slate-200">
-          <div class="admin-only"><span class="text-slate-500 block">رقم الهاتف:</span> <span id="donorViewPhone" class="num-en text-slate-800">-</span></div>
-          <div><span class="text-slate-500 block">نوع المانح:</span> <span id="donorViewType" class="text-slate-800">-</span></div>
-          <div><span class="text-slate-500 block">العنوان / المقر:</span> <span id="donorViewAddress" class="text-slate-800">-</span></div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div class="admin-only"><span class="text-slate-500 block">رقم الهاتف:</span> <strong id="donorViewPhone" class="num-en font-bold text-slate-800">-</strong></div>
+          <div><span class="text-slate-500 block">نوع المانح:</span> <strong id="donorViewType" class="font-bold text-slate-800">-</strong></div>
+          <div><span class="text-slate-500 block">العنوان / المقر:</span> <strong id="donorViewAddress" class="font-bold text-slate-800">-</strong></div>
         </div>
-        <div id="donorViewNotesBox" class="hidden p-3 rounded-xl border border-slate-200 text-slate-700">
-          <span class="block text-slate-500 mb-1">ملاحظات:</span>
+        <div id="donorViewNotesBox" class="hidden p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900">
+          <span class="font-bold block mb-1">ملاحظات:</span>
           <p id="donorViewNotes" class="leading-relaxed"></p>
         </div>
 
-        <div class="space-y-2 pt-2">
-          <h4 class="text-slate-800">المساعدات المرتبطة بهذا المانح:</h4>
+        <section class="space-y-2">
+          <h4 class="text-sm font-bold text-slate-800">المساعدات المرتبطة بهذا المانح</h4>
           <div id="donorViewAidsWrap" class="overflow-x-auto rounded-xl border border-slate-200 max-w-full">
             <table class="w-full text-right text-xs">
-              <thead class="text-slate-600 border-b border-slate-200">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
                 <tr>
-                  <th class="p-2.5">التاريخ</th>
-                  <th class="p-2.5">النوع</th>
-                  <th class="p-2.5">اسم / تفاصيل المساعدة</th>
-                  <th class="p-2.5">القيمة / الكمية</th>
-                  <th class="p-2.5">المستفيدون</th>
+                  <th class="px-2 py-1.5 text-xs">التاريخ</th>
+                  <th class="px-2 py-1.5 text-xs">النوع</th>
+                  <th class="px-2 py-1.5 text-xs">اسم / تفاصيل المساعدة</th>
+                  <th class="px-2 py-1.5 text-xs">القيمة / الكمية</th>
+                  <th class="px-2 py-1.5 text-xs">المستفيدون</th>
                 </tr>
               </thead>
               <tbody id="donorViewAidsTableBody" class="divide-y divide-slate-100"></tbody>
@@ -649,29 +624,29 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
           </div>
           <nav id="donorAidPaginationBar" class="list-pagination no-print" aria-label="صفحات مساهمات المانح في المساعدات" hidden></nav>
           <div id="donorViewNoAidsMsg" class="hidden text-center text-slate-400 py-2 text-xs">لا توجد مساعدات مرتبطة بهذا المانح بعد.</div>
-        </div>
-        <div class="space-y-2 pt-2">
-          <h4 class="text-slate-800">التدريب المرتبطة بهذا المانح:</h4>
+        </section>
+        <section class="space-y-2">
+          <h4 class="text-sm font-bold text-slate-800">التدريب المرتبط بهذا المانح</h4>
           <div id="donorViewWsWrap" class="overflow-x-auto rounded-xl border border-slate-200 max-w-full">
             <table class="w-full text-right text-xs">
-              <thead class="text-slate-600 border-b border-slate-200">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
                 <tr>
-                  <th class="p-2.5">التاريخ</th>
-                  <th class="p-2.5">اسم التدريب</th>
-                  <th class="p-2.5">المدرب</th>
-                  <th class="p-2.5">الحضور</th>
+                  <th class="px-2 py-1.5 text-xs">التاريخ</th>
+                  <th class="px-2 py-1.5 text-xs">اسم التدريب</th>
+                  <th class="px-2 py-1.5 text-xs">المدرب</th>
+                  <th class="px-2 py-1.5 text-xs">الحضور</th>
                 </tr>
               </thead>
               <tbody id="donorViewWsTableBody" class="divide-y divide-slate-100"></tbody>
             </table>
           </div>
           <nav id="donorTrainingPaginationBar" class="list-pagination no-print" aria-label="صفحات مساهمات المانح في التدريب" hidden></nav>
-          <div id="donorViewNoWsMsg" class="hidden text-center text-slate-400 py-2 text-xs">لا توجد تدريب مرتبطة بهذا المانح بعد.</div>
-        </div>
+          <div id="donorViewNoWsMsg" class="hidden text-center text-slate-400 py-2 text-xs">لا توجد تدريبات مرتبطة بهذا المانح بعد.</div>
+        </section>
       </div>
-      <div class="p-3.5 border-t border-slate-200 flex items-center justify-between gap-2 no-print flex-wrap">
-        <button type="button" id="donorPrintBtn" class="app-btn border border-slate-300 text-slate-700">طباعة</button>
-        <button type="button" data-close-modal="donorViewModal" class="app-btn border border-slate-300 text-slate-700">إغلاق</button>
+      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
+        ${recordActions('donor')}
+        <button type="button" data-close-modal="donorViewModal" class="app-btn bg-slate-200 hover:bg-slate-300 text-slate-700">إغلاق</button>
       </div>
     </div>
   </div>`,
@@ -694,17 +669,16 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
             <option value="__new__">+ إنشاء برنامج تدريب جديد</option>
           </select>
         </div>
-        <div id="trNomNewWsFields" class="space-y-3">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label class="app-label">اسم التدريب / البرنامج التدريبي *</label><input type="text" id="trNomTitle" placeholder="مثلاً: دورة مهارات مهنية" class="app-input"></div>
-            <div><label class="app-label">اسم المدرب / الجهة *</label><input type="text" id="trNomTrainer" list="wsTrainersDatalist" placeholder="أ. أحمد خليل" class="app-input"></div>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><label class="app-label">تاريخ التنفيذ *</label><input type="hidden" id="trNomDate" class="split-date-input" data-year-min="2015" data-year-max="2030"></div>
-            <div><label class="app-label">مكان الانعقاد</label><input type="text" id="trNomLocation" list="wsLocationsDatalist" placeholder="قاعة الجمعية" class="app-input"></div>
-          </div>
-          <div><label class="app-label">الجهة المانحة / المتبرع (اختياري)</label><input type="text" id="trNomDonorId" list="donorsDatalist" placeholder="اختر المانح أو اكتب اسمه يدوياً..." class="app-input"></div>
+        <fieldset id="trNomNewWsFields" class="min-w-0">
+        <div class="operation-pairs">
+          <div><label class="app-label" for="trNomTitle">اسم التدريب *</label><input type="text" id="trNomTitle" list="wsTitlesDatalist" placeholder="اسم التدريب" class="app-input"></div>
+          <div><label class="app-label" for="trNomTrainer">اسم المدرب أو الجهة *</label><input type="text" id="trNomTrainer" list="wsTrainersDatalist" placeholder="أ. أحمد خليل" class="app-input"></div>
+          <div><label class="app-label" for="trNomDate">تاريخ التنفيذ *</label><input type="hidden" id="trNomDate" class="split-date-input" data-required="true" data-year-min="2015" data-year-max="2030"></div>
+          <div><label class="app-label" for="trNomLocation">مكان الانعقاد</label><input type="text" id="trNomLocation" list="wsLocationsDatalist" placeholder="قاعة الجمعية" class="app-input"></div>
+          <div class="span-pair"><label class="app-label" for="trNomDonorId">الجهة المانحة / المتبرع</label><input type="text" id="trNomDonorId" list="donorsDatalist" placeholder="اختر أو اكتب الاسم" class="app-input"></div>
         </div>
+
+        </fieldset>
         <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
           <button type="button" data-close-modal="trainingNominateModal" class="app-btn border border-slate-300 text-slate-600">إلغاء</button>
           <button type="submit" class="app-btn border border-amber-500 text-amber-700">تأكيد الإرسال للتدريب</button>
@@ -719,7 +693,7 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
     <div class="bg-white rounded-2xl shadow-2xl w-full flex flex-col overflow-hidden border border-slate-200 border-t-4 border-t-emerald-600 modal-card max-w-2xl max-h-[85vh]">
       <div class="bg-slate-50/90 text-slate-900 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
         <div>
-          <h3 class="font-bold text-sm sm:text-base leading-tight">استيراد ملف إكسل / CSV بالجملة</h3>
+          <h3 class="font-bold text-sm sm:text-base leading-tight">استيراد مستفيدين من ملف إكسل أو لصق البيانات</h3>
         </div>
         <button type="button" data-close-modal="bulkImportModal" class="text-slate-400 hover:text-slate-700 p-1">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -727,142 +701,195 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
       </div>
 
       <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs text-right min-h-0 flex-1">
-        <div class="flex items-center gap-2 bg-slate-100 p-1 rounded-xl border border-slate-200">
-          <button type="button" id="importTabAid" class="app-btn-sm flex-1 bg-white text-emerald-800 shadow-sm">كشف توزيع مساعدة</button>
-          <button type="button" id="importTabBen" class="app-btn-sm flex-1 text-slate-600 hover:text-slate-800">كشف مستفيدين فقط</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="file" id="bulkCsvFileInput" accept=".xlsx,.xls,.csv,.txt" class="hidden">
+          <button type="button" id="bulkChooseFileBtn" class="app-btn-sm border border-emerald-500 text-emerald-700">اختيار ملف إكسل</button>
+          <button type="button" id="bulkDownloadTemplateBtn" class="app-btn-sm border border-slate-300 text-slate-700">تنزيل نموذج إكسل</button>
         </div>
-
-        <div id="bulkAidConfigBox" class="p-3 bg-sky-50/80 rounded-xl border border-sky-200 space-y-2">
-          <h4 class="font-bold text-sky-900 text-xs">بيانات المساعدة المراد تسجيلها للأسماء بالكشف:</h4>
-          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <div><label class="app-label">نوع المساعدة:</label><select id="bulkAidType" class="app-input"><option value="عينية">مساعدة عينية</option><option value="مادية">مساعدة مادية</option></select></div>
-            <div><label class="app-label">وصف المساعدة:</label><input type="text" id="bulkAidDesc" value="طرد غذائي متكامل" class="app-input"></div>
-            <div><label class="app-label">تاريخ التوزيع:</label><input type="hidden" id="bulkAidDate" class="split-date-input" data-year-min="2015" data-year-max="2030"></div>
-            <div><label class="app-label">الموظف المسلم:</label><input type="text" id="bulkAidStaff" value="لجنة التوزيع" class="app-input"></div>
-          </div>
+        <div>
+          <label for="bulkPasteTextarea" class="app-label">أو ألصق البيانات هنا</label>
+          <textarea id="bulkPasteTextarea" rows="6" placeholder="انسخ صفوف المستفيدين من إكسل مع عناوين الأعمدة ثم ألصقها هنا.&#10;رقم الهوية، الاسم الكامل، رقم الهاتف، تاريخ الميلاد، الحالة الاجتماعية، عدد أفراد الأسرة، المستوى التعليمي، العنوان، الوضع الصحي، الملاحظات، الجنس، الحالة التعليمية، اسم المرض، الهاتف البديل، المنطقة." class="app-input text-sm"></textarea>
         </div>
-
-        <div class="space-y-1.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <label class="app-label mb-0">ارفع ملف Excel (.xlsx / .xls / .csv) أو ألصق الأعمدة مباشرة:</label>
-            <div class="flex items-center gap-2">
-              <button type="button" id="bulkDownloadTemplateBtn" class="text-emerald-700 hover:underline font-bold text-xs">تنزيل نموذج إكسل</button>
-              <input type="file" id="bulkCsvFileInput" accept=".xlsx,.xls,.csv,.txt" class="hidden">
-              <button type="button" id="bulkChooseFileBtn" class="app-btn-sm bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">اختيار ملف إكسل</button>
-            </div>
-          </div>
-          <textarea id="bulkPasteTextarea" rows="5" placeholder="الترتيب المعتمد (حسب بطاقة المستفيد):&#10;رقم الهوية | الاسم الكامل | رقم الهاتف | تاريخ الميلاد | الحالة الاجتماعية | أفراد الأسرة | المستوى التعليمي | العنوان | الوضع الصحي | ملاحظات" class="app-input text-xs"></textarea>
-        </div>
-
-        <div id="bulkPreviewSection" class="hidden space-y-2">
-          <div class="flex items-center justify-between">
-            <h5 class="font-bold text-slate-800 text-xs">معاينة الصفوف قبل الحفظ (أول <span class="num-en">15</span> صفاً):</h5>
-            <div id="bulkStatsBadge" class="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">جاهز</div>
-          </div>
-          <div class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl overflow-x-auto max-w-full">
-            <table class="w-full text-right text-[11px]">
-              <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
-                <tr><th class="p-2">رقم الهوية</th><th class="p-2">الاسم</th><th class="p-2">الهاتف</th><th class="p-2">أفراد الأسرة</th><th class="p-2">الوضع الصحي</th><th class="p-2">حالة النظام</th></tr>
-              </thead>
-              <tbody id="bulkPreviewTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
-            </table>
-          </div>
-          <nav id="bulkPreviewPaginationBar" class="list-pagination no-print" aria-label="صفحات معاينة الاستيراد" hidden></nav>
-        </div>
-
         <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
           <button type="button" data-close-modal="bulkImportModal" class="app-btn border border-slate-300 text-slate-600 hover:bg-slate-100">إلغاء</button>
-          <button type="button" id="bulkConfirmBtn" disabled class="app-btn border border-emerald-500 text-emerald-700 disabled:border-slate-300 disabled:text-slate-400 disabled:cursor-not-allowed shadow-sm">اعتماد وحفظ الكشف</button>
+          <button type="button" id="bulkConfirmBtn" disabled class="app-btn border border-emerald-500 text-emerald-700 disabled:border-slate-300 disabled:text-slate-400 disabled:cursor-not-allowed shadow-sm">مراجعة الصفوف</button>
         </div>
       </div>
     </div>
   </div>`,
         beneficiaryModal: `<div id="beneficiaryModal" class="fixed inset-0 z-50 flex items-center justify-center hidden modal-backdrop" data-modal="beneficiaryModal">
-    <div class="bg-white rounded-2xl shadow-xl w-full flex flex-col overflow-hidden border border-slate-200 border-t-4 border-t-teal-600 modal-card max-w-lg max-h-[85vh]">
-      <div class="bg-slate-50/90 text-slate-900 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+    <div class="bg-white rounded-2xl shadow-xl w-full flex flex-col overflow-hidden border border-slate-200 border-t-4 border-t-teal-600 modal-card max-w-3xl max-h-[90vh]">
+      <div class="bg-slate-50/90 text-slate-900 px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
         <h3 id="beneficiaryModalTitle" class="font-bold text-base">إضافة مستفيد جديد</h3>
-        <button type="button" data-close-modal="beneficiaryModal" class="text-slate-400 hover:text-slate-700 p-1">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+        <div class="flex items-center gap-2">
+          <input type="file" id="benExcelFileInput" accept=".xlsx,.xls,.csv" class="hidden">
+          <button type="button" id="benOpenBulkImportBtn" class="app-btn-sm border border-teal-600 text-teal-700 whitespace-nowrap">استيراد إكسل</button>
+          <button type="button" id="benDownloadTemplateBtn" class="app-btn-sm border border-slate-300 text-slate-700 whitespace-nowrap">تنزيل نموذج إكسل</button>
+          <button type="button" data-close-modal="beneficiaryModal" class="text-slate-400 hover:text-slate-700 p-1">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
 
-      <form id="beneficiaryForm" class="p-4 sm:p-5 overflow-y-auto space-y-3 text-xs text-right min-h-0 flex-1">
+      <form id="beneficiaryForm" novalidate class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs text-right min-h-0 flex-1">
         <input type="hidden" id="benEditingRequestId" value="">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="app-label">رقم الهوية (أرقام فقط) *</label><input type="text" id="benNationalId" required inputmode="numeric" pattern="[0-9]{5,15}" title="أدخل رقم هوية صحيحاً" placeholder="401234567" class="app-input font-bold num-en"></div>
-          <div><label class="app-label">الاسم الكامل *</label><input type="text" id="benFullName" required placeholder="الاسم الرباعي" class="app-input"></div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="app-label">رقم الهاتف الجوال</label><input type="tel" lang="en" id="benPhone" placeholder="059xxxxxxx" class="app-input num-en"></div>
-          <div><label class="app-label">تاريخ الميلاد</label><input type="hidden" id="benDob" class="split-date-input" data-year-min="1920"></div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="app-label">الحالة الاجتماعية</label><input type="text" id="benMaritalStatus" list="maritalDatalist" placeholder="اختر أو اكتب الحالة الاجتماعية..." class="app-input"><datalist id="maritalDatalist"></datalist></div>
-          <div><label class="app-label">أفراد الأسرة</label><input type="number" lang="en" id="benFamilyCount" min="1" max="30" placeholder="غير محدد" class="app-input num-en"></div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="app-label">العنوان بالتفصيل</label><input type="text" id="benAddress" placeholder="المنطقة، الحي، المعلم..." class="app-input"></div>
+
+        <!-- Section 1: Head of Household -->
+        <div class="selfreg-section-card p-3.5 sm:p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+          <div class="flex items-center gap-2 border-b border-slate-200 pb-2">
+            <span class="w-6 h-6 rounded-lg bg-teal-600 text-white font-bold text-xs flex items-center justify-center num-en">1</span>
+            <h4 class="font-extrabold text-sm text-slate-800">بيانات رب الأسرة</h4>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="app-label">رقم الهوية *</label>
+              <input type="text" id="benNationalId" required inputmode="numeric" maxlength="9" placeholder="9 أرقام" class="app-input font-bold num-en">
+              <span id="benNationalIdHint" class="hidden text-[11px] font-bold mt-1 block"></span>
+            </div>
+            <div>
+              <label class="app-label">الجنس *</label>
+              <div class="selfreg-radio-box flex items-center gap-4 min-h-[42px] px-3 rounded-xl border border-slate-200 bg-white">
+                <label class="inline-flex items-center gap-2 cursor-pointer font-bold">
+                  <input type="radio" name="benGender" value="ذكر" class="w-4 h-4 accent-teal-600" checked>
+                  <span>ذكر</span>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer font-bold">
+                  <input type="radio" name="benGender" value="أنثى" class="w-4 h-4 accent-rose-600">
+                  <span>أنثى</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="head-contact">
           <div>
-            <label class="app-label">الوضع الصحي</label>
-            <input type="text" id="benHealthStatus" list="healthDatalist" placeholder="اختر أو اكتب الوضع الصحي..." class="app-input">
-            <datalist id="healthDatalist"></datalist>
+            <label class="app-label">الاسم الرباعي الكامل *</label>
+            <input type="text" id="benFullName" required placeholder="الاسم الرباعي لرب الأسرة" class="app-input font-semibold">
+          </div>
+            <div>
+              <label class="app-label">تاريخ الميلاد *</label>
+              <input type="hidden" id="benDob" class="split-date-input" data-year-min="1920" data-year-max="2026">
+            </div>
+            <div>
+              <label class="app-label">الجوال *</label>
+              <input type="tel" lang="en" id="benPhone" required inputmode="numeric" maxlength="10" placeholder="059xxxxxxx" class="app-input num-en">
+            </div>
+            <div>
+              <label class="app-label">الهاتف البديل</label>
+              <input type="tel" lang="en" id="benAltPhone" inputmode="numeric" maxlength="10" placeholder="05xxxxxxxx (اختياري)" class="app-input num-en">
+            </div>
+          </div>
+          <div class="head-health">
+            <div class="family-inline-health">
+              <span class="text-[11px] text-slate-500 font-bold">الحالة الصحية:</span>
+              <label class="family-health-pill">
+                <input type="radio" name="benHeadHealth" value="healthy" checked>
+                <span>سليم</span>
+              </label>
+              <label class="family-health-pill">
+                <input type="radio" name="benHeadHealth" value="sick">
+                <span>مريض</span>
+              </label>
+            </div>
+            <div id="benHeadIllnessWrap" class="hidden mt-2">
+              <label class="app-label text-rose-700">اسم المرض / الحالة الصحية *</label>
+              <input type="text" id="benHeadIllnessName" list="illnessDatalist" placeholder="اكتب اسم المرض أو نوع الإعاقة..." class="app-input border-rose-300">
+            </div>
+            <div id="benHeadMaternityWrap" class="hidden mt-2 flex flex-wrap items-center gap-2">
+              <label class="family-maternity-pill">
+                <input type="checkbox" id="benHeadPregnant">
+                <span>حامل</span>
+              </label>
+              <label class="family-maternity-pill">
+                <input type="checkbox" id="benHeadBreastfeeding">
+                <span>مرضعة</span>
+              </label>
+            </div>
+          </div>
+          <div id="benHeadEducation" class="grid grid-cols-2 gap-3"></div>
+          <div>
+            <label class="app-label" for="benRegion">المنطقة</label>
+            <input type="text" id="benRegion" list="benRegions" class="app-input" placeholder="اختر أو اكتب منطقة السكن">
+            <datalist id="benRegions"></datalist>
+          </div>
+          <div>
+            <label class="app-label" for="benAddress">العنوان بالتفصيل *</label>
+            <input type="text" id="benAddress" required placeholder="الحي، الشارع، أقرب معلم..." class="app-input">
           </div>
         </div>
-        <div id="benNeedyDifficultyWrap" class="hidden space-y-2.5">
+
+        <!-- Section 2: Marital Status & Spouses -->
+        <div class="selfreg-section-card p-3.5 sm:p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+          <div class="flex items-center gap-2 border-b border-slate-200 pb-2">
+            <span class="w-6 h-6 rounded-lg bg-sky-600 text-white font-bold text-xs flex items-center justify-center num-en">2</span>
+            <h4 class="font-extrabold text-sm text-slate-800">الحالة الاجتماعية وبيانات الزوجات / الزوج</h4>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="app-label">الحالة الاجتماعية *</label>
+              <select id="benMaritalStatus" required class="app-input">
+                <option value="">-- اختر الحالة الاجتماعية --</option>
+                <option value="متزوج/متزوجة">متزوج/متزوجة</option>
+                <option value="أعزب/عزباء">أعزب/عزباء</option>
+                <option value="أرمل/أرملة">أرمل/أرملة</option>
+                <option value="مطلق/مطلقة">مطلق/مطلقة</option>
+                <option value="مهجور/ة">مهجور/ة</option>
+              </select>
+            </div>
+            <div id="benWifeCountWrap" class="hidden">
+              <label class="app-label">عدد الزوجات *</label>
+              <select id="benWifeCount" class="app-input num-en font-bold">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="benSpousesContainer" class="hidden space-y-3 pt-2 border-t border-slate-200"></div>
+        </div>
+
+        <!-- Section 3: Children / Dependents & Auto Family Count -->
+        <div class="selfreg-section-card p-3.5 sm:p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-amber-600 text-white font-bold text-xs flex items-center justify-center num-en">3</span>
+              <h4 class="font-extrabold text-sm text-slate-800">الأبناء وأفراد الأسرة</h4>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border border-slate-200">
+                <label for="benFamilyCount" class="text-[11px] font-bold text-slate-600 whitespace-nowrap">إجمالي الأفراد (تلقائي):</label>
+                <input type="number" lang="en" id="benFamilyCount" readonly tabindex="-1" class="w-12 text-center font-black num-en text-teal-700 bg-transparent outline-none" value="1">
+              </div>
+              <button type="button" id="benAddMemberBtn" class="app-btn-sm border border-teal-600 text-teal-700 font-bold">+ إضافة ابن / فرد</button>
+            </div>
+          </div>
+          <p id="benFamilyFormulaHint" class="text-[11px] text-slate-500 font-semibold"></p>
+          <div id="benMembersList" class="space-y-2.5"></div>
+          <div id="benNoMembersHint" class="p-3 text-center text-slate-400 rounded-xl border border-dashed border-slate-300 text-xs">لا يوجد أبناء مسجلون حالياً. اضغط «+ إضافة ابن / فرد» عند الحاجة.</div>
+        </div>
+
+        <div class="case-edit-pair">
+          <div id="benNeedyDifficultyWrap" class="hidden space-y-2">
+            <div>
+              <label class="app-label">درجة الصعوبة (الحالات)</label>
+              <input type="text" id="benNeedyDifficultySelect" list="difficultyDatalist" placeholder="اختر أو اكتب درجة الصعوبة..." class="app-input">
+            </div>
+          </div>
           <div>
-            <label class="app-label">درجة الصعوبة (الحالات)</label>
-            <input type="text" id="benNeedyDifficultySelect" list="difficultyDatalist" placeholder="اختر أو اكتب درجة الصعوبة..." class="app-input"><datalist id="difficultyDatalist"></datalist>
+            <label class="app-label">ملاحظات إضافية (اختياري)</label>
+            <textarea id="benNotes" rows="2" placeholder="أي تفاصيل مهمة عن دخل الأسرة أو السكن..." class="app-input"></textarea>
           </div>
         </div>
-        <div><label class="app-label">ملاحظات البحث الاجتماعي والوضع المعيشي</label><textarea id="benNotes" rows="2" placeholder="أي تفاصيل مهمة عن دخل الأسرة، السكن..." class="app-input"></textarea></div>
-        <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
+
+        <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2 sticky bottom-0 bg-white pb-1">
           <button type="button" data-close-modal="beneficiaryModal" class="app-btn border border-slate-300 text-slate-600 hover:bg-slate-100">إلغاء</button>
-          <button type="submit" class="app-btn border border-teal-500 text-teal-700 hover:border-teal-600 shadow-sm">حفظ السجل</button>
+          <button type="submit" class="app-btn border border-teal-600 bg-teal-600 text-white hover:bg-teal-700 shadow-sm font-bold">حفظ السجل</button>
         </div>
       </form>
-    </div>
-  </div>`,
-        selfRegPickerModal: `<div id="selfRegPickerModal" role="dialog" aria-modal="true" aria-labelledby="selfRegPickerTitle" class="fixed inset-0 z-[65] flex hidden modal-backdrop" data-modal="selfRegPickerModal">
-    <div class="bg-white rounded-2xl shadow-xl w-full flex flex-col overflow-hidden border border-slate-200 border-t-4 border-t-teal-600 modal-card max-w-2xl max-h-[85vh]">
-      <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-        <h3 id="selfRegPickerTitle" class="font-bold text-base">اختيار من قاعدة البيانات</h3>
-        <button type="button" data-close-modal="selfRegPickerModal" class="app-btn-sm border border-slate-300 text-slate-700">إغلاق</button>
-      </div>
-      <div class="p-4 space-y-3 min-h-0 overflow-y-auto flex-1">
-        <form id="selfRegPickerSearchForm" class="flex items-center gap-2">
-          <input type="search" id="selfRegPickerSearchInput" aria-label="البحث في قاعدة البيانات" placeholder="ابحث بالاسم أو الهوية أو الهاتف" class="app-input min-w-0 flex-1">
-          <button type="submit" class="app-btn border border-teal-500 text-teal-700 shrink-0">بحث</button>
-        </form>
-        <p id="selfRegPickerStatus" role="status" class="hidden text-xs text-slate-500"></p>
-        <p class="text-xs text-slate-600">الإجمالي: <span id="selfRegPickerTotal" class="num-en font-bold">0</span></p>
-        <div class="max-w-full max-h-[55vh] overflow-auto rounded-xl border border-slate-200">
-          <table class="w-full text-xs text-right">
-            <thead class="sticky top-0 bg-slate-50 text-slate-600">
-              <tr>
-                <th scope="col" class="p-2 text-center">
-                  <label class="inline-flex items-center gap-1 cursor-pointer">
-                    <input type="checkbox" id="selfRegPickerSelectPage" aria-label="تحديد جميع عناصر الصفحة الحالية" title="تحديد أو إلغاء تحديد الصفحة الحالية">
-                    اختيار
-                  </label>
-                </th>
-                <th scope="col" class="p-2">الاسم الكامل</th>
-                <th scope="col" class="p-2">رقم الهوية</th>
-                <th scope="col" class="p-2">الهاتف</th>
-                <th scope="col" class="p-2 text-center">أفراد الأسرة</th>
-              </tr>
-            </thead>
-            <tbody id="selfRegPickerRows" class="divide-y divide-slate-100"></tbody>
-          </table>
-        </div>
-        <nav id="selfRegPickerPaginationBar" class="list-pagination no-print" aria-label="صفحات الاختيار من قاعدة البيانات" hidden></nav>
-      </div>
-      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-        <button type="button" data-close-modal="selfRegPickerModal" class="app-btn border border-slate-300 text-slate-700">إلغاء</button>
-        <div class="flex items-center gap-2 flex-wrap">
-          <button type="button" id="selfRegPickerSelectAll" title="يشمل جميع نتائج البحث في كل الصفحات" class="app-btn border border-slate-300 text-slate-700 disabled:opacity-50" disabled>تحديد الكل</button>
-          <button type="button" id="selfRegPickerConfirmBtn" class="app-btn border border-teal-500 text-teal-700 disabled:opacity-50" disabled>اعتماد الاختيار (<span id="selfRegPickerCount" class="num-en" aria-live="polite">0</span>)</button>
-        </div>
-      </div>
     </div>
   </div>`,
         profileModal: `<div id="profileModal" class="fixed inset-0 z-[65] flex items-center justify-center hidden modal-backdrop" data-modal="profileModal">
@@ -884,9 +911,17 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
           <div><span class="text-slate-500 block">الجوال:</span> <strong id="profPhone" class="num-en font-bold">-</strong></div>
+          <div><span class="text-slate-500 block">الهاتف البديل:</span> <strong id="profAltPhone" class="num-en font-bold">-</strong></div>
           <div><span class="text-slate-500 block">تاريخ الميلاد:</span> <strong id="profDob" class="num-en font-bold">-</strong></div>
-          <div><span class="text-slate-500 block">العمر:</span> <strong id="profAge" class="num-en font-bold">-</strong></div>
           <div><span class="text-slate-500 block">أفراد الأسرة:</span> <strong id="profFamilyCount" class="num-en font-bold">-</strong></div>
+          <div><span class="text-slate-500 block">الجنس:</span> <strong id="profGender" class="font-bold">-</strong></div>
+          <div><span class="text-slate-500 block">العمر:</span> <strong id="profAge" class="num-en font-bold">-</strong></div>
+          <div><span class="text-slate-500 block">الحالة الاجتماعية</span><strong id="profMarital"></strong></div>
+          <div><span class="text-slate-500 block">المنطقة</span><strong id="profRegion"></strong></div>
+          <div class="col-span-2"><span class="text-slate-500 block">العنوان</span><strong id="profAddress"></strong></div>
+          <div id="profDifficultyWrap" class="col-span-2 hidden"><span class="text-slate-500 block">درجة الصعوبة</span><strong id="profDifficulty"></strong></div>
+          <div class="col-span-2"><span class="text-slate-500 block">التعليم:</span> <strong id="profEducation">-</strong></div>
+          <div class="col-span-2"><span class="text-slate-500 block">الحالة الصحية / الأمومة:</span> <strong id="profHealthSummary" class="font-bold">-</strong></div>
         </div>
 
         <div id="profNotesBox" class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900 hidden">
@@ -901,9 +936,7 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
               <thead class="bg-slate-50 text-slate-600">
                 <tr>
                   <th scope="col" class="px-2 py-1.5 text-xs">التاريخ</th>
-                  <th scope="col" class="px-2 py-1.5 text-xs">النوع</th>
-                  <th scope="col" class="px-2 py-1.5 text-xs">المساعدة / الوصف</th>
-                  <th scope="col" class="px-2 py-1.5 text-xs">القيمة</th>
+                  <th scope="col" class="px-2 py-1.5 text-xs">تفاصيل المساعدة</th>
                 </tr>
               </thead>
               <tbody id="profAidHistoryRows" class="divide-y divide-slate-100"></tbody>
@@ -921,7 +954,6 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
                   <th scope="col" class="px-2 py-1.5 text-xs">التاريخ</th>
                   <th scope="col" class="px-2 py-1.5 text-xs">عنوان التدريب</th>
                   <th scope="col" class="px-2 py-1.5 text-xs">المدرّب</th>
-                  <th scope="col" class="px-2 py-1.5 text-xs">المكان</th>
                 </tr>
               </thead>
               <tbody id="profTrainingHistoryRows" class="divide-y divide-slate-100"></tbody>
@@ -933,7 +965,7 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
       </div>
 
       <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
-        <button type="button" id="profPrintBtn" class="app-btn bg-white hover:bg-slate-50 text-slate-700 border border-slate-300"><svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg><span>طباعة</span></button>
+        ${recordActions('prof')}
         <button type="button" id="profOpenDbCardBtn" class="app-btn border border-teal-600 text-teal-700 font-bold">عرض البطاقة</button>
         <button type="button" data-close-modal="profileModal" class="app-btn bg-slate-200 hover:bg-slate-300 text-slate-700">إغلاق</button>
       </div>
@@ -952,7 +984,7 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
 
       <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs text-right flex-1 min-h-0">
         <div class="flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-200 px-3.5 py-2.5 rounded-xl">
-          <span class="text-slate-700">إجمالي الصفوف الجاهزة للاستيراد: <strong id="mapTotalRowsCount" class="text-emerald-800 font-black num-en">0</strong></span>
+          <span id="mappingCountLabel" class="text-slate-700">إجمالي الصفوف الجاهزة للاستيراد: <strong id="mapTotalRowsCount" class="text-emerald-800 font-black num-en">0</strong></span>
           <span class="text-[11px] text-slate-500">يمكنك تعديل مطابقة أي عمود يدوياً أو اختيار «تجاهل / غير موجود»</span>
         </div>
 
@@ -970,15 +1002,8 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
           </div>
         </div>
 
-        <div class="space-y-1.5">
-          <h4 class="font-bold text-slate-800 text-xs">معاينة أول <span class="num-en">3</span> صفوف كما ستُحفظ فعلياً:</h4>
-          <div class="border border-slate-200 rounded-xl overflow-x-auto bg-white max-w-full">
-            <table class="w-full text-right text-[11px]">
-              <thead id="excelMappingPreviewHead" class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200"></thead>
-              <tbody id="excelMappingPreviewBody" class="divide-y divide-slate-100"></tbody>
-            </table>
-          </div>
-        </div>
+        <div id="pickerExcelPreview" class="hidden space-y-3"></div>
+        <div id="bulkExcelPreview" class="space-y-3"></div>
       </div>
 
       <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 flex-wrap">
@@ -999,9 +1024,10 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         </button>
       </div>
       <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs text-right min-h-0 flex-1">
-        <div id="selfRegSpouseBox" class="hidden p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-          <div class="font-bold text-slate-800">بيانات الزوج / الزوجة:</div>
-          <div id="selfRegSpouseDetails" class="text-slate-600 leading-relaxed">-</div>
+        <div id="selfRegHeadDetails" class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-sm"></div>
+        <div id="selfRegSpouseBox" class="hidden p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+          <div id="selfRegSpouseBoxTitle" class="font-bold text-slate-800">بيانات الزوجات / الزوج:</div>
+          <div id="selfRegSpouseDetails" class="text-slate-600 leading-relaxed space-y-2">-</div>
         </div>
         <div id="selfRegFamilyList" class="space-y-2"></div>
         <nav id="familyPaginationBar" class="list-pagination no-print" aria-label="صفحات أفراد الأسرة" hidden></nav>
@@ -1027,7 +1053,7 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         </div>
       </div>
 
-      <form id="selfRegEditForm" class="max-w-5xl mx-auto w-full p-4 sm:p-8 space-y-6 text-right">
+      <form id="selfRegEditForm" novalidate class="max-w-5xl mx-auto w-full p-4 sm:p-8 space-y-6 text-right">
         <input type="hidden" id="selfRegEditId" value="">
 
         <!-- Section 1: Head of Family -->
@@ -1038,43 +1064,92 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="app-label">رقم الهوية (9 أرقام) *</label>
-              <input type="text" id="selfRegEditNationalId" required inputmode="numeric" maxlength="15" pattern="[0-9]{5,15}" class="app-input font-bold num-en text-base">
+              <label class="app-label">رقم الهوية *</label>
+              <input type="text" id="selfRegEditNationalId" required inputmode="numeric" maxlength="9" class="app-input font-bold num-en text-base">
+              <span id="selfRegNationalIdHint" class="hidden text-xs font-bold mt-1 block"></span>
             </div>
             <div>
-              <label class="app-label">الاسم الكامل *</label>
-              <input type="text" id="selfRegEditFullName" required class="app-input text-base font-semibold">
-            </div>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-            <div>
-              <label class="app-label">تاريخ الميلاد</label>
-              <input type="hidden" id="selfRegEditDob" class="split-date-input" data-year-min="1930" data-year-max="2026">
-            </div>
-            <div>
-              <label class="app-label">رقم الهاتف</label>
-              <input type="tel" lang="en" id="selfRegEditPhone" class="app-input num-en text-base">
-            </div>
-            <div>
-              <label class="app-label">رقم الواتساب</label>
-              <div class="flex items-center gap-2">
-                <input type="tel" lang="en" id="selfRegEditWhatsapp" class="app-input num-en text-base flex-1">
-                <a id="selfRegWhatsappLink" href="#" target="_blank" rel="noopener noreferrer" title="مراسلة عبر واتساب" class="hidden app-btn px-3 border border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 shrink-0 text-sm">واتساب</a>
+              <label class="app-label">الجنس *</label>
+              <div class="selfreg-radio-box flex items-center gap-5 min-h-[46px] px-3 rounded-xl border">
+                <label class="inline-flex items-center gap-2 cursor-pointer text-base font-bold">
+                  <input type="radio" name="selfRegGender" value="ذكر" class="w-4 h-4 accent-emerald-600" checked>
+                  <span>ذكر</span>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer text-base font-bold">
+                  <input type="radio" name="selfRegGender" value="أنثى" class="w-4 h-4 accent-rose-600">
+                  <span>أنثى</span>
+                </label>
               </div>
             </div>
           </div>
+
+          <div class="head-contact">
+          <div>
+            <label class="app-label">الاسم الكامل *</label>
+            <input type="text" id="selfRegEditFullName" required class="app-input text-base font-semibold">
+          </div>
+            <div>
+              <label class="app-label">تاريخ الميلاد *</label>
+              <input type="hidden" id="selfRegEditDob" class="split-date-input" data-year-min="1920" data-year-max="2026">
+            </div>
+            <div>
+              <label class="app-label">الجوال *</label>
+              <input type="tel" lang="en" id="selfRegEditPhone" required inputmode="numeric" maxlength="10" placeholder="059xxxxxxx" class="app-input num-en text-base">
+            </div>
+            <div>
+              <label class="app-label">الهاتف البديل</label>
+              <input type="tel" lang="en" id="selfRegEditAltPhone" inputmode="numeric" maxlength="10" placeholder="05xxxxxxxx (اختياري)" class="app-input num-en text-base">
+            </div>
+          </div>
+          <div class="head-health">
+            <div class="family-inline-health">
+              <span class="text-xs text-slate-500 font-bold">الحالة الصحية:</span>
+              <label class="family-health-pill">
+                <input type="radio" name="selfRegHeadHealth" value="healthy" checked>
+                <span>سليم</span>
+              </label>
+              <label class="family-health-pill">
+                <input type="radio" name="selfRegHeadHealth" value="sick">
+                <span>مريض</span>
+              </label>
+            </div>
+            <div id="selfRegHeadIllnessWrap" class="hidden mt-2">
+              <label class="app-label text-rose-700">اسم المرض / الحالة الصحية *</label>
+              <input type="text" id="selfRegHeadIllnessName" list="illnessDatalist" placeholder="اذكر اسم المرض المزمن أو نوع الإعاقة..." class="app-input text-base border-rose-300">
+            </div>
+            <div id="selfRegHeadMaternityWrap" class="hidden mt-2.5 flex flex-wrap items-center gap-2.5">
+              <label class="family-maternity-pill">
+                <input type="checkbox" id="selfRegHeadPregnant">
+                <span>حامل</span>
+              </label>
+              <label class="family-maternity-pill">
+                <input type="checkbox" id="selfRegHeadBreastfeeding">
+                <span>مرضعة</span>
+              </label>
+            </div>
+          </div>
+          <div id="selfRegHeadEducation" class="grid grid-cols-2 gap-3"></div>
+          <div>
+            <label class="app-label" for="selfRegEditRegion">المنطقة</label>
+            <input type="text" id="selfRegEditRegion" list="selfRegEditRegions" class="app-input" placeholder="اختر أو اكتب منطقة السكن">
+            <datalist id="selfRegEditRegions"></datalist>
+          </div>
+          <div>
+            <label class="app-label" for="selfRegEditAddress">العنوان بالتفصيل *</label>
+            <input type="text" id="selfRegEditAddress" required class="app-input text-base">
+          </div>
         </div>
 
-        <!-- Section 2: Spouse -->
+        <!-- Section 2: Spouses -->
         <div class="selfreg-section-card p-4 sm:p-6 rounded-2xl border space-y-4">
           <div class="flex items-center gap-2 border-b border-slate-200 pb-2.5">
             <span class="w-7 h-7 rounded-lg bg-sky-600 text-white font-bold text-sm flex items-center justify-center num-en">2</span>
-            <h4 class="font-extrabold text-base sm:text-lg">القسم الثاني: الحالة الاجتماعية وبيانات الزوج / الزوجة</h4>
+            <h4 class="font-extrabold text-base sm:text-lg">القسم الثاني: الحالة الاجتماعية وبيانات الزوجات / الزوج</h4>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="app-label">الحالة الاجتماعية</label>
-              <select id="selfRegEditMaritalStatus" class="app-input text-base">
+              <label class="app-label">الحالة الاجتماعية *</label>
+              <select id="selfRegEditMaritalStatus" required class="app-input text-base">
                 <option value="">-- اختر الحالة الاجتماعية --</option>
                 <option value="متزوج/متزوجة">متزوج/متزوجة</option>
                 <option value="أعزب/عزباء">أعزب/عزباء</option>
@@ -1083,25 +1158,17 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
                 <option value="مهجور/ة">مهجور/ة</option>
               </select>
             </div>
-            <div>
-              <label class="app-label">هاتف الزوج / الزوجة (اختياري)</label>
-              <input type="tel" lang="en" id="selfRegEditSpousePhone" class="app-input num-en text-base">
+            <div id="selfRegWifeCountWrap" class="hidden">
+              <label class="app-label">عدد الزوجات *</label>
+              <select id="selfRegWifeCount" class="app-input num-en text-base font-bold">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+              </select>
             </div>
           </div>
-          <div id="selfRegEditSpouseSection" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-200/80">
-            <div>
-              <label class="app-label">اسم الزوج / الزوجة</label>
-              <input type="text" id="selfRegEditSpouseName" class="app-input text-base">
-            </div>
-            <div>
-              <label class="app-label">رقم هوية الزوج / الزوجة (9 أرقام)</label>
-              <input type="text" id="selfRegEditSpouseNationalId" inputmode="numeric" maxlength="15" class="app-input num-en text-base">
-            </div>
-            <div>
-              <label class="app-label">تاريخ ميلاد الزوج / الزوجة</label>
-              <input type="hidden" id="selfRegEditSpouseDob" class="split-date-input" data-year-min="1930" data-year-max="2026">
-            </div>
-          </div>
+          <div id="selfRegSpousesContainer" class="hidden space-y-3 pt-2 border-t border-slate-200/80"></div>
         </div>
 
         <!-- Section 3: Family Members & Children -->
@@ -1113,47 +1180,25 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
             </div>
             <div class="flex items-center gap-3">
               <div class="flex items-center gap-2">
-                <label class="app-label mb-0 whitespace-nowrap">إجمالي أفراد الأسرة:</label>
-                <input type="number" lang="en" id="selfRegEditFamilyCount" min="1" max="30" class="app-input num-en w-24 text-center font-bold">
+                <label class="app-label mb-0 whitespace-nowrap">إجمالي أفراد الأسرة (تلقائي):</label>
+                <input type="number" lang="en" id="selfRegEditFamilyCount" readonly tabindex="-1" class="app-input num-en w-20 text-center font-black bg-slate-100" value="1">
               </div>
-              <button type="button" id="selfRegAddMemberBtn" class="app-btn-sm border border-emerald-600 text-emerald-700 font-bold">+ إضافة فرد</button>
+              <button type="button" id="selfRegAddMemberBtn" class="app-btn-sm border border-emerald-600 text-emerald-700 font-bold">+ إضافة ابن / فرد</button>
             </div>
           </div>
+          <p id="selfRegFamilyFormulaHint" class="text-xs text-slate-500 font-semibold"></p>
           <div id="selfRegEditFamilyMembersList" class="space-y-3"></div>
-          <div id="selfRegNoMembersHint" class="hidden p-4 text-center text-slate-400 rounded-xl border border-dashed text-sm">لا يوجد أفراد مسجلون حالياً. اضغط «+ إضافة فرد» لإضافة عضو جديد.</div>
+          <div id="selfRegNoMembersHint" class="hidden p-4 text-center text-slate-400 rounded-xl border border-dashed text-sm">لا يوجد أفراد مسجلون حالياً. اضغط «+ إضافة ابن / فرد» لإضافة عضو جديد.</div>
         </div>
 
-        <!-- Section 4: Health & Address -->
-        <div class="selfreg-section-card p-4 sm:p-6 rounded-2xl border space-y-4">
+        <!-- Section 4: Optional Notes -->
+        <div class="selfreg-section-card p-4 sm:p-6 rounded-2xl border space-y-3">
           <div class="flex items-center gap-2 border-b border-slate-200 pb-2.5">
             <span class="w-7 h-7 rounded-lg bg-rose-700 text-white font-bold text-sm flex items-center justify-center num-en">4</span>
-            <h4 class="font-extrabold text-base sm:text-lg">القسم الرابع: الوضع الصحي والعنوان</h4>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label class="app-label">الوضع الصحي</label>
-              <div class="selfreg-radio-box flex items-center gap-4 min-h-[46px] px-3 rounded-xl border">
-                <label class="inline-flex items-center gap-2 cursor-pointer text-base">
-                  <input type="radio" name="selfRegHealthRadio" value="سليم" class="w-4 h-4 accent-emerald-600">
-                  <span>سليم</span>
-                </label>
-                <label class="inline-flex items-center gap-2 cursor-pointer text-base">
-                  <input type="radio" name="selfRegHealthRadio" value="مريض / ذو إعاقة" class="w-4 h-4 accent-rose-600">
-                  <span>مريض / ذو إعاقة</span>
-                </label>
-              </div>
-            </div>
-            <div>
-              <label class="app-label">العنوان بالتفصيل</label>
-              <input type="text" id="selfRegEditAddress" class="app-input text-base">
-            </div>
-          </div>
-          <div id="selfRegEditHealthDetailsWrap" class="hidden">
-            <label class="app-label">تفاصيل الحالة الصحية / الإعاقة</label>
-            <input type="text" id="selfRegEditHealthDetails" placeholder="اذكر تفاصيل المرض المزمن أو نوع الإعاقة..." class="app-input text-base">
+            <h4 class="font-extrabold text-base sm:text-lg">القسم الرابع: ملاحظات إضافية</h4>
           </div>
           <div>
-            <label class="app-label">ملاحظات إضافية</label>
+            <label class="app-label">ملاحظات إضافية (اختياري)</label>
             <textarea id="selfRegEditNotes" rows="3" class="app-input text-base"></textarea>
           </div>
         </div>

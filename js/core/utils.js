@@ -55,7 +55,7 @@ window.__tamkeenCore.utils = (function () {
   }
 
   function initTamkeenTheme() {
-    const THEME_KEY = 'tamkeen_color_theme_v1';
+    const THEME_KEY = 'tamkeen_manager_color_theme_v1';
     function applyTheme(mode) {
       const isDark = mode === 'dark' || (mode !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.classList.toggle('dark', isDark);
@@ -88,6 +88,148 @@ window.__tamkeenCore.utils = (function () {
     return String(str)
       .replace(/[٠-٩]/g, d => '0123456789'['٠١٢٣٤٥٦٧٨٩'.indexOf(d)])
       .replace(/[۰-۹]/g, d => '0123456789'['۰۱۲۳۴۵۶۷۸۹'.indexOf(d)]);
+  }
+
+  function cleanDigits(str) {
+    return toEnDigits(str).replace(/\D/g, '');
+  }
+
+  /**
+   * 9-digit Palestinian National ID check-digit validation (Luhn mod-10).
+   */
+  function isValidNationalID(id) {
+    const clean = cleanDigits(id);
+    if (clean.length !== 9) return false;
+    if (new Set(clean.split('')).size <= 1) return false;
+    let sum = 0;
+    for (let i = 0; i < 9; i++) {
+      let product = Number(clean[i]) * (i % 2 === 0 ? 1 : 2);
+      if (product > 9) product -= 9;
+      sum += product;
+    }
+    return sum % 10 === 0;
+  }
+
+  /**
+   * Strict 10-digit local phone starting with 0 (e.g., 059xxxxxxx / 056xxxxxxx).
+   */
+  function isValidPhone(phone) {
+    const clean = cleanDigits(phone);
+    return /^0\d{9}$/.test(clean);
+  }
+
+  function normalizePersonHealth(obj = {}) {
+    const rawStatus = String(obj.healthStatus ?? obj.health_status ?? '').trim();
+    const rawDetails = String(obj.illnessName ?? obj.illness_name ?? obj.healthDetails ?? obj.health_details ?? '').trim();
+    let isSick;
+    if (typeof obj.isSick === 'boolean') isSick = obj.isSick;
+    else if (typeof obj.is_sick === 'boolean') isSick = obj.is_sick;
+    else if (rawDetails) isSick = true;
+    else if (!rawStatus || rawStatus === '-' || rawStatus === 'سليم' || rawStatus === 'سليم والحمد لله') isSick = false;
+    else isSick = true;
+    const illnessName = isSick ? (rawDetails || (rawStatus && !['مريض', 'مريض / ذو إعاقة'].includes(rawStatus) ? rawStatus : '')) : '';
+    return {
+      isSick,
+      illnessName,
+      healthStatus: isSick ? (illnessName ? `مريض - ${illnessName}` : 'مريض') : 'سليم'
+    };
+  }
+
+  function memberDemographics(person) {
+    return {
+      gender: String(person.gender ?? '').trim(),
+      educationStatus: String(person.educationStatus ?? person.education_status ?? '').trim(),
+      educationLevel: String(person.educationLevel ?? person.education_level ?? '').trim()
+    };
+  }
+
+  function normalizeSpouses(raw, legacy = {}) {
+    let arr = raw;
+    if (typeof arr === 'string') {
+      try { arr = JSON.parse(arr); } catch { arr = []; }
+    }
+    if (!Array.isArray(arr) || !arr.length) {
+      const legacyName = String(legacy?.spouseName ?? legacy?.spouse_name ?? '').trim();
+      const legacyId = cleanDigits(legacy?.spouseNationalId ?? legacy?.spouse_national_id ?? legacy?.spouse_id ?? '');
+      const legacyDob = formatIsoDate(legacy?.spouseDob ?? legacy?.spouse_dob ?? '');
+      if (legacyName || legacyId || legacyDob) {
+        arr = [{
+          full_name: legacyName,
+          national_id: legacyId,
+          dob: legacyDob,
+          is_sick: Boolean(legacy?.isSick ?? legacy?.is_sick),
+          illness_name: String(legacy?.illnessName ?? legacy?.illness_name ?? '').trim(),
+          is_pregnant: Boolean(legacy?.isPregnant ?? legacy?.is_pregnant),
+          is_breastfeeding: Boolean(legacy?.isBreastfeeding ?? legacy?.is_breastfeeding)
+        }];
+      } else {
+        return [];
+      }
+    }
+    return arr.map(s => {
+      if (!s || typeof s !== 'object') return null;
+      const health = normalizePersonHealth(s);
+      return {
+        full_name: String(s.full_name ?? s.fullName ?? s.name ?? '').trim(),
+        national_id: cleanDigits(s.national_id ?? s.nationalId ?? s.id ?? ''),
+        dob: formatIsoDate(s.dob ?? s.birth_date ?? ''),
+        ...memberDemographics(s),
+        is_sick: health.isSick,
+        illness_name: health.illnessName,
+        is_pregnant: Boolean(s.is_pregnant ?? s.isPregnant),
+        is_breastfeeding: Boolean(s.is_breastfeeding ?? s.isBreastfeeding)
+      };
+    }).filter(s => s && (s.full_name || s.national_id || s.dob));
+  }
+
+  function normalizeFamilyMembers(raw) {
+    let arr = raw;
+    if (typeof arr === 'string') {
+      try { arr = JSON.parse(arr); } catch { arr = []; }
+    }
+    if (!Array.isArray(arr)) return [];
+    return arr.map(m => {
+      if (!m || typeof m !== 'object') return null;
+      const health = normalizePersonHealth(m);
+      return {
+        full_name: String(m.full_name ?? m.fullName ?? m.name ?? '').trim(),
+        national_id: cleanDigits(m.national_id ?? m.nationalId ?? m.id ?? ''),
+        dob: formatIsoDate(m.dob ?? m.birth_date ?? ''),
+        relation: String(m.relation ?? m.relationship ?? m.kinship ?? 'ابن/تابع').trim() || 'ابن/تابع',
+        ...memberDemographics(m),
+        is_sick: health.isSick,
+        illness_name: health.illnessName,
+        health_status: health.healthStatus
+      };
+    }).filter(m => m && (m.full_name || m.national_id || m.dob));
+  }
+
+  function computeFamilyCount({ maritalStatus = '', spouses = [], familyMembers = [] } = {}) {
+    const isMarried = String(maritalStatus || '').includes('متزوج');
+    const validSpouses = isMarried ? (Array.isArray(spouses) ? spouses.filter(s => s && (s.full_name || s.national_id || s.dob)).length : 0) : 0;
+    const validMembers = Array.isArray(familyMembers) ? familyMembers.filter(m => m && (m.full_name || m.national_id || m.dob)).length : 0;
+    return 1 + validSpouses + validMembers;
+  }
+
+  function extractAllRecordNationalIds(record) {
+    if (!record || typeof record !== 'object') return [];
+    const ids = [];
+    const headId = cleanDigits(record.nationalId ?? record.national_id ?? '');
+    if (headId) ids.push({ id: headId, role: 'رب الأسرة', name: record.fullName || record.full_name || '' });
+    const cf = (record.citizenFamily && typeof record.citizenFamily === 'object') ? record.citizenFamily : {};
+    const spouses = normalizeSpouses(record.spouses ?? cf.spouses, {
+      spouseName: record.spouseName ?? cf.spouseName,
+      spouseNationalId: record.spouseNationalId ?? cf.spouseNationalId,
+      spouseDob: record.spouseDob ?? cf.spouseDob
+    });
+    spouses.forEach((sp, idx) => {
+      if (sp.national_id) ids.push({ id: sp.national_id, role: spouses.length > 1 ? `الزوجة (${idx + 1})` : 'الزوج/الزوجة', name: sp.full_name || '' });
+    });
+    const members = normalizeFamilyMembers(record.familyMembers ?? cf.familyMembers ?? record.family_members);
+    members.forEach((m, idx) => {
+      if (m.national_id) ids.push({ id: m.national_id, role: `فرد أسرة (${idx + 1})`, name: m.full_name || '' });
+    });
+    return ids;
   }
 
   function normAr(str) {
@@ -222,11 +364,23 @@ window.__tamkeenCore.utils = (function () {
 
   function createPaginationManager({ pageSize = 20, listFilters, getAuthGeneration }) {
     let listPages = new WeakMap();
+    let pageSizes = new WeakMap();
 
     function initPageBar(bar) {
       bar.innerHTML = `
         <span data-page-summary aria-live="polite" aria-atomic="true"></span>
+        <select data-page-size data-native-select aria-label="عدد السجلات في الصفحة" class="pagination-select">
+          <option value="${pageSize}">${pageSize} سجلاً</option><option value="50">50 سجلاً</option>
+        </select>
         <select data-page-select data-native-select aria-label="اختر الصفحة" class="pagination-select"></select>`;
+      bar.querySelector('[data-page-size]').addEventListener('change', event => {
+        event.stopPropagation();
+        const view = listPages.get(bar);
+        if (!view) return;
+        pageSizes.set(bar, event.target.value === '50' ? 50 : pageSize);
+        view.page = 1;
+        view.redraw();
+      });
       const select = bar.querySelector('[data-page-select]');
       select.addEventListener('change', event => {
         event.stopPropagation();
@@ -248,8 +402,10 @@ window.__tamkeenCore.utils = (function () {
       }
       const filterValues = (listFilters[id] || []).map(key => document.getElementById(key)?.value);
       const signature = JSON.stringify([scope, ...filterValues]);
-      const last = Math.max(1, Math.ceil(records.length / pageSize));
-      if (last > 1 && !bar.firstElementChild) initPageBar(bar);
+      const size = pageSizes.get(bar) || pageSize;
+      const last = Math.max(1, Math.ceil(records.length / size));
+      const showBar = records.length > pageSize || size !== pageSize;
+      if (showBar && !bar.firstElementChild) initPageBar(bar);
       if (signature !== view.signature) {
         view.signature = signature;
         view.page = 1;
@@ -257,8 +413,9 @@ window.__tamkeenCore.utils = (function () {
       view.redraw = redraw;
       view.last = last;
       view.page = Math.min(view.page, last);
-      bar.hidden = last === 1;
-      if (last > 1) {
+      bar.hidden = !showBar;
+      if (showBar) {
+        bar.querySelector('[data-page-size]').value = String(size);
         const summary = `صفحة ${view.page} من ${last} (الإجمالي: ${records.length})`;
         if (summary !== view.summary) {
           view.summary = summary;
@@ -274,8 +431,8 @@ window.__tamkeenCore.utils = (function () {
         }
         select.value = String(view.page);
       }
-      const startIndex = (view.page - 1) * pageSize;
-      return { rows: records.slice(startIndex, startIndex + pageSize), startIndex };
+      const startIndex = (view.page - 1) * size;
+      return { rows: records.slice(startIndex, startIndex + size), startIndex };
     }
 
     function bindLiveListSearch(ids, render) {
@@ -306,6 +463,7 @@ window.__tamkeenCore.utils = (function () {
     }
 
     function resetAllPages() {
+      pageSizes = new WeakMap();
       listPages = new WeakMap();
     }
 
@@ -344,7 +502,7 @@ window.__tamkeenCore.utils = (function () {
         return;
       }
 
-      const dismissed = sessionStorage.getItem('tamkeen_pwa_banner_dismissed') === '1';
+      const dismissed = sessionStorage.getItem('tamkeen_manager_pwa_banner_dismissed') === '1';
       const canNativePrompt = !!pwaInstallState.deferredPrompt;
       const isIosSafari = pwaInstallState.isIos;
 
@@ -384,7 +542,7 @@ window.__tamkeenCore.utils = (function () {
           console.warn('PWA prompt error:', e);
         }
       } else if (pwaInstallState.isIos) {
-        sessionStorage.removeItem('tamkeen_pwa_banner_dismissed');
+        sessionStorage.removeItem('tamkeen_manager_pwa_banner_dismissed');
         updatePwaInstallVisibility();
         const banner = document.getElementById('pwaInstallBanner');
         if (banner) banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -456,12 +614,12 @@ window.__tamkeenCore.utils = (function () {
     const valDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
     const curYear = new Date().getFullYear();
     const pad2 = (n) => String(n).padStart(2, '0');
-    const monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
     root.querySelectorAll('input.split-date-input').forEach(input => {
       if (input.dataset.splitDateInit === '1') return;
       input.dataset.splitDateInit = '1';
-      const isRequired = input.hasAttribute('required');
+      const isRequired = input.hasAttribute('required') || input.dataset.required === 'true' ||
+        input.matches('#benDob,#selfRegEditDob,.family-s-dob,.family-m-dob');
       if (isRequired) input.removeAttribute('required');
       const yearMin = parseInt(input.dataset.yearMin || '1920', 10);
       const yearMax = parseInt(input.dataset.yearMax || String(curYear + 2), 10);
@@ -475,7 +633,7 @@ window.__tamkeenCore.utils = (function () {
         sel.dataset.selectTitle = title;
         sel.setAttribute('aria-label', title);
         if (isRequired) sel.required = true;
-        sel.innerHTML = `<option value="">${placeholder}</option>${optionsHtml}`;
+        sel.innerHTML = `<option value="" disabled hidden>${placeholder}</option>${optionsHtml}`;
         return sel;
       };
 
@@ -483,9 +641,9 @@ window.__tamkeenCore.utils = (function () {
         const v = pad2(i + 1);
         return `<option value="${v}">${v}</option>`;
       }).join('');
-      const monthsHtml = monthNames.map((name, i) => {
+      const monthsHtml = Array.from({ length: 12 }, (_, i) => {
         const v = pad2(i + 1);
-        return `<option value="${v}">${v} - ${name}</option>`;
+        return `<option value="${v}">${v}</option>`;
       }).join('');
       const yearsArr = [];
       for (let y = yearMax; y >= yearMin; y--) yearsArr.push(`<option value="${y}">${y}</option>`);
@@ -499,6 +657,25 @@ window.__tamkeenCore.utils = (function () {
       wrap.appendChild(yearSel);
       input.insertAdjacentElement('afterend', wrap);
 
+      const parts = [daySel, monthSel, yearSel];
+      const warning = document.createElement('small');
+      warning.className = 'date-warning';
+      warning.setAttribute('role','status');
+      warning.hidden = true;
+      wrap.after(warning);
+      function validate(showEmpty = false) {
+        const partial = parts.some(s => s.value) && parts.some(s => !s.value);
+        const invalid = partial || (isRequired && parts.some(s => !s.value));
+        const message = 'أكمل اليوم والشهر والسنة';
+        warning.hidden = !invalid || (!partial && !showEmpty);
+        warning.textContent = warning.hidden ? '' : message;
+        wrap.classList.toggle('date-incomplete', !warning.hidden);
+        for (const part of parts) {
+          part.setCustomValidity(invalid && !part.value ? message : '');
+          part.setAttribute('aria-invalid', String(!warning.hidden && !part.value));
+        }
+      }
+      wrap.addEventListener('invalid', () => validate(true), true);
       const syncDropdownsFromIso = (iso) => {
         const raw = toEnDigits(String(iso || '')).trim();
         const m = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -517,6 +694,7 @@ window.__tamkeenCore.utils = (function () {
           monthSel.value = '';
           daySel.value = '';
         }
+        validate();
       };
 
       const syncIsoFromDropdowns = () => {
@@ -532,10 +710,11 @@ window.__tamkeenCore.utils = (function () {
         } else {
           valDesc.set.call(input, '');
         }
+        validate(true);
         input.dispatchEvent(new Event('change', { bubbles: true }));
       };
 
-      [daySel, monthSel, yearSel].forEach(sel => sel.addEventListener('change', syncIsoFromDropdowns));
+      parts.forEach(sel => sel.addEventListener('change', syncIsoFromDropdowns));
 
       Object.defineProperty(input, 'value', {
         configurable: true,
@@ -547,7 +726,7 @@ window.__tamkeenCore.utils = (function () {
         }
       });
 
-      if (valDesc.get.call(input)) syncDropdownsFromIso(valDesc.get.call(input));
+      syncDropdownsFromIso(valDesc.get.call(input));
     });
   }
 
@@ -580,6 +759,14 @@ window.__tamkeenCore.utils = (function () {
     ensureXlsxLoaded,
     ensureQrCodeLoaded,
     toEnDigits,
+    cleanDigits,
+    isValidNationalID,
+    isValidPhone,
+    normalizePersonHealth,
+    normalizeSpouses,
+    normalizeFamilyMembers,
+    computeFamilyCount,
+    extractAllRecordNationalIds,
     normAr,
     escapeHtml,
     todayISO,

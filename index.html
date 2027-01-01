@@ -128,15 +128,9 @@
               <span>طلبات الموظفين</span>
               <span id="mobileMenuPendingBadge" class="hidden sidebar-count num-en">0</span>
             </button>
-            <button type="button" data-tab="self-registrations" id="nav-mobile-self-registrations" class="mobile-nav-btn px-3 py-1.5 md:py-1 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-emerald-700 font-semibold flex items-center justify-between gap-2 hover:bg-slate-50">
-              <span>بيانات المواطنين</span>
-              <span id="mobileMenuSelfRegBadge" class="hidden sidebar-count num-en">0</span>
-            </button>
+
             <button type="button" data-tab="records" id="nav-mobile-records" class="admin-only mobile-nav-btn px-3 py-1.5 md:py-1 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
               <span>السجلات</span>
-            </button>
-            <button type="button" data-tab="addons" id="nav-mobile-addons" class="admin-only mobile-nav-btn px-3 py-1.5 md:py-1 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
-              <span>القوائم والتصنيفات</span>
             </button>
             <button type="button" data-tab="users" id="nav-mobile-users" class="admin-only mobile-nav-btn px-3 py-1.5 md:py-1 text-right text-xs sm:text-sm rounded-xl border border-slate-200/80 text-indigo-700 font-semibold flex items-center gap-2 hover:bg-slate-50">
               <span>المستخدمين والصلاحيات</span>
@@ -297,6 +291,11 @@
         </div>
       </div>
 
+      <section class="region-panel" aria-labelledby="regionHeading">
+        <h3 id="regionHeading" class="font-bold">التوزيع حسب منطقة السكن</h3>
+        <div id="regionDistribution"></div>
+      </section>
+
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         <div class="bg-white/90 backdrop-blur-sm p-4 rounded-2xl border border-slate-200/80 shadow-sm">
           <div class="flex items-center justify-between mb-3">
@@ -321,10 +320,16 @@
 
     <!-- TAB 2: BENEFICIARIES (DEFAULT TABLE) -->
     <section id="tab-beneficiaries" class="tab-content hidden space-y-4">
+      <div class="registry-tabs" role="group" aria-label="تصنيف المسجلين">
+        <button type="button" data-registry-filter="active">قائمة مستفيدي المخيم <b></b></button>
+        <button type="button" data-registry-filter="archived">خارجي <b></b></button>
+        <button type="button" data-registry-filter="all" aria-pressed="true">السجل الكامل <b></b></button>
+      </div>
       <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-teal-500 shadow-sm overflow-hidden">
         <button type="button" data-toggle-drawer="benToolsDrawer" data-mobile-filter-target="benMobileFilters" aria-controls="benMobileFilters" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
-          <div>
+          <div class="flex items-center gap-2 min-w-0">
             <h2 class="text-base sm:text-lg text-slate-900 font-bold">المسجلين</h2>
+            <span id="benHeaderCountBadge" title="إجمالي السجلات قبل التصفية" class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 num-en shrink-0">0</span>
           </div>
           <span class="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 shrink-0">
             <span class="desktop-filter-label">أدوات البحث والإضافة</span>
@@ -335,27 +340,24 @@
         <div id="benToolsDrawer" class="section-tools-drawer hidden px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" id="addBeneficiaryBtn" class="admin-only hidden app-btn border border-teal-500 text-teal-700">إضافة مستفيد</button>
-            <button type="button" id="benImportFromSelfRegBtn" class="hidden app-btn border border-teal-500 text-teal-700">اختيار من قاعدة البيانات</button>
-            <button type="button" data-action="open-bulk-import" data-mode="beneficiaries" class="admin-only app-btn border border-teal-300 text-teal-700" title="استيراد إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg><span>إكسل</span></button>
             <button type="button" id="exportBeneficiariesBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
             <button type="button" id="benPrintBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
           </div>
           <div id="benMobileFilters" class="mobile-filter-panel hidden flex flex-col md:flex-row md:flex-wrap md:items-center gap-2.5 text-xs">
             <div class="relative flex-1 min-w-0">
-              <input type="text" id="beneficiarySearchInput" placeholder="ابحث بالهوية، الاسم، الهاتف، العنوان، المرض..." class="app-input pl-4 pr-9">
+              <input type="text" id="beneficiarySearchInput" placeholder="ابحث بالهوية، الاسم، الهاتف البديل أو الأساسي، المنطقة، أفراد الأسرة، اسم المرض..." class="app-input pl-4 pr-9">
               <svg class="w-4 h-4 text-slate-400 absolute right-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
             </div>
-            <select id="benFilterHealth" class="app-input md:w-40 shrink-0">
-              <option value="all">كل الحالات الصحية</option>
-              <option value="مرض مزمن">مرض مزمن</option>
-              <option value="إعاقة">ذوي إعاقة</option>
-              <option value="سليم">سليم</option>
-              <option value="custom">حالات خاصة / مخصصة</option>
+            <select id="benRegionFilter" data-filter-options aria-label="منطقة السكن" class="app-input sm:w-40 shrink-0"><option value="">كل مناطق السكن</option></select>
+            <select id="benFilterHealth" data-filter-options aria-label="الحالة الصحية" class="app-input md:w-40 shrink-0">
+              <option value="all">الكل</option>
+              <option value="sick">مريض</option>
+              <option value="healthy">سليم</option>
             </select>
-            <select id="benFilterCreatedBy" class="admin-only app-input md:w-40 shrink-0">
+            <select id="benFilterCreatedBy" data-filter-options class="admin-only app-input md:w-40 shrink-0">
               <option value="all">كل المدخلين (الموظفين)</option>
             </select>
-            <select id="beneficiariesUserFilter" data-manager-filter hidden aria-label="تصفية المسجلين حسب المستخدم" class="app-input md:w-40 shrink-0">
+            <select id="beneficiariesUserFilter" data-filter-options data-manager-filter hidden aria-label="تصفية المسجلين حسب المستخدم" class="app-input md:w-40 shrink-0">
               <option value="">كل المستخدمين</option>
             </select>
             <div class="flex items-center gap-1.5 md:w-44 shrink-0">
@@ -365,7 +367,7 @@
             </div>
             <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
               <button type="button" id="benSearchBtn" class="app-btn flex-1 md:flex-initial min-h-[42px] border border-teal-500 text-teal-700 shrink-0">بحث</button>
-              <button type="button" id="resetBenFiltersBtn" class="app-btn flex-1 md:flex-initial min-h-[42px] border border-teal-400 text-teal-700 hover:border-teal-600 shrink-0">إعادة ضبط</button>
+              <button type="button" id="resetBenFiltersBtn" class="app-btn flex-1 md:flex-initial min-h-[42px] border border-teal-400 text-teal-700 hover:border-teal-600">مسح</button>
             </div>
           </div>
         </div>
@@ -397,6 +399,7 @@
         </div>
       </div>
 
+      <button type="button" hidden data-clear-region="benRegionFilter" class="region-chip no-print"></button>
       <div id="beneficiariesTableWrapper" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div class="overflow-x-auto max-w-full">
           <table class="w-full text-right text-sm">
@@ -408,7 +411,8 @@
                 <th class="p-3.5">الاسم الكامل</th>
                 <th class="p-3.5">رقم الهاتف</th>
                 <th class="p-3.5">عدد أفراد الأسرة</th>
-                <th class="p-3.5 text-center">إجراءات</th>
+                <th class="p-3.5 text-center whitespace-nowrap">التصنيف</th>
+                <th class="p-3.5 text-center whitespace-nowrap admin-only">إجراء</th>
               </tr>
             </thead>
             <tbody id="beneficiariesTableBody" class="divide-y divide-slate-100"></tbody>
@@ -426,8 +430,9 @@
     <section id="tab-aid" class="tab-content hidden space-y-4">
       <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-sky-500 shadow-sm overflow-hidden">
         <button type="button" data-toggle-drawer="aidToolsDrawer" data-mobile-filter-target="aidMobileFilters" aria-controls="aidMobileFilters" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
-          <div>
+          <div class="flex items-center gap-2 min-w-0">
             <h2 class="text-base sm:text-lg font-black text-slate-900">سجل المساعدات</h2>
+            <span id="aidHeaderCountBadge" title="إجمالي السجلات قبل التصفية" class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200 num-en shrink-0">0</span>
           </div>
           <span class="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 shrink-0">
             <span class="desktop-filter-label">أدوات البحث والإضافة</span>
@@ -443,28 +448,47 @@
           </div>
           <div id="aidMobileFilters" class="mobile-filter-panel hidden flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5">
             <div class="flex-1 min-w-0">
-              <input type="text" id="aidSearchInput" placeholder="ابحث بالهوية، اسم المستفيد، أو تفاصيل المساعدة..." class="app-input">
+              <input type="text" id="aidSearchInput" placeholder="ابحث بالهوية، اسم المستفيد، المنطقة، أو تفاصيل المساعدة..." class="app-input">
             </div>
             <div class="sm:w-52 shrink-0">
-              <select id="aidTypeFilter" class="app-input">
-                <option value="all">كل الأنواع (عينية ومادية)</option>
-                <option value="عينية">مساعدات عينية</option>
-                <option value="مادية">مساعدات نقدية / مادية</option>
+              <select id="aidTypeFilter" data-filter-options class="app-input">
+                <option value="all">كل أنواع المساعدات</option>
               </select>
             </div>
-            <div class="sm:w-36 shrink-0">
-              <select id="aidSourceFilter" class="app-input">
-                <option value="all">كل المصادر</option>
-                <option value="campaign_link">رابط</option>
-                <option value="direct">مباشر</option>
-              </select>
+            <div class="relative sm:w-44 shrink-0" id="aidDateFilterWrap">
+              <button type="button" id="aidDateFilterBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="aidDateFilterPopover" class="app-input flex items-center justify-between gap-2 text-right cursor-pointer whitespace-nowrap">
+                <span id="aidDateFilterLabel" class="truncate">فلتر التاريخ</span>
+                <svg class="w-4 h-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              </button>
+              <div id="aidDateFilterPopover" role="dialog" aria-label="فلتر التاريخ" class="hidden fixed z-[9999] w-72 max-w-[calc(100vw-1rem)] rounded-2xl border p-3.5 space-y-3 text-xs">
+                <div class="grid grid-cols-4 gap-1.5">
+                  <button type="button" data-aid-date-preset="all" class="app-btn-sm border border-slate-300 text-slate-700 justify-center px-1.5 py-1.5 text-[11px] whitespace-nowrap">الكل</button>
+                  <button type="button" data-aid-date-preset="today" class="app-btn-sm border border-slate-300 text-slate-700 justify-center px-1.5 py-1.5 text-[11px] whitespace-nowrap">اليوم</button>
+                  <button type="button" data-aid-date-preset="week" class="app-btn-sm border border-slate-300 text-slate-700 justify-center px-1.5 py-1.5 text-[11px] whitespace-nowrap">هذا الأسبوع</button>
+                  <button type="button" data-aid-date-preset="month" class="app-btn-sm border border-slate-300 text-slate-700 justify-center px-1.5 py-1.5 text-[11px] whitespace-nowrap">هذا الشهر</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label for="aidDateFrom" class="app-label text-[11px] mb-1">من تاريخ</label>
+                    <input type="text" id="aidDateFrom" inputmode="numeric" placeholder="YYYY-MM-DD" lang="en" dir="ltr" class="app-input num-en min-h-[38px] px-2 text-xs text-center">
+                  </div>
+                  <div>
+                    <label for="aidDateTo" class="app-label text-[11px] mb-1">إلى تاريخ</label>
+                    <input type="text" id="aidDateTo" inputmode="numeric" placeholder="YYYY-MM-DD" lang="en" dir="ltr" class="app-input num-en min-h-[38px] px-2 text-xs text-center">
+                  </div>
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/80">
+                  <button type="button" id="aidDateClearBtn" class="app-btn-sm border border-slate-300 text-slate-700 px-3">مسح</button>
+                  <button type="button" id="aidDateApplyBtn" class="app-btn-sm border border-sky-600 text-sky-700 font-bold px-3">تطبيق</button>
+                </div>
+              </div>
             </div>
-            <select id="aidUserFilter" data-manager-filter hidden aria-label="تصفية المساعدات حسب المستخدم" class="app-input sm:w-36 shrink-0">
+            <select id="aidUserFilter" data-filter-options data-manager-filter hidden aria-label="تصفية المساعدات حسب المستخدم" class="app-input sm:w-36 shrink-0">
               <option value="">كل المستخدمين</option>
             </select>
             <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
               <button type="button" id="aidSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-sky-500 text-sky-700 shrink-0">بحث</button>
-              <button type="button" id="resetAidFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-sky-400 text-sky-700 hover:border-sky-600 shrink-0">إعادة ضبط</button>
+              <button type="button" id="resetAidFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-sky-400 text-sky-700 hover:border-sky-600 shrink-0">مسح</button>
             </div>
           </div>
         </div>
@@ -489,7 +513,6 @@
                 <th class="p-3.5">المسلم / الجهة</th>
                 <th class="p-3.5">النوع والقيمة</th>
                 <th class="p-3.5 text-center">المستفيدون</th>
-                <th class="p-3.5 text-center">إجراءات</th>
               </tr>
             </thead>
             <tbody id="aidTableBody" class="divide-y divide-slate-100"></tbody>
@@ -506,8 +529,9 @@
     <section id="tab-workshops" class="tab-content hidden space-y-4">
       <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-amber-500 shadow-sm overflow-hidden">
         <button type="button" data-toggle-drawer="wsToolsDrawer" data-mobile-filter-target="wsMobileFilters" aria-controls="wsMobileFilters" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
-          <div>
+          <div class="flex items-center gap-2 min-w-0">
             <h2 class="text-base sm:text-lg font-black text-slate-900">التدريب والتمكين المجتمعي</h2>
+            <span id="wsHeaderCountBadge" title="إجمالي السجلات قبل التصفية" class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 num-en shrink-0">0</span>
           </div>
           <span class="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 shrink-0">
             <span class="desktop-filter-label">أدوات البحث والإضافة</span>
@@ -523,14 +547,42 @@
           </div>
           <div id="wsMobileFilters" class="mobile-filter-panel hidden flex flex-col sm:flex-row sm:items-center gap-2.5">
             <div class="flex-1 min-w-0">
-              <input type="text" id="wsSearchInput" placeholder="ابحث باسم التدريب، المدرب، المكان، أو التاريخ..." class="app-input">
+              <input type="text" id="wsSearchInput" placeholder="ابحث باسم التدريب، المدرب، المكان، منطقة المشارك، أو التاريخ..." class="app-input">
             </div>
-            <select id="workshopsUserFilter" data-manager-filter hidden aria-label="تصفية التدريب حسب المستخدم" class="app-input sm:w-36 shrink-0">
+            <div class="relative sm:w-44 shrink-0" id="wsDateFilterWrap">
+              <button type="button" id="wsDateFilterBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="wsDateFilterPopover" class="app-input flex items-center justify-between gap-2 text-right cursor-pointer whitespace-nowrap">
+                <span id="wsDateFilterLabel" class="truncate">فلتر التاريخ</span>
+                <svg class="w-4 h-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              </button>
+              <div id="wsDateFilterPopover" role="dialog" aria-label="فلتر التاريخ" class="hidden fixed z-[9999] w-72 max-w-[calc(100vw-1rem)] rounded-2xl border p-3.5 space-y-3 text-xs">
+                <div class="grid grid-cols-4 gap-1.5">
+                  <button type="button" data-ws-date-preset="all" class="app-btn-sm border border-slate-300 text-slate-700 justify-center px-1.5 py-1.5 text-[11px] whitespace-nowrap">الكل</button>
+                  <button type="button" data-ws-date-preset="today" class="app-btn-sm border border-slate-300 text-slate-700 justify-center px-1.5 py-1.5 text-[11px] whitespace-nowrap">اليوم</button>
+                  <button type="button" data-ws-date-preset="week" class="app-btn-sm border border-slate-300 text-slate-700 justify-center px-1.5 py-1.5 text-[11px] whitespace-nowrap">هذا الأسبوع</button>
+                  <button type="button" data-ws-date-preset="month" class="app-btn-sm border border-slate-300 text-slate-700 justify-center px-1.5 py-1.5 text-[11px] whitespace-nowrap">هذا الشهر</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label for="wsDateFrom" class="app-label text-[11px] mb-1">من تاريخ</label>
+                    <input type="text" id="wsDateFrom" inputmode="numeric" placeholder="YYYY-MM-DD" lang="en" dir="ltr" class="app-input num-en min-h-[38px] px-2 text-xs text-center">
+                  </div>
+                  <div>
+                    <label for="wsDateTo" class="app-label text-[11px] mb-1">إلى تاريخ</label>
+                    <input type="text" id="wsDateTo" inputmode="numeric" placeholder="YYYY-MM-DD" lang="en" dir="ltr" class="app-input num-en min-h-[38px] px-2 text-xs text-center">
+                  </div>
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/80">
+                  <button type="button" id="wsDateClearBtn" class="app-btn-sm border border-slate-300 text-slate-700 px-3">مسح</button>
+                  <button type="button" id="wsDateApplyBtn" class="app-btn-sm border border-amber-600 text-amber-700 font-bold px-3">تطبيق</button>
+                </div>
+              </div>
+            </div>
+            <select id="workshopsUserFilter" data-filter-options data-manager-filter hidden aria-label="تصفية التدريب حسب المستخدم" class="app-input sm:w-36 shrink-0">
               <option value="">كل المستخدمين</option>
             </select>
             <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
               <button type="button" id="wsSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-amber-500 text-amber-700 shrink-0">بحث</button>
-              <button type="button" id="resetWsFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-amber-400 text-amber-700 hover:border-amber-600 shrink-0">إعادة ضبط</button>
+              <button type="button" id="resetWsFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-amber-400 text-amber-700 hover:border-amber-600 shrink-0">مسح</button>
             </div>
           </div>
         </div>
@@ -555,7 +607,6 @@
                 <th class="p-3.5">المدرب / الجهة</th>
                 <th class="p-3.5">المكان</th>
                 <th class="p-3.5 text-center">الحضور</th>
-                <th class="p-3.5 text-center">إجراءات</th>
               </tr>
             </thead>
             <tbody id="workshopsTableBody" class="divide-y divide-slate-100"></tbody>
@@ -565,15 +616,16 @@
 
       <div id="workshopsGrid" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       <nav id="workshopPaginationBar" class="list-pagination no-print" aria-label="صفحات التدريب" hidden></nav>
-      <div id="noWorkshopsMsg" class="hidden bg-white p-12 text-center text-slate-400 rounded-2xl border border-slate-200 text-sm">لم يتم تسجيل أي تدريب بعد. اضغط على "إضافة تدريب" للبدء.</div>
+      <div id="noWorkshopsMsg" class="hidden bg-white p-12 text-center text-slate-400 rounded-2xl border border-slate-200 text-sm">لا توجد تدريبات مطابقة.</div>
     </section>
 
     <!-- TAB: NEEDY FAMILIES (ROSE THEME) -->
     <section id="tab-needy" class="tab-content hidden space-y-4">
       <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-500 shadow-sm overflow-hidden">
         <button type="button" data-toggle-drawer="needyToolsDrawer" data-mobile-filter-target="needyMobileFilters" aria-controls="needyMobileFilters" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
-          <div>
+          <div class="flex items-center gap-2 min-w-0">
             <h2 class="text-base sm:text-lg text-slate-900 font-bold">الحالات</h2>
+            <span id="needyHeaderCountBadge" title="إجمالي السجلات قبل التصفية" class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 num-en shrink-0">0</span>
           </div>
           <span class="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 shrink-0">
             <span class="desktop-filter-label">أدوات البحث والإضافة</span>
@@ -587,24 +639,27 @@
             <button type="button" id="needyExportExcelBtn" class="admin-only app-btn border border-slate-300 text-slate-700" title="تصدير إكسل"><svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg><span>إكسل</span></button>
             <button type="button" id="needyPrintBtn" class="admin-only app-btn border border-slate-300 text-slate-700">طباعة</button>
           </div>
-          <div id="needyMobileFilters" class="mobile-filter-panel hidden flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div id="needyMobileFilters" class="mobile-filter-panel hidden flex flex-col sm:flex-wrap sm:flex-row sm:items-center gap-2.5">
             <div class="flex-1 min-w-0">
-              <input type="text" id="needySearchInput" placeholder="ابحث بالاسم، رقم الهوية، الهاتف، العنوان، أو الوضع الصحي..." class="app-input">
+              <input type="text" id="needySearchInput" placeholder="ابحث بالاسم، رقم الهوية، الهاتف، المنطقة، العنوان، أو الوضع الصحي..." class="app-input">
+            </div>
+            <div class="sm:w-44 shrink-0">
+              <select id="needyRegionFilter" data-filter-options aria-label="منطقة السكن" class="app-input"><option value="">كل مناطق السكن</option></select>
             </div>
             <div class="sm:w-48 shrink-0">
-              <select id="needyDifficultyFilter" class="app-input">
+              <select id="needyDifficultyFilter" data-filter-options class="app-input">
                 <option value="all">كل درجات الصعوبة</option>
                 <option value="شديدة الصعوبة">شديدة الصعوبة</option>
                 <option value="متوسطة الصعوبة">متوسطة الصعوبة</option>
                 <option value="بسيطة / متابعة">بسيطة / متابعة</option>
               </select>
             </div>
-            <select id="needyUserFilter" data-manager-filter hidden aria-label="تصفية الحالات حسب المستخدم" class="app-input sm:w-36 shrink-0">
+            <select id="needyUserFilter" data-filter-options data-manager-filter hidden aria-label="تصفية الحالات حسب المستخدم" class="app-input sm:w-36 shrink-0">
               <option value="">كل المستخدمين</option>
             </select>
             <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
               <button type="button" id="needySearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-rose-500 text-rose-700 shrink-0">بحث</button>
-              <button type="button" id="resetNeedyFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-rose-400 text-rose-700 hover:border-rose-600 shrink-0">إعادة ضبط</button>
+              <button type="button" id="resetNeedyFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-rose-400 text-rose-700 hover:border-rose-600 shrink-0">مسح</button>
             </div>
           </div>
         </div>
@@ -630,6 +685,7 @@
         </div>
       </div>
 
+      <button type="button" hidden data-clear-region="needyRegionFilter" class="region-chip no-print"></button>
       <div id="needyTableWrapper" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div class="overflow-x-auto max-w-full">
           <table class="w-full text-right text-sm">
@@ -644,7 +700,6 @@
                 <th class="p-3.5">الوضع الصحي والحالة</th>
                 <th class="p-3.5">العنوان</th>
                 <th class="p-3.5">درجة الصعوبة</th>
-                <th class="p-3.5 text-center">إجراءات</th>
               </tr>
             </thead>
             <tbody id="needyTableBody" class="divide-y divide-slate-100"></tbody>
@@ -654,15 +709,16 @@
 
       <div id="needyCardsContainer" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       <nav id="needyPaginationBar" class="list-pagination no-print" aria-label="صفحات الحالات" hidden></nav>
-      <div id="noNeedyMsg" class="hidden p-8 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">لا توجد أسر مضافة في قائمة الحالات بعد.</div>
+      <div id="noNeedyMsg" class="hidden p-8 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">لا توجد حالات مطابقة.</div>
     </section>
 
     <!-- TAB 5b: DONORS -->
     <section id="tab-donors" class="tab-content hidden space-y-4">
       <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-purple-600 shadow-sm overflow-hidden">
         <button type="button" data-toggle-drawer="donorToolsDrawer" data-mobile-filter-target="donorMobileFilters" aria-controls="donorMobileFilters" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
-          <div>
+          <div class="flex items-center gap-2 min-w-0">
             <h2 class="text-base sm:text-lg text-slate-900 font-bold">المانحين</h2>
+            <span id="donorHeaderCountBadge" title="إجمالي السجلات قبل التصفية" class="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200 num-en shrink-0">0</span>
           </div>
           <span class="inline-flex items-center gap-1.5 text-xs font-bold text-purple-700 shrink-0">
             <span class="desktop-filter-label">أدوات البحث والإضافة</span>
@@ -681,19 +737,19 @@
               <input type="text" id="donorSearchInput" placeholder="ابحث باسم المانح أو الجهة أو الهاتف أو نوع الدعم..." class="app-input pr-9">
               <svg class="w-4 h-4 text-slate-400 absolute right-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
             </div>
-            <select id="donorTypeFilter" class="app-input sm:w-48 shrink-0">
+            <select id="donorTypeFilter" data-filter-options class="app-input sm:w-48 shrink-0">
               <option value="all">جميع أنواع المانحين</option>
               <option value="مؤسسة خيرية">مؤسسة خيرية</option>
               <option value="جهة دولية">جهة دولية</option>
               <option value="متبرع فرد">متبرع فرد</option>
               <option value="شركة / قطاع خاص">شركة / قطاع خاص</option>
             </select>
-            <select id="donorsUserFilter" data-manager-filter hidden aria-label="تصفية المانحين حسب المستخدم" class="app-input sm:w-36 shrink-0">
+            <select id="donorsUserFilter" data-filter-options data-manager-filter hidden aria-label="تصفية المانحين حسب المستخدم" class="app-input sm:w-36 shrink-0">
               <option value="">كل المستخدمين</option>
             </select>
             <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
               <button type="button" id="donorSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-purple-500 text-purple-700 shrink-0">بحث</button>
-              <button type="button" id="resetDonorFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-purple-400 text-purple-700 hover:border-purple-600 shrink-0">إعادة ضبط</button>
+              <button type="button" id="resetDonorFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-purple-400 text-purple-700 hover:border-purple-600 shrink-0">مسح</button>
             </div>
           </div>
         </div>
@@ -717,7 +773,6 @@
                 <th class="p-3.5">النوع</th>
                 <th class="p-3.5 admin-only">رقم الهاتف</th>
                 <th class="p-3.5">عدد المساهمات</th>
-                <th class="p-3.5 text-center w-16">إجراءات</th>
               </tr>
             </thead>
             <tbody id="donorsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
@@ -727,7 +782,7 @@
 
       <div id="donorsCardsContainer" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       <nav id="donorPaginationBar" class="list-pagination no-print" aria-label="صفحات المانحين" hidden></nav>
-      <div id="noDonorsMsg" class="hidden p-8 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">لا يوجد مانحون مسجلون بعد.</div>
+      <div id="noDonorsMsg" class="hidden p-8 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">لا يوجد مانحون مطابقون.</div>
     </section>
 
 
@@ -744,7 +799,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
           <button type="button" class="mobile-filter-toggle drawer-toggle-btn no-print rounded-xl border border-slate-300 text-slate-700 px-3 text-xs font-bold" data-toggle-drawer="approvalsStatusFilter" aria-controls="approvalsStatusFilter" aria-expanded="false">بحث وفلترة <svg aria-hidden="true" class="drawer-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></button>
-          <select id="approvalsStatusFilter" aria-label="حالة طلبات الموظفين" class="mobile-filter-panel hidden app-input sm:w-44 text-xs">
+          <select id="approvalsStatusFilter" data-filter-options aria-label="حالة طلبات الموظفين" class="mobile-filter-panel hidden app-input sm:w-44 text-xs">
             <option value="pending">قيد المراجعة</option>
             <option value="approved">المعتمدة</option>
             <option value="rejected">المرفوضة</option>
@@ -760,72 +815,6 @@
         <div id="noApprovalsMsg" class="hidden p-10 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">لا توجد طلبات مطابقة في صندوق الاعتماد.</div>
       </div>
     </section>
-
-    <!-- TAB: SELF REGISTRATIONS (STANDALONE) -->
-    <section id="tab-self-registrations" class="tab-content hidden space-y-4">
-      <div class="bg-white/90 backdrop-blur-sm rounded-2xl border border-slate-200/80 border-t-4 border-t-emerald-500 shadow-sm overflow-hidden">
-        <button type="button" data-toggle-drawer="selfRegToolsDrawer" data-mobile-filter-target="selfRegMobileFilters" aria-controls="selfRegMobileFilters" aria-expanded="false" class="drawer-toggle-btn w-full px-4 py-3 flex items-center justify-between gap-2 text-right">
-          <div>
-            <h2 class="text-base sm:text-lg font-bold text-slate-900">بيانات المواطنين</h2>
-          </div>
-          <span class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 shrink-0">
-            <span class="desktop-filter-label">أدوات البحث والإضافة</span>
-            <span class="mobile-filter-label">بحث وفلترة</span>
-            <svg class="drawer-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-          </span>
-        </button>
-        <div id="selfRegToolsDrawer" class="section-tools-drawer hidden px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="selfRegRefreshBtn" class="app-btn border border-slate-300 text-slate-700">تحديث</button>
-            <button type="button" id="importSelfRegExcelBtn" class="admin-only hidden app-btn border border-emerald-600 text-emerald-700" title="استيراد كشف بيانات المواطنين بنفس أعمدة التصدير وترتيبها إلى مساحة العمل الحالية">استيراد إكسل</button>
-            <input type="file" id="selfRegExcelInput" accept=".xlsx,.xls,.csv" hidden>
-
-          </div>
-          <div id="selfRegMobileFilters" class="mobile-filter-panel hidden flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:w-auto flex-1 max-w-md">
-              <input type="text" id="selfRegSearchInput" placeholder="بحث بالاسم، الهوية، الهاتف، واتساب، الزوج/ة..." class="app-input text-xs flex-1">
-              <div style="display: flex; gap: 8px;" class="flex flex-row items-center gap-2 shrink-0">
-                <button type="button" id="selfRegSearchBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-emerald-500 text-emerald-700 shrink-0">بحث</button>
-                <button type="button" id="resetSelfRegFiltersBtn" class="app-btn flex-1 sm:flex-initial min-h-[42px] border border-emerald-400 text-emerald-700 hover:border-emerald-600 shrink-0">إعادة ضبط</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
-        <button type="button" id="exportSelfRegExcelBtn" class="admin-only hidden app-btn border border-emerald-600 text-emerald-700 shadow-sm" title="تصدير إكسل">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-          <span>تصدير إكسل</span>
-        </button>
-        <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
-          <button type="button" id="selfRegModeTableBtn" class="app-btn-sm btn-active-emerald">جدول</button>
-          <button type="button" id="selfRegModeCardBtn" class="app-btn-sm border border-transparent text-slate-600">بطاقات</button>
-        </div>
-      </div>
-
-      <div id="selfRegTableWrapper" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div class="overflow-x-auto max-w-full">
-          <table class="w-full text-right whitespace-nowrap">
-            <thead class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
-              <tr>
-                <th class="p-3.5">الاسم الكامل</th>
-                <th class="p-3.5">رقم الهوية</th>
-                <th class="p-3.5">تاريخ الميلاد</th>
-                <th class="p-3.5">رقم الهاتف</th>
-                <th class="p-3.5 text-center">الإجراءات</th>
-              </tr>
-            </thead>
-            <tbody id="selfRegTableBody" class="divide-y divide-slate-100"></tbody>
-          </table>
-        </div>
-      </div>
-      <div id="selfRegCardsContainer" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-      <nav id="selfRegPaginationBar" class="list-pagination no-print" aria-label="صفحات بيانات المواطنين" hidden></nav>
-      <div id="noSelfRegMsg" class="hidden p-10 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">لا توجد طلبات تسجيل ذاتي مطابقة للبحث أو الفلتر المحدد.</div>
-    </section>
-
-
 
     <!-- TAB: RECORDS -->
     <section id="tab-records" aria-labelledby="recordsTitle" class="tab-content hidden max-w-5xl mx-auto space-y-4">
@@ -849,7 +838,7 @@
           <div id="adminActionsMobileFilters" class="mobile-filter-panel hidden records-activity-filters">
             <label class="space-y-1">
               <span class="app-label mb-0">الفترة</span>
-              <select id="adminActionsTimeFilter" class="app-input text-xs">
+              <select id="adminActionsTimeFilter" data-filter-options class="app-input text-xs">
                 <option value="today">حركات اليوم</option>
                 <option value="all">كل الأوقات</option>
               </select>
@@ -881,7 +870,7 @@
           </div>
 
           <div id="reportMobileFilters" class="mobile-filter-panel hidden bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-3">
-            <div class="report-filter-grid">
+            <div class="report-filter-grid" data-filter-options>
               <div class="space-y-1.5">
                 <label class="app-label mb-0">من تاريخ:</label>
                 <input type="hidden" id="repDateFrom" class="split-date-input" data-year-min="2015" data-year-max="2030">
@@ -894,7 +883,7 @@
 
               <div class="space-y-1.5">
                 <label class="app-label mb-0">فترات سريعة:</label>
-                <select id="repFilterPresetTime" class="app-input text-xs">
+                <select id="repFilterPresetTime" data-filter-options class="app-input text-xs">
                   <option value="custom">-- فترات سريعة --</option>
                   <option value="this_week">هذا الأسبوع فقط</option>
                   <option value="this_month">هذا الشهر الحالي</option>
@@ -906,7 +895,7 @@
 
               <div class="space-y-1.5">
                 <label class="app-label mb-0">نوع الخدمة:</label>
-                <select id="repFilterService" class="app-input text-xs">
+                <select id="repFilterService" data-filter-options class="app-input text-xs">
                   <option value="all">الكل (شامل المستفيدين وغيرهم)</option>
                   <option value="aid_any">مستفيدو المساعدات (عينية/مادية)</option>
                   <option value="aid_cash">مساعدات نقدية فقط</option>
@@ -918,7 +907,7 @@
 
               <div class="space-y-1.5">
                 <label class="app-label mb-0">الجهة المانحة:</label>
-                <select id="repDonorFilter" class="app-input text-xs">
+                <select id="repDonorFilter" data-filter-options class="app-input text-xs">
                   <option value="all">جميع المانحين</option>
                 </select>
               </div>
@@ -938,7 +927,7 @@
 
               <div class="space-y-1.5">
                 <label class="app-label mb-0">خيارات شائعة:</label>
-                <select id="repFilterPresetEduHealth" class="app-input text-xs">
+                <select id="repFilterPresetEduHealth" data-filter-options class="app-input text-xs">
                   <option value="all">خيارات شائعة (كل البنود)...</option>
                   <optgroup label="الوضع الصحي">
                     <option value="سليم">سليم</option>
@@ -970,7 +959,7 @@
 
             <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200/80">
               <button type="button" id="repSearchBtn" class="app-btn-sm border border-indigo-500 text-indigo-700">بحث</button>
-              <button type="button" id="resetReportFiltersBtn" class="app-btn-sm border border-indigo-400 text-indigo-700 hover:border-indigo-600">إعادة ضبط الفلترة</button>
+              <button type="button" id="resetReportFiltersBtn" class="app-btn-sm border border-indigo-400 text-indigo-700 hover:border-indigo-600">مسح</button>
             </div>
           </div>
         </div>
@@ -1052,7 +1041,7 @@
         <div id="auditMobileFilters" class="mobile-filter-panel hidden bg-white/90 p-3.5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center gap-2.5 text-xs">
           <input type="text" id="auditSearchInput" placeholder="ابحث باسم المنفذ، رقم الهوية، أو التفاصيل..." class="app-input flex-1">
           <button type="button" id="auditSearchBtn" class="app-btn min-h-[42px] border border-rose-500 text-rose-700 shrink-0">بحث</button>
-          <select id="auditActionFilter" class="app-input sm:w-48 shrink-0">
+          <select id="auditActionFilter" data-filter-options class="app-input sm:w-48 shrink-0">
             <option value="all">كل الحركات</option>
             <option value="إضافة">إضافة</option>
             <option value="تعديل">تعديل</option>
@@ -1093,7 +1082,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" id="openEmpNoteModalBtn" class="app-btn border border-violet-500 text-violet-700">+ ملاحظة للإدارة</button>
           <button type="button" class="mobile-filter-toggle drawer-toggle-btn no-print rounded-xl border border-slate-300 text-slate-700 px-3 text-xs font-bold" data-toggle-drawer="myReqStatusFilter" aria-controls="myReqStatusFilter" aria-expanded="false">بحث وفلترة <svg aria-hidden="true" class="drawer-chevron w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></button>
-          <select id="myReqStatusFilter" aria-label="حالة طلباتي" class="mobile-filter-panel hidden app-input sm:w-44 text-xs">
+          <select id="myReqStatusFilter" data-filter-options aria-label="حالة طلباتي" class="mobile-filter-panel hidden app-input sm:w-44 text-xs">
           <option value="all">كل الحالات</option>
           <option value="pending">قيد المراجعة</option>
           <option value="approved">مقبول</option>
@@ -1106,7 +1095,7 @@
       <div id="noMyRequestsMsg" class="hidden p-10 text-center text-slate-400 text-sm bg-white rounded-2xl border border-slate-200">لم تقم بإرسال أي طلبات بعد.</div>
     </section>
 
-    <section id="tab-addons" class="tab-content hidden">
+    <section id="tab-addons" class="tab-content hidden" hidden aria-hidden="true">
       <div class="bg-white rounded-2xl border border-slate-200 border-t-4 border-t-teal-600 p-4 space-y-4 shadow-sm">
         <h2 class="font-bold text-slate-900">إدارة القوائم والتصنيفات</h2>
         <div class="flex flex-wrap gap-2 text-xs">
@@ -1116,8 +1105,8 @@
         </div>
         <div class="flex flex-wrap gap-2 text-sm">
           <input id="addonsSearchInput" type="search" class="app-input flex-1" placeholder="بحث في القوائم" aria-label="بحث في القوائم">
-          <select id="addonsTypeFilter" class="app-input flex-1" aria-label="نوع المساعدة"></select>
-          <select id="addonsLookupCatFilter" class="app-input flex-1 hidden" aria-label="القائمة"></select>
+          <select id="addonsTypeFilter" data-filter-options class="app-input flex-1" aria-label="نوع المساعدة"></select>
+          <select id="addonsLookupCatFilter" data-filter-options class="app-input flex-1 hidden" aria-label="القائمة"></select>
         </div>
         <div id="addonsAidSection" class="space-y-3">
           <button type="button" id="addonsAddAidBtn" class="app-btn border border-teal-500 text-teal-700">إضافة تصنيف</button>
@@ -1202,8 +1191,9 @@
 
 
   <!-- Fixed Bottom Navigation Bar (Employee & Admin) -->
-  <nav id="employeeBottomNav" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg px-2 py-1.5 no-print">
+  <nav aria-label="التنقل السريع" id="employeeBottomNav" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg px-2 py-1.5 no-print">
     <div class="max-w-7xl mx-auto grid grid-cols-4 gap-1.5 text-xs">
+      <button type="button" data-tab="dashboard" id="nav-emp-bottom-dashboard" class="admin-only hidden emp-bottom-nav-btn rounded-xl text-slate-600 border-t-2 border-transparent">الرئيسية</button>
       <button type="button" data-tab="beneficiaries" id="nav-emp-bottom-beneficiaries" class="emp-bottom-nav-btn py-2.5 px-2 rounded-xl text-center text-slate-600 border-t-2 border-transparent truncate">المسجلين</button>
       <button type="button" data-tab="aid" id="nav-emp-bottom-aid" class="emp-bottom-nav-btn py-2.5 px-2 rounded-xl text-center text-slate-600 border-t-2 border-transparent truncate">المساعدات</button>
       <button type="button" data-tab="workshops" id="nav-emp-bottom-workshops" class="emp-bottom-nav-btn py-2.5 px-2 rounded-xl text-center text-slate-600 border-t-2 border-transparent truncate">التدريب</button>
@@ -1211,6 +1201,13 @@
     </div>
   </nav>
 
+  <datalist id="donorsDatalist"></datalist>
+  <datalist id="donorTypesDatalist"></datalist>
+  <datalist id="wsTrainersDatalist"></datalist>
+  <datalist id="wsTitlesDatalist"></datalist>
+  <datalist id="wsLocationsDatalist"></datalist>
+  <datalist id="difficultyDatalist"></datalist>
+  <datalist id="illnessDatalist"></datalist>
   <!-- MODALS -->
 
   <div id="exitConfirmModal" class="fixed inset-0 z-[9999] flex items-center justify-center hidden modal-backdrop" data-modal="exitConfirmModal">
@@ -1264,7 +1261,6 @@
   <!-- 7. SHARED DEDICATED NAMES PICKER CARD -->
   <template data-operations-mount="namesPickerModal"></template>
 
-  <template data-registrants-mount="selfRegPickerModal"></template>
 
   <!-- 8. Beneficiary Profile Modal -->
   <template data-registrants-mount="profileModal"></template>
@@ -1296,16 +1292,14 @@
   <!-- 17. Smart Excel Column Mapping & Preview Modal -->
   <template data-registrants-mount="excelMappingModal"></template>
 
-  <!-- 18. Light Custom Select Popover Modal -->
-  <div id="customSelectModal" class="fixed inset-0 z-[10000] flex items-center justify-center hidden modal-backdrop" data-modal="customSelectModal">
-    <div class="bg-white rounded-2xl shadow-2xl w-full flex flex-col overflow-hidden animate-fadeIn border border-slate-200 border-t-4 border-t-emerald-600 modal-card max-w-lg max-h-[85vh]">
-      <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
-        <h3 id="customSelectTitle" class="text-sm text-slate-900 truncate">اختر من القائمة</h3>
-        <button type="button" data-close-modal="customSelectModal" class="text-slate-400 hover:text-slate-700 p-1">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+  <!-- 18. Anchored Floating Dropdown Popover -->
+  <div id="customSelectModal" class="fixed inset-0 z-[10000] hidden modal-backdrop" data-modal="customSelectModal">
+    <div class="bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 modal-card" role="dialog" aria-labelledby="customSelectTitle">
+      <h3 id="customSelectTitle" class="sr-only">اختر من القائمة</h3>
+      <div class="choice-tools" hidden>
+        <button type="button" hidden id="choiceHidden"></button>
       </div>
-      <div id="customSelectOptionsList" class="p-2 overflow-y-auto divide-y divide-slate-100 bg-white text-right text-sm min-h-0 flex-1"></div>
+      <div id="customSelectOptionsList" class="p-1.5 overflow-y-auto divide-y divide-slate-100 text-right text-sm min-h-0 flex-1"></div>
     </div>
   </div>
 
@@ -1408,10 +1402,13 @@
   <script src="./js/core/cloud.js" defer></script>
   <script src="./js/modules/modals.js" defer></script>
   <script src="./js/modules/registrants.js" defer></script>
+  <script src="./js/modules/picker-matching.js" defer></script>
+  <script src="./js/modules/bulk-review.js" defer></script>
   <script src="./js/modules/registrants-import.js" defer></script>
   <script src="./js/modules/operations.js" defer></script>
   <script src="./js/modules/reports.js" defer></script>
   <script src="./js/modules/admin.js" defer></script>
+  <script src="./js/core/controls.js" defer></script>
   <script src="./js/app.js" defer></script>
 </body>
 </html>

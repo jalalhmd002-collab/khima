@@ -48,8 +48,14 @@ window.__tamkeenModules.reports = function createTamkeenReports(shared) {
     });
   }
 
+  function datesComplete() {
+    return ['repDateFrom','repDateTo'].every(id =>
+      !document.getElementById(id).nextElementSibling.classList.contains('date-incomplete'));
+  }
+
   function runAdvancedReport() {
     if (state.currentTab !== 'records' || state.recordsSection !== 'reports') return;
+    if (!datesComplete()) return;
     const dateFrom = document.getElementById('repDateFrom').value, dateTo = document.getElementById('repDateTo').value;
     const serviceFilter = document.getElementById('repFilterService').value;
     const donorFilter = (document.getElementById('repDonorFilter') && document.getElementById('repDonorFilter').value) || 'all';
@@ -69,12 +75,13 @@ window.__tamkeenModules.reports = function createTamkeenReports(shared) {
     }
 
     const contextMatches = state.beneficiaries.filter(b => {
+      if (b.beneficiaryStatus !== 'active') return false;
       const fCount = Number(b.familyCount) || 0;
       if (!isNaN(minFam) && fCount < minFam) return false;
       if (!isNaN(maxFam) && fCount > maxFam) return false;
       if (customQuery) {
         const match = normAr(b.healthStatus).includes(customQuery) || normAr(b.education).includes(customQuery) ||
-          normAr(b.maritalStatus).includes(customQuery) || normAr(b.fullName).includes(customQuery) || normAr(b.address).includes(customQuery) || normAr(b.notes).includes(customQuery);
+          normAr(b.maritalStatus).includes(customQuery) || normAr(b.fullName).includes(customQuery) || normAr(shared.residentialRegion(b)).includes(customQuery) || normAr(b.address).includes(customQuery) || normAr(b.notes).includes(customQuery);
         if (!match) return false;
       }
       return true;
@@ -132,8 +139,8 @@ window.__tamkeenModules.reports = function createTamkeenReports(shared) {
       return `
         <tr class="hover:bg-slate-50 transition text-xs">
           <td class="p-3 text-center text-slate-500 font-bold num-en">${startIdx + idx + 1}</td>
-          <td class="p-3"><span class="font-extrabold text-slate-800 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200 text-xs num-en">${escapeHtml(b.nationalId)}</span></td>
-          <td class="p-3 font-bold text-slate-900"><button type="button" data-action="view-profile" data-id="${escapeHtml(key)}" class="text-indigo-700 hover:underline text-right">${escapeHtml(b.fullName)}</button></td>
+          <td class="p-3"><button type="button" data-action="view-profile" data-id="${escapeHtml(key)}" class="font-extrabold text-slate-800 bg-slate-100 hover:bg-slate-200 px-2.5 py-0.5 rounded-md border border-slate-200 text-xs num-en cursor-pointer transition">${escapeHtml(b.nationalId)}</button></td>
+          <td class="p-3 font-bold text-slate-900"><button type="button" data-action="view-profile" data-id="${escapeHtml(key)}" class="record-name-link text-indigo-700 hover:underline cursor-pointer text-right">${escapeHtml(b.fullName)}</button></td>
           <td class="p-3 text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
           <td class="p-3 font-semibold text-slate-700"><span class="num-en">${escapeHtml(b.familyCount || '-')}</span></td>
           <td class="p-3 text-slate-600">${escapeHtml(b.education || '-')}</td>
@@ -201,13 +208,14 @@ window.__tamkeenModules.reports = function createTamkeenReports(shared) {
       document.getElementById('repFilterPresetEduHealth').value = 'all';
       highlightReportCard('all');
       runAdvancedReport();
-      showToast('تمت إعادة ضبط جميع الفلاتر');
+      showToast('تم مسح جميع الفلاتر');
     });
     bindLiveListSearch(['repFamilyMin', 'repFamilyMax', 'repCustomQuery'], runAdvancedReport);
     document.getElementById('repModeTableBtn')?.addEventListener('click', () => setReportViewMode('table'));
     document.getElementById('repModeReportBtn')?.addEventListener('click', () => setReportViewMode('report'));
     document.getElementById('repDonorFilter')?.addEventListener('change', runAdvancedReport);
     document.getElementById('printReportBtn')?.addEventListener('click', () => {
+      if (!datesComplete()) return showToast('أكمل التاريخ أو امسح جميع أجزائه', false);
       const fullList = state.filteredReportResults || [];
       if (!fullList.length) { showToast('لا توجد نتائج للطباعة!', false); return; }
       const { aidCountById, wsCountById } = buildCountsByBeneficiary();
@@ -244,6 +252,7 @@ window.__tamkeenModules.reports = function createTamkeenReports(shared) {
     });
     document.getElementById('repFilterPresetEduHealth')?.addEventListener('change', (e) => { document.getElementById('repCustomQuery').value = e.target.value === 'all' ? '' : e.target.value; runAdvancedReport(); });
     document.getElementById('exportReportExcelBtn')?.addEventListener('click', () => {
+      if (!datesComplete()) return showToast('أكمل التاريخ أو امسح جميع أجزائه', false);
       if (!state.filteredReportResults.length) { showToast('لا توجد نتائج لتصديرها!', false); return; }
       shared.adminData.openExportConfirmModal('تأكيد تصدير التقرير (Excel)', `سيتم تصدير نتائج التقرير المفلتر (${state.filteredReportResults.length} سجل) بصيغة Excel (.xlsx). هل تود المتابعة؟`, () => exportFilteredReport(false));
     });

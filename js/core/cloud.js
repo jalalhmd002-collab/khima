@@ -1,6 +1,12 @@
 // Supabase cloud sync, realtime subscriptions, and offline queue reconciliation
+if (typeof window.ENABLE_CLOUD_SYNC === 'undefined') {
+  window.ENABLE_CLOUD_SYNC = false;
+}
 window.__tamkeenCore = window.__tamkeenCore || {};
 window.__tamkeenCore.cloudHelpers = {
+  isCloudSyncEnabled() {
+    return window.ENABLE_CLOUD_SYNC === true;
+  },
   cloudPick(obj, ...keys) {
     for (const key of keys) if (obj && obj[key] !== undefined) return obj[key];
     return undefined;
@@ -35,7 +41,8 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     selfRegPickerKey, DUPLICATE_GROUP_MESSAGE, DUPLICATE_WORKSPACE_MESSAGE,
   } = deps;
 
-  const { cloudPick, toIntOrNull, readFamilyCount } = window.__tamkeenCore.cloudHelpers;
+  const { isCloudSyncEnabled, cloudPick, toIntOrNull, readFamilyCount } = window.__tamkeenCore.cloudHelpers;
+  const { normalizeSpouses, normalizeFamilyMembers, normalizePersonHealth, computeFamilyCount } = window.__tamkeenCore.utils;
 
   const SUPABASE_URL = 'https://gpkxanlxqzeczqfsjuee.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_XBPTuhX4qA_o2GcC16S06g_jKZqF0EJ';
@@ -102,7 +109,58 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     if (table === 'manager_workspaces') return { manager_id: cloudPick(obj, 'managerId', 'manager_id') || 'main', region_name: cloudPick(obj, 'regionName', 'region_name') || '', max_staff: toIntOrNull(cloudPick(obj, 'maxStaff', 'max_staff')) ?? 5, external_link: cloudPick(obj, 'externalLink', 'external_link') || '', is_active: cloudPick(obj, 'isActive', 'is_active') !== false, updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
     if (table === 'campaign_links') return { id: obj.id, manager_id: mgrId, topic_title: cloudPick(obj, 'topicTitle', 'topic_title') || '', description: obj.description || '', external_link: mgrId === 'main' ? '' : cloudPick(obj, 'externalLink', 'external_link') || '', is_active: cloudPick(obj, 'isActive', 'is_active') === true, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
     if (table === 'app_users') return { id: obj.id, username: obj.username, ...(cloudPick(obj, 'passwordHash', 'password_hash') ? { password_hash: cloudPick(obj, 'passwordHash', 'password_hash') } : {}), full_name: cloudPick(obj, 'fullName', 'full_name'), role: obj.role, manager_id: mgrId, region_name: cloudPick(obj, 'regionName', 'region_name') || '', max_staff: toIntOrNull(cloudPick(obj, 'maxStaff', 'max_staff')), campaign_title: cloudPick(obj, 'campaignTitle', 'campaign_title') || '', is_active: cloudPick(obj, 'isActive', 'is_active') !== false, created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn() };
-    if (table === 'beneficiaries') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), full_name: cloudPick(obj, 'fullName', 'full_name'), phone: obj.phone || '', dob: obj.dob || '', marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '', ...familyCountCloudFields(obj), education: obj.education || '', address: obj.address || '', health_status: cloudPick(obj, 'healthStatus', 'health_status') || '', notes: obj.notes || '', ...(obj.citizenFamily ? { citizen_family: obj.citizenFamily } : {}), ...(obj.sourceRegistrationId ? { source_registration_id: String(obj.sourceRegistrationId) } : {}), manager_id: mgrId, created_by: cloudPick(obj, 'createdBy', 'created_by') || null, created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '', created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(), updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null, updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '', updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn() };
+    if (table === 'beneficiaries') {
+      const health = normalizePersonHealth(obj);
+      const spouses = normalizeSpouses(obj.spouses ?? obj.citizenFamily?.spouses, {
+        spouseName: obj.spouseName ?? obj.citizenFamily?.spouseName,
+        spouseNationalId: obj.spouseNationalId ?? obj.citizenFamily?.spouseNationalId,
+        spouseDob: obj.spouseDob ?? obj.citizenFamily?.spouseDob,
+        spousePhone: obj.spousePhone ?? obj.citizenFamily?.spousePhone
+      });
+      const familyMembers = normalizeFamilyMembers(obj.familyMembers ?? obj.citizenFamily?.familyMembers);
+      const altPhone = cloudPick(obj, 'altPhone', 'alt_phone', 'whatsapp') ?? obj.citizenFamily?.altPhone ?? obj.citizenFamily?.whatsapp ?? '';
+      const gender = obj.gender || obj.citizenFamily?.gender || '';
+      const isPregnant = gender === 'أنثى' ? Boolean(obj.isPregnant ?? obj.citizenFamily?.isPregnant) : false;
+      const isBreastfeeding = gender === 'أنثى' ? Boolean(obj.isBreastfeeding ?? obj.citizenFamily?.isBreastfeeding) : false;
+      const mergedCitizenFamily = {
+        ...(obj.citizenFamily && typeof obj.citizenFamily === 'object' ? obj.citizenFamily : {}),
+        gender,
+        altPhone,
+        whatsapp: altPhone,
+        isSick: health.isSick,
+        illnessName: health.illnessName,
+        healthDetails: health.illnessName,
+        isPregnant,
+        isBreastfeeding,
+        spouses,
+        spouseName: spouses[0]?.full_name || '',
+        spouseNationalId: spouses[0]?.national_id || '',
+        spouseDob: spouses[0]?.dob || '',
+        familyMembers
+      };
+      return {
+        national_id: cloudPick(obj, 'nationalId', 'national_id'),
+        full_name: cloudPick(obj, 'fullName', 'full_name'),
+        phone: obj.phone || '',
+        dob: obj.dob || '',
+        marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '',
+        ...familyCountCloudFields(obj),
+        education: obj.education || '',
+        address: obj.address || '',
+        health_status: health.healthStatus,
+        notes: obj.notes || '',
+        citizen_family: mergedCitizenFamily,
+        beneficiary_status: obj.beneficiaryStatus || 'active',
+        ...(obj.sourceRegistrationId ? { source_registration_id: String(obj.sourceRegistrationId) } : {}),
+        manager_id: mgrId,
+        created_by: cloudPick(obj, 'createdBy', 'created_by') || null,
+        created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '',
+        created_at: cloudPick(obj, 'createdAt', 'created_at') || nowDateTimeEn(),
+        updated_by: cloudPick(obj, 'updatedBy', 'updated_by') || null,
+        updated_by_name: cloudPick(obj, 'updatedByName', 'updated_by_name') || '',
+        updated_at: cloudPick(obj, 'updatedAt', 'updated_at') || nowDateTimeEn()
+      };
+    }
     if (table === 'aid_records') return { id: obj.id, national_id: cloudPick(obj, 'nationalId', 'national_id'), beneficiary_name: cloudPick(obj, 'beneficiaryName', 'beneficiary_name') || '', beneficiary_phone: cloudPick(obj, 'beneficiaryPhone', 'beneficiary_phone') || '', type: obj.type || '', date: obj.date || '', aid_name: cloudPick(obj, 'aidName', 'aid_name') || '', template_id: cloudPick(obj, 'templateId', 'template_id') || null, description: obj.description || '', amount: obj.amount || '', staff: obj.staff || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, notes: obj.notes || '', source_type: cloudPick(obj, 'sourceType', 'source_type') || 'direct', manager_id: mgrId };
     if (table === 'workshops') return { id: obj.id, title: obj.title || '', trainer: obj.trainer || '', date: obj.date || '', location: obj.location || '', donor_id: cloudPick(obj, 'donorId', 'donor_id') || null, attendee_count: toIntOrNull(cloudPick(obj, 'attendeeCount', 'attendee_count')) ?? 0, attendee_ids: cloudPick(obj, 'attendeeIds', 'attendee_ids') || [], manager_id: mgrId };
     if (table === 'needy_families') return { national_id: cloudPick(obj, 'nationalId', 'national_id'), difficulty_level: cloudPick(obj, 'difficultyLevel', 'difficulty_level') || '', added_date: cloudPick(obj, 'addedDate', 'added_date') || todayISO(), manager_id: mgrId };
@@ -111,24 +169,37 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     if (table === 'trainers') return { id: obj.id, name: obj.name || '', specialty: obj.specialty || '', phone: obj.phone || '', notes: obj.notes || '', manager_id: mgrId };
     if (table === 'pending_requests') return { id: obj.id, request_type: cloudPick(obj, 'requestType', 'request_type'), national_id: cloudPick(obj, 'nationalId', 'national_id') || '', old_data: cloudPick(obj, 'oldData', 'old_data') ?? null, new_data: cloudPick(obj, 'newData', 'new_data') ?? null, submitted_by_id: cloudPick(obj, 'submittedById', 'submitted_by_id') || '', submitted_by_name: cloudPick(obj, 'submittedByName', 'submitted_by_name') || '', submitted_at: cloudPick(obj, 'submittedAt', 'submitted_at') || nowDateTimeEn(), status: obj.status || 'pending', reviewed_by_name: cloudPick(obj, 'reviewedByName', 'reviewed_by_name') || '', reviewed_at: cloudPick(obj, 'reviewedAt', 'reviewed_at') || '', review_note: cloudPick(obj, 'reviewNote', 'review_note') || '', manager_id: mgrId };
     if (table === 'self_registrations') {
+      const health = normalizePersonHealth(obj);
+      const spouses = normalizeSpouses(obj.spouses, obj);
+      const familyMembers = normalizeFamilyMembers(cloudPick(obj, 'familyMembers', 'family_members'));
+      const altPhone = cloudPick(obj, 'altPhone', 'alt_phone', 'whatsapp') || '';
+      const gender = obj.gender || '';
+      const firstSpouse = spouses[0] || {};
       const base = {
         id: (obj.id === '' || obj.id === undefined) ? null : obj.id,
         national_id: cloudPick(obj, 'nationalId', 'national_id') || '',
         full_name: cloudPick(obj, 'fullName', 'full_name') || '',
+        gender,
         phone: obj.phone || '',
-        whatsapp: obj.whatsapp || '',
+        alt_phone: altPhone,
+        whatsapp: altPhone,
         dob: obj.dob || null,
         marital_status: cloudPick(obj, 'maritalStatus', 'marital_status') || '',
         ...familyCountCloudFields(obj, 'family_size'),
         manager_id: mgrId,
         address: obj.address || '',
-        health_status: cloudPick(obj, 'healthStatus', 'health_status') || '',
-        health_details: cloudPick(obj, 'healthDetails', 'health_details') || '',
+        health_status: health.healthStatus,
+        health_details: health.illnessName,
+        is_sick: health.isSick,
+        illness_name: health.illnessName,
+        is_pregnant: gender === 'أنثى' ? Boolean(obj.isPregnant ?? obj.is_pregnant) : false,
+        is_breastfeeding: gender === 'أنثى' ? Boolean(obj.isBreastfeeding ?? obj.is_breastfeeding) : false,
         notes: obj.notes || '',
-        spouse_name: cloudPick(obj, 'spouseName', 'spouse_name') || '',
-        spouse_id: cloudPick(obj, 'spouseNationalId', 'spouse_national_id', 'spouse_id') || '',
-        spouse_dob: cloudPick(obj, 'spouseDob', 'spouse_dob') || null,
-        family_members: cloudPick(obj, 'familyMembers', 'family_members') || [],
+        spouses,
+        spouse_name: firstSpouse.full_name || cloudPick(obj, 'spouseName', 'spouse_name') || '',
+        spouse_id: firstSpouse.national_id || cloudPick(obj, 'spouseNationalId', 'spouse_national_id', 'spouse_id') || '',
+        spouse_dob: firstSpouse.dob || cloudPick(obj, 'spouseDob', 'spouse_dob') || null,
+        family_members: familyMembers,
         request_type: cloudPick(obj, 'requestType', 'request_type') || 'new',
         status: obj.status || 'pending',
         updated_at: cloudPick(obj, 'updatedAt', 'updated_at')
@@ -158,7 +229,60 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     if (table === 'manager_workspaces') return { managerId: row.manager_id || 'main', regionName: row.region_name || '', maxStaff: row.max_staff ?? 5, externalLink: row.external_link || '', isActive: row.is_active !== false, updatedAt: row.updated_at || '' };
     if (table === 'campaign_links') return { id: row.id, managerId: row.manager_id, topicTitle: row.topic_title || '', description: row.description || '', externalLink: row.manager_id === 'main' ? '' : row.external_link || '', isActive: row.is_active === true, createdAt: row.created_at || '' };
     if (table === 'app_users') return { id: row.id, username: row.username, passwordHash: row.password_hash, fullName: row.full_name, role: row.role, managerId: row.manager_id || 'main', regionName: row.region_name || '', maxStaff: row.max_staff ?? null, duplicateGroup: row.duplicate_group ?? row.duplicateGroup ?? '', campaignTitle: row.campaign_title || '', isActive: row.is_active !== false, createdAt: row.created_at || '' };
-    if (table === 'beneficiaries') return { nationalId: row.national_id, fullName: row.full_name || '', phone: row.phone || '', dob: row.dob || '', maritalStatus: row.marital_status || '', familyCount: row.family_count ?? row.familyCount ?? row.family_size ?? '', _rawKeys: Object.keys(row), education: row.education || '', address: row.address || '', healthStatus: row.health_status || '', notes: row.notes || '', campaigns: normalizeCampaigns(row.campaigns || row.campaign_title), selectedChildren: normalizeChildrenArr(row.selected_children), citizenFamily: row.citizen_family || null, sourceRegistrationId: row.source_registration_id || null, managerId: row.manager_id || 'main', createdBy: row.created_by || '', createdByName: row.created_by_name || '', createdAt: row.created_at || '', updatedBy: row.updated_by || '', updatedByName: row.updated_by_name || '', updatedAt: row.updated_at || '' };
+    if (table === 'beneficiaries') {
+      const cf = (row.citizen_family && typeof row.citizen_family === 'object') ? row.citizen_family : null;
+      const health = normalizePersonHealth({
+        isSick: row.is_sick ?? cf?.isSick ?? cf?.is_sick,
+        illnessName: row.illness_name ?? cf?.illnessName ?? cf?.illness_name ?? cf?.healthDetails ?? row.health_details,
+        healthStatus: row.health_status
+      });
+      const spouses = normalizeSpouses(row.spouses ?? cf?.spouses, {
+        spouseName: cf?.spouseName || cf?.spouse_name,
+        spouseNationalId: cf?.spouseNationalId || cf?.spouse_national_id || cf?.spouse_id,
+        spouseDob: cf?.spouseDob || cf?.spouse_dob
+      });
+      const familyMembers = normalizeFamilyMembers(row.family_members ?? cf?.familyMembers ?? cf?.family_members);
+      const gender = row.gender || cf?.gender || '';
+      const altPhone = row.alt_phone || row.whatsapp || cf?.altPhone || cf?.alt_phone || cf?.whatsapp || '';
+      return {
+        nationalId: row.national_id,
+        beneficiaryStatus: row.beneficiary_status || 'active',
+        fullName: row.full_name || '',
+        gender,
+        phone: row.phone || '',
+        altPhone,
+        whatsapp: altPhone,
+        dob: row.dob || '',
+        maritalStatus: row.marital_status || '',
+        familyCount: row.family_count ?? row.familyCount ?? row.family_size ?? '',
+        _rawKeys: Object.keys(row),
+        education: row.education || '',
+        address: row.address || '',
+        isSick: health.isSick,
+        illnessName: health.illnessName,
+        healthStatus: health.healthStatus,
+        healthDetails: health.illnessName,
+        isPregnant: gender === 'أنثى' ? Boolean(row.is_pregnant ?? cf?.isPregnant ?? cf?.is_pregnant) : false,
+        isBreastfeeding: gender === 'أنثى' ? Boolean(row.is_breastfeeding ?? cf?.isBreastfeeding ?? cf?.is_breastfeeding) : false,
+        spouses,
+        spouseName: spouses[0]?.full_name || cf?.spouseName || '',
+        spouseNationalId: spouses[0]?.national_id || cf?.spouseNationalId || '',
+        spouseDob: spouses[0]?.dob || cf?.spouseDob || '',
+        familyMembers,
+        notes: row.notes || '',
+        campaigns: normalizeCampaigns(row.campaigns || row.campaign_title),
+        selectedChildren: normalizeChildrenArr(row.selected_children),
+        citizenFamily: cf,
+        sourceRegistrationId: row.source_registration_id || null,
+        managerId: row.manager_id || 'main',
+        createdBy: row.created_by || '',
+        createdByName: row.created_by_name || '',
+        createdAt: row.created_at || '',
+        updatedBy: row.updated_by || '',
+        updatedByName: row.updated_by_name || '',
+        updatedAt: row.updated_at || ''
+      };
+    }
     if (table === 'aid_records') return { id: row.id, nationalId: row.national_id, beneficiaryName: row.beneficiary_name || '', beneficiaryPhone: row.beneficiary_phone || '', type: row.type || '', date: row.date || '', aidName: row.aid_name || '', templateId: row.template_id || '', description: row.description || '', amount: row.amount || '', staff: row.staff || '', donorId: row.donor_id || '', notes: row.notes || '', sourceType: row.source_type || 'direct', managerId: row.manager_id || 'main' };
     if (table === 'workshops') return { id: row.id, title: row.title || '', trainer: row.trainer || '', date: row.date || '', location: row.location || '', donorId: row.donor_id || '', attendeeCount: row.attendee_count || 0, attendeeIds: Array.isArray(row.attendee_ids) ? row.attendee_ids : [], managerId: row.manager_id || 'main' };
     if (table === 'needy_families') return { nationalId: row.national_id, difficultyLevel: row.difficulty_level || '', addedDate: row.added_date || '', managerId: row.manager_id || 'main' };
@@ -167,26 +291,50 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     if (table === 'trainers') return { id: row.id, name: row.name || '', specialty: row.specialty || '', phone: row.phone || '', notes: row.notes || '', managerId: row.manager_id || 'main' };
     if (table === 'pending_requests') return { id: row.id, requestType: row.request_type, nationalId: row.national_id || '', oldData: row.old_data, newData: row.new_data, submittedById: row.submitted_by_id || '', submittedByName: row.submitted_by_name || '', submittedAt: row.submitted_at || '', status: row.status || 'pending', reviewedByName: row.reviewed_by_name || '', reviewedAt: row.reviewed_at || '', reviewNote: row.review_note || '', managerId: row.manager_id || 'main' };
     if (table === 'self_registrations') {
-      let members = row.family_members ?? row.familyMembers ?? [];
-      if (typeof members === 'string') { try { members = JSON.parse(members); } catch { members = []; } }
-      if (!Array.isArray(members)) members = [];
+      const members = normalizeFamilyMembers(row.family_members ?? row.familyMembers);
       const spouseObj = (row.spouse && typeof row.spouse === 'object') ? row.spouse : null;
+      const legacySpouseName = row.spouse_name || row.spouseName || (spouseObj ? (spouseObj.name || spouseObj.full_name || '') : (typeof row.spouse === 'string' ? row.spouse : ''));
+      const legacySpouseId = row.spouse_national_id || row.spouseNationalId || row.spouse_id || (spouseObj ? (spouseObj.national_id || spouseObj.nationalId || '') : '');
+      const legacySpouseDob = row.spouse_dob || row.spouseDob || (spouseObj ? (spouseObj.dob || '') : '');
+      const spouses = normalizeSpouses(row.spouses, {
+        spouseName: legacySpouseName,
+        spouseNationalId: legacySpouseId,
+        spouseDob: legacySpouseDob,
+        isSick: spouseObj?.is_sick ?? spouseObj?.isSick,
+        illnessName: spouseObj?.illness_name ?? spouseObj?.illnessName,
+        isPregnant: spouseObj?.is_pregnant ?? spouseObj?.isPregnant,
+        isBreastfeeding: spouseObj?.is_breastfeeding ?? spouseObj?.isBreastfeeding
+      });
+      const health = normalizePersonHealth({
+        isSick: row.is_sick ?? row.isSick,
+        illnessName: row.illness_name ?? row.illnessName ?? row.health_details ?? row.healthDetails,
+        healthStatus: row.health_status ?? row.healthStatus
+      });
+      const gender = row.gender || '';
+      const altPhone = row.alt_phone || row.altPhone || row.whatsapp || row.whatsapp_number || '';
       return {
         id: row.id,
         nationalId: row.national_id || row.nationalId || '',
         fullName: row.full_name || row.fullName || '',
+        gender,
         phone: row.phone || '',
-        whatsapp: row.whatsapp || row.whatsapp_number || '',
+        altPhone,
+        whatsapp: altPhone,
         dob: row.dob || row.birth_date || '',
         maritalStatus: row.marital_status || row.maritalStatus || '',
-        familyCount: row.family_count ?? row.familyCount ?? row.family_size ?? '',
+        familyCount: row.family_count ?? row.familyCount ?? row.family_size ?? computeFamilyCount({ maritalStatus: row.marital_status || row.maritalStatus, spouses, familyMembers: members }),
         address: row.address || '',
-        healthStatus: row.health_status || row.healthStatus || '',
-        healthDetails: row.health_details || row.healthDetails || '',
+        isSick: health.isSick,
+        illnessName: health.illnessName,
+        healthStatus: health.healthStatus,
+        healthDetails: health.illnessName,
+        isPregnant: gender === 'أنثى' ? Boolean(row.is_pregnant ?? row.isPregnant) : false,
+        isBreastfeeding: gender === 'أنثى' ? Boolean(row.is_breastfeeding ?? row.isBreastfeeding) : false,
         notes: row.notes || '',
-        spouseName: row.spouse_name || row.spouseName || (spouseObj ? (spouseObj.name || spouseObj.full_name || '') : (typeof row.spouse === 'string' ? row.spouse : '')),
-        spouseNationalId: row.spouse_national_id || row.spouseNationalId || row.spouse_id || (spouseObj ? (spouseObj.national_id || spouseObj.nationalId || '') : ''),
-        spouseDob: row.spouse_dob || row.spouseDob || (spouseObj ? (spouseObj.dob || '') : ''),
+        spouses,
+        spouseName: spouses[0]?.full_name || legacySpouseName,
+        spouseNationalId: spouses[0]?.national_id || legacySpouseId,
+        spouseDob: spouses[0]?.dob || legacySpouseDob,
         spousePhone: row.spouse_phone || row.spousePhone || (spouseObj ? (spouseObj.phone || '') : ''),
         familyMembers: members,
         managerId: row.manager_id || row.managerId || 'main',
@@ -240,6 +388,10 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   async function refreshCloudStatus() {
+    if (!isCloudSyncEnabled()) {
+      cloudStatus('وضع محلي (المزامنة السحابية متوقفة مؤقتاً)', 'amber');
+      return;
+    }
     let pending = 0;
     try { pending = (await idbQueueAll()).filter(canSyncItem).length; } catch {}
     if (!navigator.onLine || !cloudClient) cloudStatus('غير متصل بالإنترنت', 'rose');
@@ -376,6 +528,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   async function processSyncQueue() {
+    if (!isCloudSyncEnabled()) { await refreshCloudStatus(); return false; }
     if (!cloudClient || !navigator.onLine) { await refreshCloudStatus(); return false; }
     if (cloudSyncRunning) return cloudSyncRunning;
     const generation = getAuthGeneration();
@@ -459,10 +612,15 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   function processQueuedChangesInBackground() {
+    if (!isCloudSyncEnabled()) return;
     if (!initialCloudSyncPending && navigator.onLine && cloudClient) void processSyncQueue();
   }
 
   async function syncRecordToCloud(table, record, pk) {
+    if (!isCloudSyncEnabled()) {
+      await refreshCloudStatus();
+      return true;
+    }
     if (!CLOUD_TABLES[table] || !record || (table === 'app_users' && record.localOnly)) return false;
     const key = pk || CLOUD_TABLES[table].pk;
     const row = toCloudRow(table, record);
@@ -480,6 +638,10 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   async function batchUpsertToCloud(table, records, pk) {
+    if (!isCloudSyncEnabled()) {
+      await refreshCloudStatus();
+      return { ok: true, count: Array.isArray(records) ? records.length : 0, localOnly: true };
+    }
     const generation = getAuthGeneration();
     const list = Array.isArray(records) ? records : [];
     const actorId = state.currentUser?.id;
@@ -552,6 +714,10 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   async function deleteRecordFromCloud(table, pk, value, managerId) {
+    if (!isCloudSyncEnabled()) {
+      await refreshCloudStatus();
+      return true;
+    }
     if (!CLOUD_TABLES[table] || value === undefined || value === null) return false;
     try {
       await idbEnqueue(table, 'delete', pk || CLOUD_TABLES[table].pk, value, null, managerId);
@@ -593,6 +759,11 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   async function queueStateDiff(current, generation, fallbackBaseline, changedKeys = null, actorId = state.currentUser?.id) {
+    if (!isCloudSyncEnabled()) {
+      if (generation === getAuthGeneration()) cloudStateBaseline = current;
+      await refreshCloudStatus();
+      return;
+    }
     const baseline = generation === getAuthGeneration() ? cloudStateBaseline || fallbackBaseline : fallbackBaseline;
     for (const table of SUPABASE_TABLES) {
       if (table === 'campaign_links' || table === 'app_users') continue;
@@ -630,6 +801,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   async function verifySession(generation) {
+    if (!isCloudSyncEnabled()) return true;
     if (!cloudClient || generation !== getAuthGeneration()) return false;
     const {data, error} = await cloudClient.rpc('tamkeen_me');
     if (generation !== getAuthGeneration() || error) return false;
@@ -643,6 +815,10 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   async function syncFromCloud(onlyTables = SUPABASE_TABLES) {
+    if (!isCloudSyncEnabled()) {
+      await refreshCloudStatus();
+      return false;
+    }
     if (!cloudClient || !navigator.onLine) return false;
     lastCloudSyncAt = Date.now();
     const generation = getAuthGeneration();
@@ -765,6 +941,11 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   async function manualCloudSync(showMessage = true) {
+    if (!isCloudSyncEnabled()) {
+      cloudStatus('وضع محلي (المزامنة السحابية متوقفة مؤقتاً)', 'amber');
+      if (showMessage) showToast('المزامنة السحابية متوقفة مؤقتاً — يعمل التطبيق على التخزين المحلي فقط');
+      return false;
+    }
     if (!navigator.onLine || !cloudClient) {
       cloudStatus('غير متصل بالإنترنت', 'rose');
       if (showMessage) showToast('لا يوجد اتصال بالإنترنت؛ ستبقى البيانات محفوظة محلياً', false);
@@ -782,6 +963,11 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   let cloudListenersBound = false;
   async function initializeCloudSync() {
     cloudSyncInitialized = true;
+    if (!isCloudSyncEnabled()) {
+      if (!cloudStateBaseline) cloudStateBaseline = cloudStateRows();
+      await refreshCloudStatus();
+      return false;
+    }
     let ok = false;
     if (cloudClient && navigator.onLine) {
       ok = await syncFromCloud();
@@ -817,6 +1003,11 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
 
   function startInitialCloudSync() {
     clearInitialCloudSync();
+    if (!isCloudSyncEnabled()) {
+      if (!cloudStateBaseline) cloudStateBaseline = cloudStateRows();
+      void refreshCloudStatus();
+      return Promise.resolve(false);
+    }
     const sync = cloudSyncInitialized ? syncFromCloud() : initializeCloudSync();
     loadCampaignLinks().catch(error => console.warn('Initial campaign_links load failed:', error));
     return sync;
@@ -832,8 +1023,9 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     SUPABASE_TABLES,
     CLOUD_TABLES,
     supabaseClient, sessionClient,
-    get cloudClient() { return cloudClient; },
+    get cloudClient() { return isCloudSyncEnabled() ? cloudClient : null; },
     set cloudClient(v) { cloudClient = v; },
+    isCloudSyncEnabled,
     get cloudSyncInitialized() { return cloudSyncInitialized; },
     get initialCloudSyncPending() { return initialCloudSyncPending; },
     set initialCloudSyncPending(v) { initialCloudSyncPending = v; },

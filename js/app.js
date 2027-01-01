@@ -9,7 +9,10 @@
   async function initializeManager(modules) {
     const {
       initTamkeenPWA, initTamkeenTheme, ensureXlsxLoaded, ensureQrCodeLoaded,
-      toEnDigits, normAr, escapeHtml, todayISO, formatIsoDate, nowDateTimeEn,
+      toEnDigits, cleanDigits, isValidNationalID, isValidPhone,
+      normalizePersonHealth, normalizeSpouses, normalizeFamilyMembers,
+      computeFamilyCount, extractAllRecordNationalIds,
+      normAr, escapeHtml, todayISO, formatIsoDate, nowDateTimeEn,
       calculateAge, hashPassword, normalizeCampaigns, normalizeChildrenArr,
       triggerDownload, buildPrintDocumentHtml, openPrintWindow,
       createPaginationManager, createPwaInstallManager,
@@ -30,7 +33,7 @@
       dashboard: QATAR_TAB_THEME, beneficiaries: QATAR_TAB_THEME, aid: QATAR_TAB_THEME,
       needy: QATAR_TAB_THEME, donors: QATAR_TAB_THEME, workshops: QATAR_TAB_THEME,
       addons: QATAR_TAB_THEME, sync: QATAR_TAB_THEME, approvals: QATAR_TAB_THEME,
-      'self-registrations': QATAR_TAB_THEME, records: QATAR_TAB_THEME,
+      records: QATAR_TAB_THEME,
       'my-requests': QATAR_TAB_THEME, users: QATAR_TAB_THEME, backup: QATAR_TAB_THEME
     };
 
@@ -41,7 +44,11 @@
       aidType: ['عينية', 'مادية', 'طرد غذائي', 'كفالة يتيم', 'دواء وعلاج', 'كسوة'],
       marital: ['متزوج', 'أرمل', 'مطلق', 'أعزب', 'مهجور'],
       difficulty: ['شديدة الصعوبة', 'متوسطة الصعوبة', 'بسيطة / متابعة'],
-      location: ['قاعة الجمعية الرئيسي', 'مختبر الحاسوب - قاعة الجمعية', 'المركز المجتمعي']
+      location: ['قاعة الجمعية الرئيسي', 'مختبر الحاسوب - قاعة الجمعية', 'المركز المجتمعي'],
+      donorType: ['مؤسسة خيرية', 'متبرع فردي', 'جمعية أهلية'],
+      workshopTitle: [],
+      region: [],
+      illness: []
     };
     const WELCOME_CONFIG = {
       message: 'مرحباً بكم في منصة التمكين المجتمعي لإدارة المساعدات والتدريب والحالات الميدانية.',
@@ -50,7 +57,7 @@
 
     const state = {
       beneficiaries: [], aidRecords: [], pendingRequests: [],
-      bellMessages: new Map(), selfRegistrations: [], selfRegViewMode: 'table',
+      bellMessages: new Map(), selfRegistrations: [],
       auditLogs: [], usersList: [], managerWorkspaces: [], campaignLinks: [],
       currentUser: null, syncQueueCount: 0, isSyncing: false,
       workshops: [], aidTemplates: [], trainers: [], needyFamilies: [], donors: [],
@@ -61,14 +68,14 @@
       activeReportCard: 'all', selectedBeneficiaryIds: new Set(), selectedNeedyIds: new Set(),
       displayedBeneficiaries: [], filteredReportResults: [], viewingProfileId: null,
       viewingAidId: null, viewingWorkshopId: null, pendingConfirmAction: null,
-      pendingExportAction: null, bulkImportMode: 'aid_sheet', parsedBulkRows: [],
+      pendingExportAction: null,
       excelMappingContext: null, wsSelectedIds: new Set(), aidSelectedIds: new Set(),
       pickerTarget: 'workshop', pickerTempSet: new Set(), pickerInitialSelected: new Set(),
       toastTimer: null
     };
 
     const AUDIT_LOG_LIMIT = 500;
-    const SESSION_STORAGE_KEY = 'tamkeen_server_session_v2';
+    const SESSION_STORAGE_KEY = 'tamkeen_manager_session_v1';
     let pendingPasswordChange = null;
     let authGeneration = 0;
     const campaignEditor = { userId: null, managerId: null, dirty: false, busy: false };
@@ -77,22 +84,19 @@
     let renderedBellMessages = '';
     let clearedBellView = null;
     let selfRegCardSnapshot = null;
-    let selfRegPickerSession = null;
     let activeTabRenderFrame = null;
 
     const listFilters = {
-      benPaginationBar: ['beneficiarySearchInput', 'benFilterCampaign', 'benFilterHealth', 'benFilterEdu', 'benFilterCreatedBy', 'benFilterFamilyMin', 'benFilterFamilyMax', 'beneficiariesUserFilter'],
-      selfRegPaginationBar: ['selfRegSearchInput'],
+      benPaginationBar: ['benRegionFilter', 'beneficiarySearchInput', 'benFilterCampaign', 'benFilterHealth', 'benFilterEdu', 'benFilterCreatedBy', 'benFilterFamilyMin', 'benFilterFamilyMax', 'beneficiariesUserFilter'],
       aidPaginationBar: ['aidSearchInput', 'aidTypeFilter', 'aidSourceFilter', 'aidUserFilter'],
       workshopPaginationBar: ['wsSearchInput', 'workshopsUserFilter'],
-      needyPaginationBar: ['needySearchInput', 'needyDifficultyFilter', 'needyUserFilter'],
+      needyPaginationBar: ['needyRegionFilter', 'needySearchInput', 'needyDifficultyFilter', 'needyUserFilter'],
       donorPaginationBar: ['donorSearchInput', 'donorTypeFilter', 'donorsUserFilter'],
       approvalsPaginationBar: ['approvalsStatusFilter'],
       myRequestsPaginationBar: ['myReqStatusFilter'],
       adminActionsPaginationBar: ['adminActionsTimeFilter', 'adminActionsSearchInput'],
       auditPaginationBar: ['auditSearchInput', 'auditActionFilter'],
       repPaginationBar: ['repDateFrom', 'repDateTo', 'repFilterService', 'repDonorFilter', 'repFamilyMin', 'repFamilyMax', 'repCustomQuery', 'repFilterPresetTime', 'repFilterPresetEduHealth'],
-      selfRegPickerPaginationBar: ['selfRegPickerSearchInput'],
       pickerPaginationBar: ['pickerSearchInput']
     };
 
@@ -146,7 +150,7 @@
     }
     function renderManagerBadge(managerId) {
       if (!isSuperAdmin()) return '';
-      return `<span class="super-admin-only inline-block rounded-full border border-sky-300 text-sky-700 px-2 py-0.5 text-xs font-semibold">المستخدم: <bdi>${escapeHtml(getManagerDisplayName(managerId))}</bdi></span>`;
+      return `<span class="super-admin-only manager-user-badge inline-block rounded-full border border-sky-300 text-sky-700 px-2 py-0.5 text-xs font-semibold">المستخدم: <bdi>${escapeHtml(getManagerDisplayName(managerId))}</bdi></span>`;
     }
     function getManagerFilterValue(id) {
       if (!isSuperAdmin()) return '';
@@ -247,16 +251,27 @@
       document.documentElement.classList.toggle('has-open-modal', isOpen);
     }
 
+    const modalHistory = new Map();
+    const tabHistory = [];
+    let choices;
+    function returnOnBack(id, restore) {
+      if (modalHistory.has(id)) modalHistory.set(id, restore);
+    }
     function openModal(id) {
       mountModal(id);
       const el = document.getElementById(id);
       if (!el) return;
+      modalHistory.delete(id);
+      modalHistory.set(id, null);
+      choices?.prepare(el);
       el.classList.remove('hidden');
       syncOpenModalClass();
       el.querySelectorAll('.overflow-y-auto, .overflow-auto').forEach(container => { container.scrollTop = 0; });
     }
 
     function closeModal(id) {
+      modalHistory.delete(id);
+      if (id === 'customSelectModal') choices?.clear();
       const el = document.getElementById(id);
       if (el) {
         el.classList.add('hidden');
@@ -272,13 +287,44 @@
       if (id === 'confirmExportModal') state.pendingExportAction = null;
       if (id === 'profileModal') state.viewingProfileId = null;
       if (id === 'selfRegEditModal') selfRegCardSnapshot = null;
-      if (id === 'selfRegPickerModal') selfRegPickerSession = null;
       if (id === 'aidViewModal') state.viewingAidId = null;
       if (id === 'workshopViewModal') state.viewingWorkshopId = null;
-      if (id === 'bulkImportModal') state.parsedBulkRows = [];
+      if (id === 'excelMappingModal') state.excelMappingContext = null;
     }
 
-    function openConfirmModal(title, msg, onConfirm) {
+    const CONFIRM_MODAL_THEMES = {
+      danger: {
+        btn: 'app-btn border border-rose-600 text-rose-700',
+        cardBorder: 'border-t-rose-600',
+        icon: 'w-12 h-12 mx-auto bg-rose-100 text-rose-600 rounded-full flex items-center justify-center'
+      },
+      warning: {
+        btn: 'app-btn border border-amber-500 text-amber-800 bg-amber-50 hover:bg-amber-100',
+        cardBorder: 'border-t-amber-500',
+        icon: 'w-12 h-12 mx-auto bg-amber-100 text-amber-700 rounded-full flex items-center justify-center'
+      },
+      success: {
+        btn: 'app-btn border border-emerald-600 text-emerald-800 bg-emerald-50 hover:bg-emerald-100',
+        cardBorder: 'border-t-emerald-600',
+        icon: 'w-12 h-12 mx-auto bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center'
+      }
+    };
+
+    function openConfirmModal(title, msg, onConfirm, confirmLabel = 'نعم، احذف', tone = 'danger') {
+      const theme = CONFIRM_MODAL_THEMES[tone] || CONFIRM_MODAL_THEMES.danger;
+      const modalEl = document.getElementById('confirmDeleteModal');
+      const cardEl = modalEl?.querySelector('.modal-card');
+      const iconEl = cardEl?.querySelector('.rounded-full');
+      const btnEl = document.getElementById('confirmDeleteExecuteBtn');
+      if (btnEl) {
+        btnEl.textContent = confirmLabel;
+        btnEl.className = theme.btn;
+      }
+      if (cardEl) {
+        cardEl.classList.remove('border-t-rose-600', 'border-t-amber-500', 'border-t-emerald-600');
+        cardEl.classList.add(theme.cardBorder);
+      }
+      if (iconEl) iconEl.className = theme.icon;
       document.getElementById('confirmDeleteTitle').textContent = title || 'تحذير: تأكيد الحذف';
       document.getElementById('confirmDeleteMsg').textContent = toEnDigits(msg || 'هل أنت متأكد؟');
       state.pendingConfirmAction = onConfirm;
@@ -419,10 +465,11 @@
     }
 
     // Screen Navigation & Roles
-    const ACTIVE_SCREEN_STORAGE_KEY = 'tamkeen_admin_active_screen';
+    const ACTIVE_SCREEN_STORAGE_KEY = 'tamkeen_manager_active_screen_v1';
 
     function canVisitScreen(tabId) {
       if (!state.currentUser) return false;
+      if (tabId === 'addons') return false;
       if (typeof tabId !== 'string' || !document.getElementById(`tab-${tabId}`)?.classList.contains('tab-content')) return false;
       const item = document.getElementById(`nav-mobile-${tabId}`);
       if (item?.classList.contains('admin-only')) return state.role === 'admin';
@@ -466,12 +513,19 @@
       scheduleActiveTabRender();
     }
 
-    function switchTab(tabId) {
-      if (tabId === 'campaign-links') tabId = 'dashboard';
+    function switchTab(tabId, fromBack = false) {
+      if (tabId === 'campaign-links' || tabId === 'addons') tabId = 'dashboard';
       const legacySection = Object.hasOwn(recordsSectionRenderers, tabId) ? tabId : null;
       if (legacySection) tabId = 'records';
       if (!canVisitScreen(tabId)) tabId = 'dashboard';
       const tabChanged = state.currentTab !== tabId;
+      if (tabChanged && !fromBack) {
+        if (tabId === 'dashboard') tabHistory.length = 0;
+        else {
+          tabHistory.push(state.currentTab);
+          if (tabHistory.length > 40) tabHistory.shift();
+        }
+      }
       state.currentTab = tabId;
       document.body.classList.toggle('is-approvals-tab', tabId === 'approvals');
       closeAllHeaderMenus();
@@ -508,7 +562,7 @@
         svcBtn.classList.toggle('font-bold', isSvc); svcBtn.classList.toggle('border-transparent', !isSvc); svcBtn.classList.toggle('text-slate-700', !isSvc);
       }
       if (reqBtn) {
-        const isReq = ['approvals', 'self-registrations'].includes(tabId);
+        const isReq = tabId === 'approvals';
         reqBtn.classList.toggle('border-rose-900', isReq); reqBtn.classList.toggle('text-rose-900', isReq);
         reqBtn.classList.toggle('font-bold', isReq); reqBtn.classList.toggle('border-transparent', !isReq); reqBtn.classList.toggle('text-slate-700', !isReq);
       }
@@ -529,9 +583,11 @@
         Object.values(TAB_THEMES).forEach(t => btn.classList.remove(t.mobileText));
         btn.classList.remove('border-emerald-600', 'border-teal-600', 'border-sky-600', 'border-amber-600', 'border-rose-600', 'border-rose-900', 'border-purple-600', 'border-violet-600');
         btn.classList.add('border-transparent', 'text-slate-600');
+        btn.removeAttribute('aria-current');
       });
       const activeEmpBottom = document.getElementById(`nav-emp-bottom-${tabId}`);
       if (activeEmpBottom) {
+        activeEmpBottom.setAttribute('aria-current', 'page');
         activeEmpBottom.classList.remove('border-transparent', 'text-slate-600');
         activeEmpBottom.classList.add(theme.mobileText, theme.desktopActive.split(' ')[0]);
       }
@@ -547,12 +603,11 @@
         for (const id of ['exportSelfRegExcelBtn','exportDonorsBtn','exportAidListBtn','exportWorkshopsListBtn','needyExportExcelBtn','exportBeneficiariesBtn','benExportSelectedBtn','importSelfRegExcelBtn']) {
           document.getElementById(id)?.classList.toggle('hidden', !isAdmin);
         }
-        document.getElementById('benImportFromSelfRegBtn')?.classList.toggle('hidden', !canManageCitizenRequests());
-        if (selfRegPickerSession && !canUseSelfRegPicker()) closeModal('selfRegPickerModal');
         const activeRoleText = document.getElementById('activeRoleText');
         if (activeRoleText) activeRoleText.textContent = state.currentUser ? state.currentUser.fullName : (isAdmin ? 'مدير النظام' : 'موظف');
         if (!superAdm) clearManagerFilters();
         document.getElementById('mobileMenuLogoutBtn')?.classList.toggle('hidden', !state.currentUser);
+        document.getElementById('employeeBottomNav').classList.toggle('manager-nav', isAdmin);
         document.body.classList.add('pb-24', 'md:pb-6');
       }
       root.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin));
@@ -587,7 +642,6 @@
         case 'donors': renderDonorsView(); break;
         case 'sync':
         case 'addons': renderAddons(); break;
-        case 'self-registrations': renderSelfRegistrationsView(); break;
         case 'approvals': renderApprovalsView(); break;
         case 'records': recordsSectionRenderers[state.recordsSection]?.(); break;
         case 'my-requests': renderMyRequestsView(); break;
@@ -599,8 +653,6 @@
     function refreshAllViews() {
       updatePendingBadges();
       scheduleActiveTabRender();
-      const picker = document.getElementById('selfRegPickerModal');
-      if (picker && !picker.classList.contains('hidden') && canUseSelfRegPicker()) renderSelfRegPicker();
     }
 
     // Auth & Sessions
@@ -643,6 +695,12 @@
     async function restoreSession() {
       try {
         const session = JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY) || localStorage.getItem(SESSION_STORAGE_KEY) || 'null');
+        if (!cloud.isCloudSyncEnabled()) {
+          if (session?.localOffline && session.user && !state.currentUser) {
+            await completeUserLogin(session.user, null);
+          }
+          return;
+        }
         if (session && !await openVerifiedSession(session)) {
           sessionStorage.removeItem(SESSION_STORAGE_KEY);
           clearSavedLogin(session.token);
@@ -658,6 +716,26 @@
     }
 
     async function signIn(username, password, replacement = null, remember = false, fromBrowser = false) {
+      if (!cloud.isCloudSyncEnabled()) {
+        const existing = state.usersList.find(u => String(u.username || '').trim().toLowerCase() === username.toLowerCase());
+        const localUser = existing ? { ...existing, isActive: true } : {
+          id: 'local-admin',
+          username,
+          fullName: username === 'admin' ? 'المدير العام (وضع محلي)' : `${username} (وضع محلي)`,
+          role: 'admin',
+          managerId: 'main',
+          isActive: true,
+          localOnly: true
+        };
+        await completeUserLogin(localUser, null);
+        const localSession = { localOffline: true, user: localUser, createdAt: Date.now() };
+        try {
+          sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(localSession));
+          if (remember) localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(localSession));
+          else localStorage.removeItem(SESSION_STORAGE_KEY);
+        } catch {}
+        return;
+      }
       if (!navigator.onLine || !cloud.supabaseClient) throw new Error('يلزم الاتصال بالإنترنت للتحقق من الحساب.');
       const { data, error } = await cloud.supabaseClient.rpc('tamkeen_login', {
         p_username: username, p_password: password, p_replacement: replacement
@@ -815,7 +893,11 @@
 
     function handleLogout() {
       const client = cloud.cloudClient;
-      if (client) void Promise.resolve(client.rpc('tamkeen_logout')).catch(() => {});
+      if (client && cloud.isCloudSyncEnabled()) void Promise.resolve(client.rpc('tamkeen_logout')).catch(() => {});
+      try {
+        sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {}
       lockManagerApp();
     }
 
@@ -835,7 +917,12 @@
       closeGlobalActionMenu();
       if (activeTabRenderFrame !== null) cancelAnimationFrame(activeTabRenderFrame);
       activeTabRenderFrame = null;
+      tabHistory.length = 0;
+      state.currentTab = 'dashboard';
       pagination.resetAllPages();
+      syncRegions('benRegionFilter', []);
+      syncRegions('needyRegionFilter', []);
+      document.getElementById('regionDistribution').replaceChildren();
       document.querySelectorAll('.list-pagination').forEach(bar => { bar.hidden = true; });
       document.querySelectorAll('[data-modal]').forEach(modal => closeModal(modal.id));
       syncOpenModalClass();
@@ -845,10 +932,61 @@
       document.getElementById('loginUsername').focus();
     }
 
+    // Residence is household data. Workspace ownership is always checked separately.
+    function residentialRegion(row) {
+      return String(row.region ?? row.citizenFamily?.region ?? '').trim().replace(/\s+/g, ' ');
+    }
+    function regionKey(row) {
+      return normAr(residentialRegion(row)) || '__unknown__';
+    }
+    function syncRegions(id, rows) {
+      const select = document.getElementById(id);
+      const previous = select.value;
+      const labels = new Map();
+      for (const row of rows) {
+        const key = regionKey(row);
+        if (!labels.has(key)) labels.set(key, residentialRegion(row) || 'غير محددة');
+      }
+      const choices = Array.from(labels).sort((a,b) => a[1].localeCompare(b[1], 'ar'));
+      if (select.options.length !== choices.length + 1 || choices.some(([key,label], i) =>
+        select.options[i+1].value !== key || select.options[i+1].text !== label)) {
+        select.replaceChildren(new Option('كل مناطق السكن', ''), ...choices.map(([key,label]) => new Option(label,key)));
+      }
+      select.value = labels.has(previous) ? previous : '';
+      const chip = document.querySelector(`[data-clear-region="${id}"]`);
+      chip.hidden = !select.value;
+      chip.textContent = select.value ? 'منطقة السكن: ' + labels.get(previous) + ' ×' : '';
+      chip.setAttribute('aria-label', 'إلغاء تصفية منطقة السكن ' + (labels.get(previous) || ''));
+      return select.value;
+    }
+
+    function renderRegionDistribution() {
+      const target = document.getElementById('regionDistribution');
+      const includeCases = canVisitScreen('needy');
+      const cases = new Set(state.needyFamilies.map(selfRegPickerKey));
+      const groups = new Map();
+      for (const b of state.beneficiaries) {
+        if (!isSuperAdmin() && (b.managerId || 'main') !== getActiveManagerId()) continue;
+        const key = regionKey(b);
+        if (!groups.has(key)) groups.set(key, { name: residentialRegion(b) || 'غير محددة', count: 0, cases: 0 });
+        const group = groups.get(key);
+        group.count++;
+        if (b.beneficiaryStatus === 'active' && cases.has(selfRegPickerKey(b))) group.cases++;
+      }
+      target.innerHTML = Array.from(groups).sort((a,b) => b[1].count - a[1].count || a[1].name.localeCompare(b[1].name,'ar'))
+        .map(([key,g]) => `<article data-region="${escapeHtml(key)}">
+          <button type="button" data-region-tab="beneficiaries" ${canVisitScreen('beneficiaries') ? '' : 'disabled'}>
+            <strong>${escapeHtml(g.name)}</strong><span>المسجلون <b>${g.count}</b></span>
+          </button>
+          ${includeCases ? `<button type="button" data-region-tab="needy" aria-label="حالات ${escapeHtml(g.name)}" ${g.cases ? '' : 'disabled'}>الحالات <b>${g.cases}</b></button>` : ''}
+        </article>`).join('') || '<p>لا توجد أسر مسجلة.</p>';
+    }
+
     // Dashboard
     function renderDashboard() {
       if (state.currentTab !== 'dashboard') return;
-      document.getElementById('statTotalBeneficiaries').textContent = String(state.beneficiaries.length);
+      renderRegionDistribution();
+      document.getElementById('statTotalBeneficiaries').textContent = String(state.beneficiaries.filter(b => b.beneficiaryStatus === 'active').length);
       const currentMonth = new Date().toISOString().slice(0, 7);
       document.getElementById('statMonthAid').textContent = String(state.aidRecords.filter(a => a.date && a.date.startsWith(currentMonth)).length);
       document.getElementById('statTotalAidSub').innerHTML = `إجمالي الكل: <span class="num-en font-bold">${state.aidRecords.length}</span>`;
@@ -864,7 +1002,7 @@
         ? '<p class="text-xs text-slate-400 py-3 text-center">لا توجد عمليات توزيع مسجلة بعد.</p>'
         : recentAids.map(item => `
             <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-              <div><p class="font-bold text-slate-800">${escapeHtml(item.beneficiaryName)}</p><p class="text-[11px] text-slate-500">${escapeHtml(item.description)}</p></div>
+              <div><p class="font-bold record-name">${escapeHtml(item.beneficiaryName)}</p><p class="text-[11px] text-slate-500">${escapeHtml(item.description)}</p></div>
               <div class="text-left shrink-0"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${item.type === 'مادية' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'}">${escapeHtml(item.type)}</span><span class="block text-[10px] text-slate-400 mt-1 num-en">${escapeHtml(item.date)}</span></div>
             </div>`).join('');
 
@@ -973,22 +1111,25 @@
         if (prev && Array.from(el.options).some(o => o.value === prev)) el.value = prev;
       };
 
-      fillSel('benFilterHealth', lk.health || [], ['<option value="all">كل الحالات الصحية</option>'], ['<option value="custom">حالات خاصة / مخصصة</option>']);
-      fillSel('benFilterEdu', lk.education || [], ['<option value="all">كل المستويات التعليمية</option>'], ['<option value="custom">شهادات وتخصصات مخصصة</option>']);
-      fillSel('benMaritalStatus', lk.marital || [], ['<option value="">-- غير محدد --</option>']);
-      fillDatalist('aidTypesDatalist', DEFAULT_LOOKUPS.aidType, lk.aidType, getWorkspaceUniqueValues(state.aidRecords, a => a.type));
-      fillSel('bulkAidType', lk.aidType || [], ['<option value="">-- غير محدد --</option>']);
-      fillSel('tplType', lk.aidType || [], ['<option value="">-- غير محدد --</option>']);
-      fillSel('addonsTypeFilter', lk.aidType || [], ['<option value="all">كل التصنيفات</option>']);
-      fillSel('needyDifficultyFilter', lk.difficulty || [], ['<option value="all">كل درجات الصعوبة</option>']);
+      const aidTypes = Array.isArray(lk.aidType) ? lk.aidType : DEFAULT_LOOKUPS.aidType;
+      const difficulties = Array.isArray(lk.difficulty) ? lk.difficulty : DEFAULT_LOOKUPS.difficulty;
+      const healthList = Array.isArray(lk.health) ? lk.health : DEFAULT_LOOKUPS.health;
+      const eduList = Array.isArray(lk.education) ? lk.education : DEFAULT_LOOKUPS.education;
+      const maritalList = Array.isArray(lk.marital) ? lk.marital : DEFAULT_LOOKUPS.marital;
+      fillSel('benFilterEdu', eduList, ['<option value="all">كل المستويات التعليمية</option>'], ['<option value="custom">شهادات وتخصصات مخصصة</option>']);
+      fillDatalist('aidTypesDatalist', aidTypes, getWorkspaceUniqueValues(state.aidRecords, a => a.type));
+      fillSel('bulkAidType', aidTypes, ['<option value="">-- غير محدد --</option>']);
+      fillSel('tplType', aidTypes, ['<option value="">-- غير محدد --</option>']);
+      fillSel('addonsTypeFilter', aidTypes, ['<option value="all">كل التصنيفات</option>']);
+      fillSel('needyDifficultyFilter', difficulties, ['<option value="all">كل درجات الصعوبة</option>']);
 
       const repPreset = document.getElementById('repFilterPresetEduHealth');
       if (repPreset) {
         const prev = repPreset.value;
         repPreset.innerHTML = `<option value="all">خيارات شائعة (كل البنود)...</option>
-          <optgroup label="الوضع الصحي">${(lk.health || []).map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('')}</optgroup>
-          <optgroup label="الحالة الاجتماعية">${(lk.marital || []).map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('')}</optgroup>
-          <optgroup label="المستوى التعليمي">${(lk.education || []).map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('')}</optgroup>`;
+          <optgroup label="الوضع الصحي">${healthList.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('')}</optgroup>
+          <optgroup label="الحالة الاجتماعية">${maritalList.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('')}</optgroup>
+          <optgroup label="المستوى التعليمي">${eduList.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('')}</optgroup>`;
         if (prev && Array.from(repPreset.options).some(o => o.value === prev)) repPreset.value = prev;
       }
     }
@@ -1023,7 +1164,6 @@
       setWorkshopViewMode(mode, false);
       setNeedyViewMode(mode, false);
       setDonorsViewMode(mode, false);
-      setSelfRegViewMode(mode, false);
       setReportViewMode(mode === 'cards' ? 'report' : 'table', false);
       if (render) renderActiveTab();
     }
@@ -1043,7 +1183,7 @@
       get SUPABASE_TABLES() { return cloud.SUPABASE_TABLES; },
       get listPages() { return pagination.listPages; },
       bindLiveListSearch, buildPrintDocumentHtml, calculateAge, canManageCitizenRequests,
-      campaignEditor, clearPersonSelections, closeAllHeaderMenus, closeModal, lockManagerApp,
+      campaignEditor, clearPersonSelections, closeAllHeaderMenus, closeModal, returnOnBack, lockManagerApp,
       cloudPick: window.__tamkeenCore.cloudHelpers.cloudPick,
       deleteRecordFromCloud: (...args) => cloud.deleteRecordFromCloud(...args),
       batchUpsertToCloud: (...args) => cloud.batchUpsertToCloud(...args),
@@ -1053,7 +1193,7 @@
       processSyncQueue: () => cloud.processSyncQueue(),
       toCloudRow: (...args) => cloud.toCloudRow(...args),
       fromCloudRow: (...args) => cloud.fromCloudRow(...args),
-      ensureXlsxLoaded, escapeHtml, fillDatalist, formatIsoDate,
+      ensureXlsxLoaded, escapeHtml, fillDatalist, formatIsoDate, residentialRegion, regionKey, syncRegions,
       getActiveManagerId, getListPage, getManagerFilterValue, getResponsiveViewMode,
       getWorkspaceUniqueValues, hashPassword, idbEnqueue, isSuperAdmin, mountModal,
       normAr, normalizeCampaigns, normalizeChildrenArr, nowDateTimeEn,
@@ -1061,8 +1201,11 @@
       persistAll, printModalCard, readFamilyCount: window.__tamkeenCore.cloudHelpers.readFamilyCount,
       recordAuditLog, refreshAllViews, registerModalBinder, rememberBellMessages,
       renderDashboard, renderManagerBadge, renderPagedMarkup, renderThreeDotsBtn,
-      saveStateToIndexedDB, showToast, switchTab, syncAllDynamicDropdowns,
-      toEnDigits, todayISO, triggerDownload, updateRoleUI,
+      saveStateToIndexedDB, flushPendingStateSave, showToast, switchTab, syncAllDynamicDropdowns,
+      toEnDigits, cleanDigits, isValidNationalID, isValidPhone,
+      normalizePersonHealth, normalizeSpouses, normalizeFamilyMembers,
+      computeFamilyCount, extractAllRecordNationalIds,
+      todayISO, triggerDownload, updateRoleUI,
       get authGeneration() { return authGeneration; },
       get announcementRevision() { return announcementRevision; },
       set announcementRevision(v) { announcementRevision = v; },
@@ -1074,8 +1217,6 @@
       set renderedBellMessages(v) { renderedBellMessages = v; },
       get selfRegCardSnapshot() { return selfRegCardSnapshot; },
       set selfRegCardSnapshot(v) { selfRegCardSnapshot = v; },
-      get selfRegPickerSession() { return selfRegPickerSession; },
-      set selfRegPickerSession(v) { selfRegPickerSession = v; },
       get cloudClient() { return cloud.cloudClient; },
       get cloudStateBaseline() { return cloud.cloudStateBaseline; },
       get stateSaveTimer() { return storage.stateSaveTimer; },
@@ -1099,11 +1240,16 @@
       get renderBeneficiaries() { return registrants.renderBeneficiaries; },
       get renderMyRequestsView() { return registrants.renderMyRequestsView; },
       get selectedRegistrantIdsForWorkspace() { return registrants.selectedRegistrantIdsForWorkspace; },
+      get familyRules() { return registrants.familyRules; },
       get selfRegPickerKey() { return registrants.selfRegPickerKey; },
       get syncCreatorFilterDropdown() { return registrants.syncCreatorFilterDropdown; },
       get updatePendingBadges() { return registrants.updatePendingBadges; },
       get openBulkImportModal() { return registrantsImport.openBulkImportModal; },
+      get downloadBeneficiariesTemplate() { return registrantsImport.downloadBeneficiariesTemplate; },
+      get importBeneficiariesExcelFile() { return registrantsImport.importBeneficiariesExcelFile; },
 
+      get prepareChoices() { return (root) => choices?.prepare(root); },
+      get dropdownManager() { return operations.dropdownManager; },
       get ensureAidInAddons() { return operations.ensureAidInAddons; },
       get ensureWorkshopInAddons() { return operations.ensureWorkshopInAddons; },
       get getDonorActivityCount() { return operations.getDonorActivityCount; },
@@ -1111,8 +1257,13 @@
       get getFilteredAidBatches() { return operations.getFilteredAidBatches; },
       get getFilteredDonors() { return operations.getFilteredDonors; },
       get getFilteredWorkshops() { return operations.getFilteredWorkshops; },
+      get selectRecipient() { return operations.selectRecipient; },
+      get isPickerExcluded() { return operations.isPickerExcluded; },
+      get pickerPool() { return operations.pickerPool; },
       get pickerWorkspace() { return operations.pickerWorkspace; },
       get renderAidView() { return operations.renderAidView; },
+      get difficultyBadge() { return operations.difficultyBadge; },
+      get removeCase() { return id => operations.handleOperationsAction('delete-needy', id); },
       get renderBeneficiaryOperationsHistory() { return operations.renderBeneficiaryOperationsHistory; },
       get renderNeedyView() { return operations.renderNeedyView; },
       get renderPickerTable() { return operations.renderPickerTable; },
@@ -1134,10 +1285,10 @@
     const {
       bindRegistrantEvents, handleRegistrantAction, handleRegistrantNotifications,
       handleRegistrantSelectionChange, DUPLICATE_GROUP_MESSAGE, DUPLICATE_WORKSPACE_MESSAGE,
-      canUseSelfRegPicker, canViewBellMessage, loadCitizenNotifications, mergeCloudRegistrants,
+      canViewBellMessage, loadCitizenNotifications, mergeCloudRegistrants,
       registrantInWorkspace, renderApprovalsView, renderBeneficiaries, renderMyRequestsView,
-      renderSelfRegPicker, renderSelfRegistrationsView, selfRegPickerKey,
-      setBeneficiaryViewMode, setSelfRegViewMode, syncCreatorFilterDropdown, updatePendingBadges,
+      selfRegPickerKey,
+      setBeneficiaryViewMode, syncCreatorFilterDropdown, updatePendingBadges,
     } = registrants;
     const { bindRegistrantImportEvents } = registrantsImport;
     const {
@@ -1194,7 +1345,7 @@
       });
       document.getElementById('pwaBannerInstallActionBtn')?.addEventListener('click', triggerPwaInstallFlow);
       document.getElementById('pwaBannerDismissBtn')?.addEventListener('click', () => {
-        sessionStorage.setItem('tamkeen_pwa_banner_dismissed', '1');
+        sessionStorage.setItem('tamkeen_manager_pwa_banner_dismissed', '1');
         document.getElementById('pwaInstallBanner')?.classList.add('hidden');
       });
 
@@ -1286,54 +1437,12 @@
         handleOperationsSelectionChange(e);
       });
 
-      let activeCustomSelectEl = null;
-      function openLightSelectModal(selectEl) {
-        if (!selectEl || selectEl.disabled) return;
-        activeCustomSelectEl = selectEl;
-        const lbl = selectEl.dataset.selectTitle || selectEl.closest('div')?.querySelector('label')?.textContent?.replace('*', '').trim() || 'اختر من القائمة';
-        document.getElementById('customSelectTitle').textContent = lbl;
-        const listEl = document.getElementById('customSelectOptionsList');
-        const currentVal = selectEl.value;
-        const itemsHtml = [];
-        Array.from(selectEl.children).forEach(child => {
-          if (child.tagName === 'OPTGROUP') {
-            itemsHtml.push(`<div class="px-3 py-1.5 text-[11px] font-bold text-slate-500 bg-slate-50">${escapeHtml(child.label || '')}</div>`);
-            Array.from(child.children).forEach(opt => {
-              if (opt.hidden || opt.classList.contains('hidden')) return;
-              const isSel = opt.value === currentVal;
-              itemsHtml.push(`<button type="button" data-custom-opt-val="${escapeHtml(opt.value)}" class="custom-select-opt w-full px-4 py-3 text-right flex items-center justify-between gap-2 hover:bg-slate-50 transition ${isSel ? 'bg-emerald-50/70 text-emerald-800' : 'text-slate-800'}"><span>${escapeHtml(opt.textContent)}</span><span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${isSel ? 'border-emerald-600' : 'border-slate-300'}">${isSel ? '<span class="w-2 h-2 rounded-full bg-emerald-600"></span>' : ''}</span></button>`);
-            });
-          } else if (child.tagName === 'OPTION') {
-            if (child.hidden || child.classList.contains('hidden')) return;
-            const isSel = child.value === currentVal;
-            itemsHtml.push(`<button type="button" data-custom-opt-val="${escapeHtml(child.value)}" class="custom-select-opt w-full px-4 py-3 text-right flex items-center justify-between gap-2 hover:bg-slate-50 transition ${isSel ? 'bg-emerald-50/70 text-emerald-800' : 'text-slate-800'}"><span>${escapeHtml(child.textContent)}</span><span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${isSel ? 'border-emerald-600' : 'border-slate-300'}">${isSel ? '<span class="w-2 h-2 rounded-full bg-emerald-600"></span>' : ''}</span></button>`);
-          }
-        });
-        listEl.innerHTML = itemsHtml.join('');
-        openModal('customSelectModal');
-      }
-      document.addEventListener('mousedown', (e) => {
-        const sel = e.target.closest('select');
-        if (!sel || sel.hasAttribute('data-native-select')) return;
-        e.preventDefault();
-        openLightSelectModal(sel);
+      choices = window.__tamkeenCore.createChoices({
+        state, normAr, getActiveManagerId, openModal, closeModal, showToast,
+        dropdownManager: operations.dropdownManager
       });
-      document.getElementById('customSelectOptionsList').addEventListener('click', (e) => {
-        const optBtn = e.target.closest('[data-custom-opt-val]');
-        if (!optBtn || !activeCustomSelectEl) return;
-        activeCustomSelectEl.value = optBtn.dataset.customOptVal;
-        activeCustomSelectEl.dispatchEvent(new Event('change', { bubbles: true }));
-        activeCustomSelectEl = null;
-        closeModal('customSelectModal');
-      });
-
-      document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
-        closeGlobalActionMenu();
-        const openModals = Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)'));
-        if (!openModals.length) return;
-        openModals.sort((a, b) => (parseInt(getComputedStyle(b).zIndex, 10) || 0) - (parseInt(getComputedStyle(a).zIndex, 10) || 0));
-        closeModal(openModals[0].id);
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !e.defaultPrevented) dismissLayer();
       });
       window.addEventListener('scroll', closeGlobalActionMenu, true);
 
@@ -1353,7 +1462,30 @@
         closeModal('confirmDeleteModal');
         if (typeof action === 'function') action();
       });
+      for (const chip of document.querySelectorAll('[data-clear-region]')) {
+        chip.addEventListener('click', () => {
+          const select = document.getElementById(chip.dataset.clearRegion);
+          select.value = '';
+          select.dispatchEvent(new Event('change'));
+        });
+      }
+      document.getElementById('regionDistribution').addEventListener('click', event => {
+        const button = event.target.closest('[data-region-tab]');
+        if (!button || button.disabled) return;
+        const tab = button.dataset.regionTab;
+        if (!canVisitScreen(tab)) return;
+        const key = button.closest('[data-region]').dataset.region;
+        const registry = tab === 'beneficiaries';
+        document.getElementById(registry ? 'resetBenFiltersBtn' : 'resetNeedyFiltersBtn').click();
+        if (registry) document.querySelector('[data-registry-filter="all"]').click();
+        switchTab(tab);
+        const select = document.getElementById(registry ? 'benRegionFilter' : 'needyRegionFilter');
+        select.value = key;
+        select.dispatchEvent(new Event('change'));
+      });
       document.getElementById('resetBenFiltersBtn').addEventListener('click', () => {
+        document.getElementById('benRegionFilter').value = '';
+        document.getElementById('benFilterCreatedBy').value = 'all';
         document.getElementById('beneficiarySearchInput').value = '';
         if (document.getElementById('benFilterCampaign')) document.getElementById('benFilterCampaign').value = 'all';
         document.getElementById('benFilterHealth').value = 'all';
@@ -1362,7 +1494,7 @@
         document.getElementById('benFilterFamilyMax').value = '';
         document.getElementById('beneficiariesUserFilter').value = '';
         renderBeneficiaries();
-        showToast('تمت إعادة ضبط البحث');
+        if (state.currentTab === 'beneficiaries') showToast('تم مسح البحث والفلاتر');
       });
 
       document.getElementById('openWelcomeModalBtn').addEventListener('click', openWelcomeModal);
@@ -1414,12 +1546,6 @@
         openPrintWindow(html, `لوحة_التحكم_${todayISO()}.html`, showToast, { width: 950, openMsg: '' });
       });
 
-      document.getElementById('resetSelfRegFiltersBtn')?.addEventListener('click', () => {
-        const inp = document.getElementById('selfRegSearchInput');
-        if (inp) inp.value = '';
-        renderSelfRegistrationsView();
-        showToast('تمت إعادة ضبط البحث والتصفية');
-      });
       document.getElementById('manualCloudSyncBtn').addEventListener('click', () => cloud.manualCloudSync(true));
       document.getElementById('syncStatusIndicator')?.addEventListener('click', () => cloud.manualCloudSync(true));
 
@@ -1435,12 +1561,44 @@
     window.scrollTo(0, 0);
     updatePwaInstallVisibility();
 
+    function dismissLayer() {
+      if (document.querySelector('#globalActionMenu:not(.hidden)')) { closeGlobalActionMenu(); return true; }
+      const id = Array.from(modalHistory.keys()).reverse().find(key => {
+        const el = document.getElementById(key);
+        return el && !el.hidden && !el.classList.contains('hidden');
+      });
+      if (id) {
+        if (id === 'customSelectModal' && choices?.cancelEdit()) return true;
+        const restore = modalHistory.get(id);
+        closeModal(id);
+        restore?.();
+        return true;
+      }
+      if (document.querySelector('#headerNavDropdown:not(.hidden), #navDropdownServicesMenu:not(.hidden), #navDropdownRequestsMenu:not(.hidden), #citizenBellMenu:not(.hidden)')) {
+        closeAllHeaderMenus();
+        return true;
+      }
+      return false;
+    }
     const backGuardState = { appBackGuard: true };
     const showExitConfirmationOnBack = () => {
       history.pushState(backGuardState, '', location.href);
+      if (dismissLayer()) return;
+      if (state.currentUser) {
+        const expanded = document.querySelector('.tab-content:not(.hidden) [data-toggle-drawer][aria-expanded="true"]');
+        if (expanded && getResponsiveViewMode() === 'cards' && expanded.getClientRects().length) {
+          expanded.click();
+          return;
+        }
+        while (tabHistory.length) {
+          const previous = tabHistory.pop();
+          if (previous !== state.currentTab && canVisitScreen(previous)) return switchTab(previous, true);
+        }
+        if (state.currentTab !== 'dashboard') return switchTab('dashboard', true);
+      }
       openModal('exitConfirmModal');
     };
-    history.pushState(backGuardState, '', location.href);
+    if (!history.state?.appBackGuard) history.pushState(backGuardState, '', location.href);
     window.addEventListener('popstate', showExitConfirmationOnBack);
     document.getElementById('cancelExitBtn').addEventListener('click', () => closeModal('exitConfirmModal'));
     document.getElementById('exitConfirmModal').addEventListener('click', event => {
@@ -1454,6 +1612,10 @@
 
     try {
       await loadStateFromIndexedDB();
+      if (registrants.mergeCitizenRecords(state.selfRegistrations)) {
+        persistAll();
+        await flushPendingStateSave();
+      }
     } catch {
       const errorBox = document.getElementById('loginErrorMsg');
       errorBox.textContent = 'تعذر تهيئة تسجيل الدخول. افتح المنصة عبر اتصال آمن ومتصفح يدعم التشفير.';
@@ -1470,7 +1632,7 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) void flushPendingStateSave(); });
     window.addEventListener('pagehide', () => { void flushPendingStateSave(); });
     window.addEventListener('pageshow', event => {
-      if (event.persisted && state.currentUser) void cloud.manualCloudSync(false);
+      if (event.persisted && state.currentUser && cloud.isCloudSyncEnabled()) void cloud.manualCloudSync(false);
     });
     let lastIsMobile = window.innerWidth < 768;
     window.addEventListener('resize', () => {
@@ -1483,6 +1645,31 @@
 
     updateSyncIndicatorUI();
     await restoreSession();
+    // Temporary local development shortcut. Remove this block after editing.
+    const localPreview = location.protocol === 'file:' ||
+      ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+    if (localPreview && !cloud.isCloudSyncEnabled()) {
+      const submit = document.getElementById('loginSubmitBtn');
+      const shortcut = document.createElement('button');
+      shortcut.type = 'button';
+      shortcut.className = 'app-btn w-full border border-rose-900 bg-rose-50 text-rose-900';
+      shortcut.textContent = 'دخول مباشر للمدير (مؤقت)';
+      shortcut.addEventListener('click', async () => {
+        if (submit.disabled || state.currentUser || pendingPasswordChange || cloud.isCloudSyncEnabled()) return;
+        const errorBox = document.getElementById('loginErrorMsg');
+        errorBox.classList.add('hidden');
+        shortcut.disabled = submit.disabled = rememberBtn.disabled = true;
+        try {
+          await signIn('admin', '');
+        } catch (error) {
+          errorBox.textContent = error.message;
+          errorBox.classList.remove('hidden');
+        } finally {
+          shortcut.disabled = submit.disabled = rememberBtn.disabled = false;
+        }
+      });
+      document.getElementById('loginForm').append(shortcut);
+    }
     document.getElementById('loginSubmitBtn').disabled = false;
     if (!state.currentUser) document.getElementById('loginUsername').focus();
   }
@@ -1492,7 +1679,7 @@
     if (managerStarted || document.readyState === 'loading') return;
     const modules = window.__tamkeenModules;
     const requiredCore = ['utils', 'storage', 'cloud'];
-    const requiredModules = ['modals', 'registrants', 'registrantsImport', 'operations', 'reports', 'admin'];
+    const requiredModules = ['modals', 'registrants', 'pickerMatching', 'bulkReview', 'registrantsImport', 'operations', 'reports', 'admin'];
     const missing = [
       ...requiredCore.filter(name => !window.__tamkeenCore?.[name]),
       ...requiredModules.filter(name => typeof modules?.[name] !== 'function')

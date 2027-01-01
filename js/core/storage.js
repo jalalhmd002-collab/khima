@@ -12,8 +12,8 @@ window.__tamkeenCore.storage = function createTamkeenStorage(deps) {
     getCloudStateBaseline, getCloudStateRows, queueStateDiff,
   } = deps;
 
-  const LS_PREFIX = 'tamkeen_offline_v1_';
-  const IDB_NAME = 'TamkeenCommunityOfflineDB_v1';
+  const LS_PREFIX = 'tamkeen_manager_offline_v1_';
+  const IDB_NAME = 'TamkeenManagerOfflineDB_v1';
   const IDB_VERSION = 2;
   const STATE_SAVE_VERSION_KEY = 'stateSaveVersion';
   const BULK_STATE_FALLBACK_KEY = 'app_data_bulkStateFallback';
@@ -317,7 +317,7 @@ window.__tamkeenCore.storage = function createTamkeenStorage(deps) {
       }
     }
     const [ben, aid, ws, tpl, trn, needy, dnr, lkp, reqs, selfRegs, logs, usrs, mgrWs, campLinks, bellMessages] = vals;
-    state.beneficiaries = Array.isArray(ben) ? ben : [];
+    state.beneficiaries = Array.isArray(ben) ? ben.map(b => (b && !b.beneficiaryStatus ? { ...b, beneficiaryStatus: 'active' } : b)) : [];
     state.aidRecords = Array.isArray(aid) ? aid : [];
     state.workshops = Array.isArray(ws) ? ws : [];
     state.aidTemplates = Array.isArray(tpl) ? tpl : [];
