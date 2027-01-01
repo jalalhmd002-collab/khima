@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'tamkeen-manager-v2';
+const CACHE_NAME = 'tamkeen-manager-v3';
 const MANAGER_CACHE_PATTERN = /^tamkeen-manager-v\d+$/;
 const IMMUTABLE_ASSET_PATTERN = /\/assets\/[^/]+\.(?:png|jpg|jpeg|webp|svg|ico)$/i;
 

@@ -147,11 +147,11 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
 
   function registrantDbFields(row, source) {
     const fields = {};
-    const family = source === 'self_registrations' ? row : (row.citizenFamily || {});
+    const family = row.citizenFamily || (source === 'self_registrations' ? row : {});
     const aliases = {
       fullName: ['full_name'], gender: ['gender'], dob: ['birth_date'], maritalStatus: ['marital_status'], familyCount: ['family_count', 'family_size'],
       healthStatus: ['health_status'], isSick: ['is_sick'], illnessName: ['illness_name', 'health_details', 'healthDetails'],
-      healthDetails: ['health_details', 'illness_name'], isPregnant: ['is_pregnant'], isBreastfeeding: ['is_breastfeeding'],
+      healthDetails: ['health_details', 'illness_name'], isPregnant: ['is_pregnant'], isBreastfeeding: ['is_breastfeeding', 'is_nursing'],
       spouses: ['spouses'], spouseName: ['spouse_name'],
       spouseNationalId: ['spouse_national_id', 'spouse_id'], spouseDob: ['spouse_dob'], spousePhone: ['spouse_phone'],
       familyMembers: ['family_members'], selectedChildren: ['selected_children'],
@@ -161,7 +161,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       for (const key of Object.keys(keys)) {
         const columns = [key, ...(aliases[key] || [])];
         const fromRemoteRow = data === row && source && row._rawKeys?.length;
-        if (fromRemoteRow && !columns.some(column => row._rawKeys.includes(column)) &&
+        if (fromRemoteRow && !columns.some(column => row._rawKeys.includes(column) || Object.hasOwn(family, column)) &&
           !(key.startsWith('spouse') && row._rawKeys.includes('spouse'))) continue;
         const value = cloudPick(data, ...columns);
         if (value === undefined) continue;
@@ -595,6 +595,9 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         <span>الجنس: ${escapeHtml(gender || 'غير محدد')}</span>
         <span>الحالة الصحية: ${escapeHtml(normalizePersonHealth(head).healthStatus)}</span>
         <span>التعليم: ${escapeHtml(educationText(head))}</span>
+        ${gender === 'أنثى' && head.isPregnant ? '<span>حامل</span>' : ''}
+        ${gender === 'أنثى' && head.isBreastfeeding ? '<span>مرضعة</span>' : ''}
+        ${head.altPhone ? `<span>الهاتف البديل: ${escapeHtml(head.altPhone)}</span>` : ''}
       </div>`;
     const spouses = normalizeSpouses(r.spouses ?? cf.spouses, {
       spouseName: r.spouseName ?? cf.spouseName,
@@ -2356,7 +2359,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       const family = { ...beneficiary.citizenFamily };
       for (const [key, { value }] of Object.entries(changes)) {
         if (Object.hasOwn(registrantFamilyFields, key)) family[key] = structuredClone(value);
-        else beneficiary[key] = value;
+        beneficiary[key] = structuredClone(value);
       }
       if (Object.keys(family).length) beneficiary.citizenFamily = family;
       const reviewed = { ...beneficiary.reviewedDbVersions };

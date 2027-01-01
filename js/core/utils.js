@@ -189,7 +189,7 @@ window.__tamkeenCore.utils = (function () {
     }
     if (!Array.isArray(arr)) return [];
     return arr.map(m => {
-      if (!m || typeof m !== 'object') return null;
+      if (!m || typeof m !== 'object' || Object.hasOwn(m, '_citizen_household_v1')) return null;
       const health = normalizePersonHealth(m);
       return {
         full_name: String(m.full_name ?? m.fullName ?? m.name ?? '').trim(),
