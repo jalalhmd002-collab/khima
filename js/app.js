@@ -680,14 +680,18 @@
       if (!session || !/^[a-f0-9]{64}$/.test(session.token) ||
           !(Date.parse(session.expires_at) > Date.now()) || !cloud.supabaseClient) return false;
       const client = cloud.sessionClient(session.token);
-      const { data, error } = await client.rpc('tamkeen_me');
+      let result = await client.rpc('tamkeen_me');
+      if (result.error && (!result.error.code || /^(?:5\d{2}|PGRST00[0-3])$/.test(result.error.code)) && navigator.onLine) {
+        result = await client.rpc('tamkeen_me');
+      }
+      const { data, error } = result;
       if (error) throw error;
       if (!data?.id || !data.is_active || !data.manager_id || state.currentUser) return false;
       const account = cloud.fromCloudRow('app_users', data);
+      try { sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session)); } catch {}
       await completeUserLogin(account, client);
       if (state.currentUser?.id !== account.id) return false;
       activeToken = session.token;
-      try { sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session)); } catch {}
       clearTimeout(sessionDeadline);
       sessionDeadline = setTimeout(lockManagerApp, Math.max(0, Date.parse(session.expires_at) - Date.now()));
       return true;
@@ -1702,6 +1706,11 @@
     if (!state.currentUser) document.getElementById('loginUsername').focus();
   }
 
+  function finishStartup() {
+    const screen = document.getElementById('managerStartup');
+    if (screen) screen.hidden = true;
+  }
+
   let managerStarted = false;
   function startManager() {
     if (managerStarted || document.readyState === 'loading') return;
@@ -1718,11 +1727,17 @@
         errorBox.textContent = 'تعذر تحميل ملفات المنصة. يرجى إعادة تحميل الصفحة.';
         errorBox.classList.remove('hidden');
         console.error('Tamkeen modules failed to load:', missing.join(', '));
+        finishStartup();
       }
       return;
     }
     managerStarted = true;
-    void initializeManager(modules);
+    void initializeManager(modules).catch(error => {
+      console.error('Unable to start Manager:', error);
+      const errorBox = document.getElementById('loginErrorMsg');
+      errorBox.textContent = 'تعذر فتح التطبيق. يرجى إعادة تحميل الصفحة.';
+      errorBox.classList.remove('hidden');
+    }).finally(finishStartup);
   }
 
   startManager();

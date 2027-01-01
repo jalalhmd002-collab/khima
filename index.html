@@ -27,9 +27,18 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/styles.css">
   <style>
-    body:not([data-authenticated]) > :not(#loginScreen, #pwaNotices) { display: none !important; }
+    body:not([data-authenticated]) > :not(#loginScreen, #pwaNotices, #managerStartup) { display: none !important; }
     body[data-authenticated] > #loginScreen { display: none !important; }
     #loginScreen { display: flex; position: fixed; inset: 0; align-items: center; justify-content: center; }
+    #managerStartup {
+      position: fixed; inset: 0; z-index: 110; display: grid; place-content: center;
+      justify-items: center; gap: .85rem; text-align: center; padding: 1rem;
+      background: #fcf8f9; color: #64112b;
+    }
+    html.dark #managerStartup { background: #221b23; color: #fff1f4; }
+    #managerStartup[hidden] { display: none; }
+    #managerStartup img { width: 104px; height: 104px; border-radius: 1.5rem; }
+    #managerStartup p { margin: 0; }
     #loginScreen form[hidden] { display: none !important; }
     #loginForm .login-actions { display: flex; gap: .65rem; align-items: stretch; }
     #loginForm #loginSubmitBtn { flex: 1; min-width: 0; padding-inline: .4rem; }
@@ -45,6 +54,13 @@
   
 </head>
 <body class="bg-[#f1f5f9] text-slate-800 antialiased min-h-screen flex flex-col pb-6">
+
+  <div id="managerStartup" role="status" aria-live="polite">
+    <img src="./assets/icon-192.png" width="104" height="104" alt="">
+    <p>منصة التمكين المجتمعي</p>
+    <p>جارٍ فتح التطبيق…</p>
+  </div>
+  <noscript><style>#managerStartup { display: none; }</style></noscript>
 
   <!-- Login Screen -->
   <div id="loginScreen" class="fixed inset-0 z-[100] bg-[#f1f5f9] flex items-center justify-center">
