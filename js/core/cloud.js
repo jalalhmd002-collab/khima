@@ -1,6 +1,6 @@
 // Supabase cloud sync, realtime subscriptions, and offline queue reconciliation
 if (typeof window.ENABLE_CLOUD_SYNC === 'undefined') {
-  window.ENABLE_CLOUD_SYNC = false;
+  window.ENABLE_CLOUD_SYNC = true;
 }
 window.__tamkeenCore = window.__tamkeenCore || {};
 window.__tamkeenCore.cloudHelpers = {
