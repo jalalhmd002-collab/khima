@@ -16,20 +16,17 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
   }
 
   const adminModalMarkup = {
-        dashboardCampaignCard: `<section id="dashboardCampaignCard" class="hidden no-print bg-white rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-900 shadow-sm" aria-labelledby="dashboardCampaignTitle">
-        <form id="campaignLinkForm" class="dashboard-campaign-form">
-          <h3 id="dashboardCampaignTitle" class="font-bold text-slate-900">إعلان للمواطنين</h3>
+        dashboardCampaignCard: `<section id="dashboardCampaignCard" class="hidden no-print bg-white rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-900 shadow-sm p-3" aria-labelledby="dashboardCampaignTitle">
+        <form id="campaignLinkForm" class="dashboard-campaign-form space-y-2">
+          <h3 id="dashboardCampaignTitle" class="font-bold text-sm text-slate-900">إعلان للمواطنين</h3>
           <div class="dashboard-campaign-fields">
-            <label for="clTopicTitleInput"><span class="app-label">نص الإعلان (اختياري)</span>
-              <input type="text" id="clTopicTitleInput" class="app-input">
+            <label for="clTopicTitleInput" class="flex-1 min-w-0"><span class="app-label text-xs mb-1">نص الإعلان (اختياري)</span>
+              <input type="text" id="clTopicTitleInput" class="app-input min-h-[40px] py-1.5">
             </label>
-            <label id="clExternalLinkField" for="clExternalLinkInput" hidden><span class="app-label">الرابط (اختياري)</span>
-              <input type="url" id="clExternalLinkInput" class="app-input num-en" dir="ltr" placeholder="https://" disabled>
+            <label id="clExternalLinkField" for="clExternalLinkInput" class="flex-1 min-w-0" hidden><span class="app-label text-xs mb-1">الرابط (اختياري)</span>
+              <input type="url" id="clExternalLinkInput" class="app-input num-en min-h-[40px] py-1.5" dir="ltr" placeholder="https://" disabled>
             </label>
-          </div>
-          <div class="dashboard-campaign-actions">
-            <small class="text-slate-600">اترك النص فارغًا لإخفاء الإعلان.</small>
-            <button type="submit" id="clPrimaryBtn" class="app-btn-sm border border-rose-800 text-rose-900">حفظ</button>
+            <button type="submit" id="clPrimaryBtn" class="app-btn min-h-[40px] px-5 border border-rose-800 text-rose-900 font-bold shrink-0">حفظ</button>
           </div>
         </form>
       </section>`,
@@ -350,7 +347,6 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         <div class="flex items-center gap-1.5">
           <textarea rows="1" id="pickerSearchInput" aria-label="بحث أو لصق قائمة" placeholder="ابحث أو ألصق أسماء أو هويات أو هواتف…" class="app-input flex-1 min-w-0 min-h-[38px] py-1.5"></textarea>
           <button type="button" id="pickerClearSearchBtn" class="app-btn-sm hidden shrink-0" aria-label="مسح البحث">مسح</button>
-          <button type="button" id="pickerSearchBtn" class="app-btn-sm border border-emerald-500 text-emerald-700 shrink-0 min-h-[38px] px-3">بحث</button>
         </div>
 
         <input type="file" id="pickerExcelFileInput" accept=".xlsx,.xls,.csv,.txt" class="hidden">
@@ -361,8 +357,7 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
         <!-- Compact Selection Toolbar -->
         <div class="flex flex-wrap items-center justify-between gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
           <div class="flex items-center gap-1.5">
-            <button type="button" id="pickerSelectAllBtn" class="app-btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">تحديد 0</button>
-            <button type="button" id="pickerSelectEveryBtn" class="app-btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">الكل</button>
+            <button type="button" id="pickerSelectEveryBtn" class="app-btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">تحديد الكل</button>
             <button type="button" id="pickerClearAllBtn" class="app-btn-sm bg-white border border-slate-300 text-slate-700 hover:bg-slate-100">إلغاء</button>
           </div>
           <span class="font-bold text-slate-700">المحدد: <strong id="pickerSelectedBadge" class="text-emerald-700 font-black num-en">0</strong></span>

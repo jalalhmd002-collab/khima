@@ -241,7 +241,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
   function renderAidSourceTag(sourceType) {
     return sourceType === 'campaign_link'
       ? '<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">رابط</span>'
-      : '<span class="inline-block text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold">مباشر</span>';
+      : '';
   }
 
   function createAidBatchId() {
@@ -1201,8 +1201,10 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
     const { rows: pageList } = getListPage('pickerPaginationBar', list, renderPickerTable, state.pickerTarget + batchMode);
     currentPageChoices = pageList.map(item => normalizeAidRecipientId(item.person.nationalId)).filter(Boolean);
     const all = document.getElementById('pickerSelectAllBtn');
-    all.textContent = `تحديد ${toEnDigits(String(currentPageChoices.length))}`;
-    all.disabled = !currentPageChoices.length;
+    if (all) {
+      all.textContent = `تحديد ${toEnDigits(String(currentPageChoices.length))}`;
+      all.disabled = !currentPageChoices.length;
+    }
     const everyBtn = document.getElementById('pickerSelectEveryBtn');
     if (everyBtn) everyBtn.disabled = !visibleChoices.length;
     const exactTotal = batchMode ? list.filter(item => item.exact).length : 0;
@@ -2269,7 +2271,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
     document.getElementById('needyViewTableBtn').addEventListener('click', () => setNeedyViewMode('table'));
     document.getElementById('needyViewCardsBtn').addEventListener('click', () => setNeedyViewMode('cards'));
     document.getElementById('needyOpenPickerBtn').addEventListener('click', () => openNamesPicker('needy'));
-    document.getElementById('needySearchBtn').addEventListener('click', renderNeedyView);
+    document.getElementById('needySearchBtn')?.addEventListener('click', renderNeedyView);
     document.getElementById('needySearchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); renderNeedyView(); } });
     document.getElementById('needyDifficultyFilter').addEventListener('change', renderNeedyView);
     document.getElementById('needyTableBody').addEventListener('change', (e) => {
@@ -2382,7 +2384,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
 
     document.getElementById('aidViewTableBtn').addEventListener('click', () => setAidViewMode('table'));
     document.getElementById('aidViewCardsBtn').addEventListener('click', () => setAidViewMode('cards'));
-    document.getElementById('aidSearchBtn').addEventListener('click', renderAidView);
+    document.getElementById('aidSearchBtn')?.addEventListener('click', renderAidView);
     document.getElementById('aidSearchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); renderAidView(); } });
     document.getElementById('aidTypeFilter').addEventListener('change', renderAidView);
     const aidDateBtn = document.getElementById('aidDateFilterBtn');
@@ -2491,7 +2493,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
     });
 
     document.getElementById('addDonorBtn').addEventListener('click', () => openDonorModal());
-    document.getElementById('donorSearchBtn').addEventListener('click', renderDonorsView);
+    document.getElementById('donorSearchBtn')?.addEventListener('click', renderDonorsView);
     document.getElementById('donorSearchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); renderDonorsView(); } });
     document.getElementById('donorTypeFilter').addEventListener('change', renderDonorsView);
     document.getElementById('donorViewTableBtn').addEventListener('click', () => setDonorsViewMode('table'));
@@ -2510,7 +2512,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
       openPrintWindow(html, `كشف_المانحين_${todayISO()}.html`, showToast, { openMsg: '' });
     });
 
-    document.getElementById('wsSearchBtn').addEventListener('click', renderWorkshops);
+    document.getElementById('wsSearchBtn')?.addEventListener('click', renderWorkshops);
     document.getElementById('wsSearchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); renderWorkshops(); } });
     const wsDateBtn = document.getElementById('wsDateFilterBtn');
     const wsDatePop = document.getElementById('wsDateFilterPopover');
@@ -2954,7 +2956,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
           runSearch(true);
         }
       });
-      document.getElementById('pickerSearchBtn').addEventListener('click', () => runSearch(true));
+      document.getElementById('pickerSearchBtn')?.addEventListener('click', () => runSearch(true));
       document.getElementById('pickerClearSearchBtn').addEventListener('click', () => {
         input.value = '';
         input.style.height = '';
@@ -2964,7 +2966,7 @@ window.__tamkeenModules.operations = function createTamkeenOperations(shared) {
         renderPickerTable();
         input.focus();
       });
-      document.getElementById('pickerSelectAllBtn').addEventListener('click', () => {
+      document.getElementById('pickerSelectAllBtn')?.addEventListener('click', () => {
         currentPageChoices.forEach(id => {
           excludedIds.delete(id);
           selectRecipient(id, true);

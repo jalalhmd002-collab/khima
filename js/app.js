@@ -101,7 +101,7 @@
     };
 
     const pagination = createPaginationManager({
-      pageSize: 20,
+      pageSize: 50,
       listFilters,
       getAuthGeneration: () => authGeneration
     });
@@ -621,14 +621,14 @@
       activeTabRenderFrame = requestAnimationFrame(() => {
         activeTabRenderFrame = null;
         if (!document.body.hasAttribute('data-authenticated')) return;
-        renderActiveTab();
         if (cloud.initialCloudSyncPending && cloud.initialCloudSyncTimer === null) {
           const generation = authGeneration;
           cloud.initialCloudSyncTimer = setTimeout(() => {
             if (generation !== authGeneration || !cloud.cloudClient) return;
             cloud.startInitialCloudSync().catch(error => console.warn('Background cloud initialization failed:', error));
-          }, 5000);
+          }, 0);
         }
+        renderActiveTab();
       });
     }
 
@@ -681,7 +681,8 @@
           !(Date.parse(session.expires_at) > Date.now()) || !cloud.supabaseClient) return false;
       const client = cloud.sessionClient(session.token);
       const { data, error } = await client.rpc('tamkeen_me');
-      if (error || !data?.id || !data.is_active || !data.manager_id || state.currentUser) return false;
+      if (error) throw error;
+      if (!data?.id || !data.is_active || !data.manager_id || state.currentUser) return false;
       const account = cloud.fromCloudRow('app_users', data);
       await completeUserLogin(account, client);
       if (state.currentUser?.id !== account.id) return false;
@@ -692,20 +693,46 @@
       return true;
     }
 
+    let sessionRestoreInProgress = false;
     async function restoreSession() {
+      if (sessionRestoreInProgress || state.currentUser) return;
+      sessionRestoreInProgress = true;
+      const errorBox = document.getElementById('loginErrorMsg');
       try {
-        const session = JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY) || localStorage.getItem(SESSION_STORAGE_KEY) || 'null');
+        // Access to browser storage can differ between file URLs and HTTP origins.
+        const readSession = storageName => {
+          try { return JSON.parse(window[storageName].getItem(SESSION_STORAGE_KEY) || 'null'); }
+          catch { return null; }
+        };
+        const session = readSession('sessionStorage') || readSession('localStorage');
         if (!cloud.isCloudSyncEnabled()) {
-          if (session?.localOffline && session.user && !state.currentUser) {
-            await completeUserLogin(session.user, null);
-          }
+          if (session?.localOffline && session.user) await completeUserLogin(session.user, null);
           return;
         }
-        if (session && !await openVerifiedSession(session)) {
-          sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        if (!cloud.supabaseClient) throw new Error('تعذر تحميل مكتبة Supabase. تحقق من الاتصال ثم أعد تحميل الصفحة.');
+        if (!session || session.localOffline) return;
+        if (!navigator.onLine) throw new Error('الجهاز غير متصل بالإنترنت. ستتم إعادة محاولة استعادة الجلسة عند عودة الاتصال.');
+        if (await openVerifiedSession(session)) {
+          errorBox.classList.add('hidden');
+        } else {
+          try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch {}
           clearSavedLogin(session.token);
+          throw new Error('انتهت الجلسة أو لم تعد صالحة. سجّل الدخول من جديد.');
         }
-      } catch { /* The user can still log in after connectivity returns. */ }
+      } catch (error) {
+        if (state.currentUser) return;
+        const network = error?.code === '' || /fetch|network|load failed/i.test(error?.message || '');
+        errorBox.textContent = network
+          ? (location.protocol === 'file:'
+            ? 'تعذر التحقق من الجلسة من الملف المحلي. افتح التطبيق عبر localhost وأعد المحاولة.'
+            : 'تعذر الاتصال بخدمة التحقق من الجلسة. أعد المحاولة عند عودة الاتصال.')
+          : error instanceof Error ? error.message
+          : `تعذر التحقق من الجلسة${/^[A-Z0-9]{3,10}$/.test(error?.code || '') ? ' (' + error.code + ')' : ''}.`;
+        errorBox.classList.remove('hidden');
+      } finally {
+        sessionRestoreInProgress = false;
+        void cloud.refreshCloudStatus();
+      }
     }
 
     const rememberBtn = document.getElementById('rememberLogin');
@@ -736,11 +763,14 @@
         } catch {}
         return;
       }
-      if (!navigator.onLine || !cloud.supabaseClient) throw new Error('يلزم الاتصال بالإنترنت للتحقق من الحساب.');
+      if (!navigator.onLine) throw new Error('يلزم الاتصال بالإنترنت للتحقق من الحساب.');
+      if (!cloud.supabaseClient) throw new Error('تعذر تحميل مكتبة Supabase. أعد تحميل الصفحة.');
       const { data, error } = await cloud.supabaseClient.rpc('tamkeen_login', {
         p_username: username, p_password: password, p_replacement: replacement
       });
-      if (error) throw new Error('تعذر الاتصال بخدمة تسجيل الدخول الآمنة.');
+      if (error) throw new Error(location.protocol === 'file:' && !error.code
+        ? 'تعذر الوصول إلى خدمة تسجيل الدخول من الملف المحلي. جرّب فتح التطبيق عبر localhost.'
+        : 'تعذر الاتصال بخدمة تسجيل الدخول الآمنة.');
       if (data?.reason === 'change_required') {
         pendingPasswordChange = { username, remember };
         document.getElementById('loginForm').reset();
@@ -869,6 +899,7 @@
       state.role = getSessionRole(userObj);
       cloud.cloudClient = client;
       cloud.initialCloudSyncPending = Boolean(cloud.cloudClient);
+      void cloud.refreshCloudStatus();
       const accountIndex = state.usersList.findIndex(user => user.id === userObj.id);
       if (accountIndex < 0) state.usersList.push(userObj);
       else state.usersList[accountIndex] = userObj;
@@ -1644,6 +1675,7 @@
     });
 
     updateSyncIndicatorUI();
+    window.addEventListener('online', () => { if (!state.currentUser) void restoreSession(); });
     await restoreSession();
     // Temporary local development shortcut. Remove this block after editing.
     const localPreview = location.protocol === 'file:' ||

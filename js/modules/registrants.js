@@ -1917,7 +1917,8 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     if (counter && counter.textContent !== count) counter.textContent = count;
   }
 
-  let registryFilter = 'all';
+  let registryFilter = 'active';
+  let lastFilteredBeneficiaries = [];
   function statusBadge(row) {
     const active = row.beneficiaryStatus === 'active';
     return `<span class="registry-status whitespace-nowrap ${active ? 'active' : ''}">${active ? 'المخيم' : 'خارجي'}</span>`;
@@ -1986,10 +1987,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     const countFor = beneficiary => readFamilyCount(beneficiary) ??
       (beneficiary.pendingDbUpdate ? null : readFamilyCount(registrations.get(selfRegPickerKey(beneficiary))));
     const filtered = getFilteredBeneficiaries(visibleRegistrants, countFor);
-    const countBadge = document.getElementById('benFilteredCountBadge');
-    if (countBadge) countBadge.textContent = toEnDigits(String(filtered.length));
-    const headerCountBadge = document.getElementById('benHeaderCountBadge');
-    if (headerCountBadge) headerCountBadge.textContent = toEnDigits(String(visibleRegistrants.length));
+    lastFilteredBeneficiaries = filtered;
 
     const { rows: displayList, startIndex: startIdx } = getListPage('benPaginationBar', filtered, renderBeneficiaries);
     state.displayedBeneficiaries = displayList;
@@ -2025,13 +2023,14 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
           return `
             <div data-action="view-profile" data-id="${escapeHtml(key)}" class="cursor-pointer bg-white/90 p-4 rounded-2xl border border-slate-200/80 border-t-4 border-t-teal-500 shadow-sm space-y-2.5 ${isSel ? 'ring-2 ring-teal-500 bg-teal-50/20' : ''}">
               <div class="flex items-start justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <input type="checkbox" data-action="select-ben" data-id="${escapeHtml(key)}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500 mt-0.5">
-                  <div class="flex flex-wrap items-center gap-1.5">
+                <div class="flex items-start gap-2 min-w-0 flex-1">
+                  <input type="checkbox" data-action="select-ben" data-id="${escapeHtml(key)}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500 mt-1 shrink-0">
+                  <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                     <h4 class="text-slate-800 text-sm"><span class="record-name-link">${escapeHtml(b.fullName)}</span> ${registrantIdBadge(b, 'text-xs num-en')}</h4>
-                    ${renderManagerBadge(b.managerId)}${statusBadge(b)}
+                    ${renderManagerBadge(b.managerId)}
                   </div>
                 </div>
+                <div class="shrink-0">${statusBadge(b)}</div>
               </div>
               <div class="record-meta">
                 <bdi class="num-en">${escapeHtml(b.phone || '—')}</bdi>
@@ -2047,7 +2046,20 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
 
   function updateSelectionUI() {
     const bar = document.getElementById('benSelectionBar'), count = state.selectedBeneficiaryIds.size;
-    document.getElementById('benSelectedCount').textContent = String(count);
+    const oldSelCount = document.getElementById('benSelectedCount');
+    if (oldSelCount) oldSelCount.textContent = String(count);
+    const barCount = document.getElementById('benBarSelectedCount');
+    if (barCount) barCount.textContent = toEnDigits(String(count));
+    const pageBtn = document.getElementById('benSelectPageBtn');
+    const pageLen = state.displayedBeneficiaries.length;
+    if (pageBtn) {
+      pageBtn.textContent = `تحديد ${toEnDigits(String(pageLen))}`;
+      pageBtn.disabled = pageLen === 0;
+    }
+    const allFilteredBtn = document.getElementById('benSelectAllFilteredBtn');
+    if (allFilteredBtn) allFilteredBtn.disabled = lastFilteredBeneficiaries.length === 0;
+    const barClearBtn = document.getElementById('benBarClearSelectionBtn');
+    if (barClearBtn) barClearBtn.disabled = count === 0;
     bar.classList.toggle('hidden', count === 0);
     const headerCb = document.getElementById('benSelectAllHeader');
     if (headerCb) headerCb.checked = state.displayedBeneficiaries.length > 0 && state.displayedBeneficiaries.every(b => state.selectedBeneficiaryIds.has(selfRegPickerKey(b)));
@@ -2636,7 +2648,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         renderBeneficiaries();
       });
     }
-    document.getElementById('benSearchBtn').addEventListener('click', renderBeneficiaries);
+    document.getElementById('benSearchBtn')?.addEventListener('click', renderBeneficiaries);
     ['beneficiarySearchInput', 'benFilterFamilyMin', 'benFilterFamilyMax'].forEach(id => document.getElementById(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); renderBeneficiaries(); } }));
     ['benRegionFilter', 'benFilterCampaign', 'benFilterHealth', 'benFilterEdu'].forEach(id => document.getElementById(id)?.addEventListener('change', renderBeneficiaries));
     document.getElementById('benSelectAllHeader').addEventListener('change', (e) => {
@@ -2644,7 +2656,18 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
       else state.displayedBeneficiaries.forEach(b => state.selectedBeneficiaryIds.delete(selfRegPickerKey(b)));
       renderBeneficiaries();
     });
-    document.getElementById('benClearSelectionBtn').addEventListener('click', () => { state.selectedBeneficiaryIds.clear(); renderBeneficiaries(); });
+    document.getElementById('benClearSelectionBtn')?.addEventListener('click', () => { state.selectedBeneficiaryIds.clear(); renderBeneficiaries(); });
+    document.getElementById('benBarClearSelectionBtn')?.addEventListener('click', () => { state.selectedBeneficiaryIds.clear(); renderBeneficiaries(); });
+    document.getElementById('benSelectPageBtn')?.addEventListener('click', () => {
+      state.displayedBeneficiaries.forEach(b => state.selectedBeneficiaryIds.add(selfRegPickerKey(b)));
+      renderBeneficiaries();
+    });
+    const selectAllFiltered = () => {
+      lastFilteredBeneficiaries.forEach(b => state.selectedBeneficiaryIds.add(selfRegPickerKey(b)));
+      renderBeneficiaries();
+    };
+    document.getElementById('benSelectAllFilteredBtn')?.addEventListener('click', selectAllFiltered);
+    document.getElementById('benBulkSelectAllBtn')?.addEventListener('click', selectAllFiltered);
     document.getElementById('benBulkDeleteBtn').addEventListener('click', () => {
       if (state.role !== 'admin') { showToast('عذراً: الحذف مسموح للمشرف ومدير المنطقة فقط', false); return; }
       const selected = new Set(state.selectedBeneficiaryIds);

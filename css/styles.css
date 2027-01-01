@@ -1461,6 +1461,18 @@ article[data-action="view-profile"]:hover .report-profile-button {
 button[data-action="view-profile"].num-en {
   cursor: pointer;
 }
+/* Make National ID slightly larger than phone numbers across the entire app */
+button[data-action="view-profile"].num-en,
+#profId,
+#beneficiariesCardContainer h4 .num-en,
+#needyCardsContainer h4 .num-en,
+#pickerTableBody td:nth-child(3) .num-en,
+#benNationalId,
+#selfRegEditNationalId {
+  font-size: 0.97rem !important;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
 #bulkImportModal { z-index: 75; }
 :is(#beneficiaryForm,#selfRegEditForm) { padding: .8rem; }
 :is(#beneficiaryForm,#selfRegEditForm) > :not([hidden]) { margin-top: .55rem; }
@@ -1688,6 +1700,21 @@ html.dark #employeeBottomNav {
   border-color: var(--border) !important;
   color: var(--text-primary) !important;
   box-shadow: 0 18px 44px rgba(10, 13, 18, 0.52) !important;
+}
+/* Solid opaque navigation drawer (no see-through bleed over page content) */
+#headerNavDropdown {
+  background-color: #ffffff !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+}
+html.dark #headerNavDropdown {
+  background-color: #1e2430 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-color: #334155 !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55) !important;
 }
 html.dark .modal-backdrop > .modal-card > div:first-child,
 html.dark .modal-backdrop > .modal-card > div:last-child:not(:first-child) {

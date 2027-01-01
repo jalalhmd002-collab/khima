@@ -362,25 +362,11 @@ window.__tamkeenCore.utils = (function () {
     }
   }
 
-  function createPaginationManager({ pageSize = 20, listFilters, getAuthGeneration }) {
+  function createPaginationManager({ pageSize = 50, listFilters, getAuthGeneration }) {
     let listPages = new WeakMap();
-    let pageSizes = new WeakMap();
 
     function initPageBar(bar) {
-      bar.innerHTML = `
-        <span data-page-summary aria-live="polite" aria-atomic="true"></span>
-        <select data-page-size data-native-select aria-label="عدد السجلات في الصفحة" class="pagination-select">
-          <option value="${pageSize}">${pageSize} سجلاً</option><option value="50">50 سجلاً</option>
-        </select>
-        <select data-page-select data-native-select aria-label="اختر الصفحة" class="pagination-select"></select>`;
-      bar.querySelector('[data-page-size]').addEventListener('change', event => {
-        event.stopPropagation();
-        const view = listPages.get(bar);
-        if (!view) return;
-        pageSizes.set(bar, event.target.value === '50' ? 50 : pageSize);
-        view.page = 1;
-        view.redraw();
-      });
+      bar.innerHTML = `<select data-page-select data-native-select aria-label="اختر الصفحة" class="pagination-select"></select>`;
       const select = bar.querySelector('[data-page-select]');
       select.addEventListener('change', event => {
         event.stopPropagation();
@@ -402,9 +388,9 @@ window.__tamkeenCore.utils = (function () {
       }
       const filterValues = (listFilters[id] || []).map(key => document.getElementById(key)?.value);
       const signature = JSON.stringify([scope, ...filterValues]);
-      const size = pageSizes.get(bar) || pageSize;
+      const size = pageSize;
       const last = Math.max(1, Math.ceil(records.length / size));
-      const showBar = records.length > pageSize || size !== pageSize;
+      const showBar = last > 1;
       if (showBar && !bar.firstElementChild) initPageBar(bar);
       if (signature !== view.signature) {
         view.signature = signature;
@@ -415,12 +401,6 @@ window.__tamkeenCore.utils = (function () {
       view.page = Math.min(view.page, last);
       bar.hidden = !showBar;
       if (showBar) {
-        bar.querySelector('[data-page-size]').value = String(size);
-        const summary = `صفحة ${view.page} من ${last} (الإجمالي: ${records.length})`;
-        if (summary !== view.summary) {
-          view.summary = summary;
-          bar.querySelector('[data-page-summary]').textContent = summary;
-        }
         const select = bar.querySelector('[data-page-select]');
         if (last !== view.lastOptions) {
           view.lastOptions = last;
@@ -463,7 +443,6 @@ window.__tamkeenCore.utils = (function () {
     }
 
     function resetAllPages() {
-      pageSizes = new WeakMap();
       listPages = new WeakMap();
     }
 

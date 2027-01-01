@@ -80,9 +80,20 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
       global: { headers: token ? { 'x-tamkeen-session': token } : {} }
     });
   }
-  const supabaseClient = window.supabase?.createClient ? sessionClient(null) : null;
+  let supabaseClient = null;
+  try {
+    if (typeof window.supabase?.createClient === 'function') supabaseClient = sessionClient(null);
+  } catch (error) {
+    console.warn('Supabase client initialization failed:', error);
+  }
   let cloudClient = null;
   let cloudSyncRunning = null;
+  let cloudDownload = null;
+  let downloadTables = null;
+  let syncIssue = '';
+  let syncedOnce = false;
+  let statusRevision = 0;
+  let statusText = '';
   let cloudSyncInitialized = false;
   let initialCloudSyncPending = false;
   let initialCloudSyncTimer = null;
@@ -182,7 +193,9 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
         spouseName: spouses[0]?.full_name || '',
         spouseNationalId: spouses[0]?.national_id || '',
         spouseDob: spouses[0]?.dob || '',
-        familyMembers
+        familyMembers,
+        beneficiaryStatus: obj.beneficiaryStatus || 'active',
+        ...(obj.sourceRegistrationId ? { sourceRegistrationId: String(obj.sourceRegistrationId) } : {})
       };
       return {
         national_id: cloudPick(obj, 'nationalId', 'national_id'),
@@ -196,8 +209,9 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
         health_status: health.healthStatus,
         notes: obj.notes || '',
         citizen_family: mergedCitizenFamily,
-        beneficiary_status: obj.beneficiaryStatus || 'active',
-        ...(obj.sourceRegistrationId ? { source_registration_id: String(obj.sourceRegistrationId) } : {}),
+        ...(obj.sourceRegistrationId && obj._rawKeys?.includes('source_registration_id')
+          ? { source_registration_id: String(obj.sourceRegistrationId) }
+          : {}),
         manager_id: mgrId,
         created_by: cloudPick(obj, 'createdBy', 'created_by') || null,
         created_by_name: cloudPick(obj, 'createdByName', 'created_by_name') || '',
@@ -303,7 +317,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
       const altPhone = cf.altPhone ?? '';
       return {
         nationalId: row.national_id,
-        beneficiaryStatus: row.beneficiary_status || 'active',
+        beneficiaryStatus: row.beneficiary_status || cf.beneficiaryStatus || cf.beneficiary_status || 'active',
         fullName: row.full_name || '',
         gender,
         phone: row.phone || '',
@@ -332,7 +346,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
         campaigns: normalizeCampaigns(row.campaigns || row.campaign_title),
         selectedChildren: normalizeChildrenArr(row.selected_children),
         citizenFamily: cf,
-        sourceRegistrationId: row.source_registration_id || null,
+        sourceRegistrationId: row.source_registration_id || cf.sourceRegistrationId || null,
         managerId: row.manager_id || 'main',
         createdBy: row.created_by || '',
         createdByName: row.created_by_name || '',
@@ -414,6 +428,8 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
   }
 
   function cloudStatus(text, tone = 'slate') {
+    statusRevision++;
+    statusText = text;
     const indicator = document.getElementById('syncStatusIndicator');
     const dot = document.getElementById('syncStatusDot');
     if (indicator) {
@@ -447,17 +463,42 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     return item.table === 'pending_requests' && (item.actorId || cloudPick(item.record, 'submittedById', 'submitted_by_id')) === state.currentUser.id;
   }
 
+  function unavailableState() {
+    if (!isCloudSyncEnabled()) return 'المزامنة السحابية متوقفة';
+    if (!navigator.onLine) return 'الجهاز غير متصل بالإنترنت';
+    if (!supabaseClient) return 'تعذر تحميل مكتبة Supabase';
+    if (!cloudClient) return 'يلزم تسجيل الدخول لبدء المزامنة';
+    return '';
+  }
+
   async function refreshCloudStatus() {
-    if (!isCloudSyncEnabled()) {
-      cloudStatus('وضع محلي (المزامنة السحابية متوقفة مؤقتاً)', 'amber');
-      return;
+    const unavailable = unavailableState();
+    if (unavailable) return cloudStatus(unavailable, 'amber');
+    if (cloudSyncRunning || cloudDownload) return cloudStatus('جارٍ مزامنة البيانات', 'amber');
+    if (syncIssue) return cloudStatus(syncIssue, 'rose');
+    if (!syncedOnce) return cloudStatus('تم تسجيل الدخول، بانتظار المزامنة الأولى', 'amber');
+
+    const revision = statusRevision;
+    const generation = getAuthGeneration();
+    try {
+      const pending = (await idbQueueAll()).filter(canSyncItem).length;
+      if (generation !== getAuthGeneration() || revision !== statusRevision) return;
+      cloudStatus(pending ? `بانتظار رفع ${pending} تغيير` : 'متصل ومتزامن', pending ? 'amber' : 'green');
+    } catch (error) {
+      if (generation !== getAuthGeneration() || revision !== statusRevision) return;
+      console.warn('Unable to read the local sync queue:', error);
+      cloudStatus('تعذر قراءة قائمة المزامنة المحلية', 'rose');
     }
-    let pending = 0;
-    try { pending = (await idbQueueAll()).filter(canSyncItem).length; } catch {}
-    if (!navigator.onLine || !cloudClient) cloudStatus('غير متصل بالإنترنت', 'rose');
-    else if (cloudSyncRunning) cloudStatus('جاري المزامنة', 'green');
-    else if (pending) cloudStatus(`معلق (${pending})`, 'amber');
-    else cloudStatus('متصل ومتزامن', 'green');
+  }
+
+  function syncFailure(context, error) {
+    const code = String(error?.code || error?.status || '');
+    const denied = isCloudPermissionError({error}) || code === '403';
+    const network = !code && /fetch|network|load failed|connection/i.test(error?.message || '');
+    const detail = denied ? 'رفض الوصول' : network
+      ? (location.protocol === 'file:' ? 'تعذر الوصول من الملف المحلي. جرّب فتح التطبيق عبر localhost' : 'تعذر الوصول إلى Supabase')
+      : 'تعذر إكمال الطلب';
+    return `${context}: ${detail}${/^[A-Z0-9]{3,10}$/.test(code) ? ' (' + code + ')' : ''}`;
   }
 
   async function writeFamilyCountCompatible(table, rows, write) {
@@ -593,7 +634,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     if (cloudSyncRunning) return cloudSyncRunning;
     const generation = getAuthGeneration();
     cloudSyncRunning = (async () => {
-      cloudStatus('جاري المزامنة', 'green');
+      cloudStatus('جارٍ رفع التغييرات', 'amber');
       try {
         const queue = await idbQueueAll();
         for (const item of queue) {
@@ -661,7 +702,7 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
       } catch (error) {
         console.warn('Supabase queue sync failed:', error);
         reportSaveError(error, generation);
-        cloudStatus('معلق', 'rose');
+        if (generation === getAuthGeneration()) syncIssue = syncFailure('رفع التغييرات', error);
         return false;
       } finally {
         cloudSyncRunning = null;
@@ -864,7 +905,11 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     if (!isCloudSyncEnabled()) return true;
     if (!cloudClient || generation !== getAuthGeneration()) return false;
     const {data, error} = await cloudClient.rpc('tamkeen_me');
-    if (generation !== getAuthGeneration() || error) return false;
+    if (generation !== getAuthGeneration()) return false;
+    if (error) {
+      syncIssue = syncFailure('التحقق من الجلسة', error);
+      return false;
+    }
     if (!data || data.id !== state.currentUser?.id || data.role !== state.currentUser.role ||
         !data.is_active || data.manager_id !== getActiveManagerId()) {
       lockManagerApp();
@@ -874,12 +919,38 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
     return true;
   }
 
-  async function syncFromCloud(onlyTables = SUPABASE_TABLES) {
+  function syncFromCloud(onlyTables = SUPABASE_TABLES) {
+    if (!syncedOnce || syncIssue) onlyTables = SUPABASE_TABLES;
+    if (cloudDownload) {
+      if (downloadTables === SUPABASE_TABLES || downloadTables === onlyTables) return cloudDownload;
+      const generation = getAuthGeneration();
+      return cloudDownload.then(() => generation === getAuthGeneration() && syncFromCloud(onlyTables));
+    }
+    const generation = getAuthGeneration();
+    const attempt = Promise.resolve().then(() => downloadCloudState(onlyTables)).catch(error => {
+      if (generation === getAuthGeneration()) syncIssue = syncFailure('المزامنة', error);
+      console.warn('Supabase sync failed:', error);
+      return false;
+    }).finally(() => {
+      if (cloudDownload === attempt) {
+        cloudDownload = null;
+        downloadTables = null;
+        void refreshCloudStatus();
+      }
+    });
+    cloudDownload = attempt;
+    downloadTables = onlyTables;
+    if (!unavailableState()) cloudStatus('جارٍ مزامنة البيانات', 'amber');
+    return attempt;
+  }
+
+  async function downloadCloudState(onlyTables) {
     if (!isCloudSyncEnabled()) {
       await refreshCloudStatus();
       return false;
     }
     if (!cloudClient || !navigator.onLine) return false;
+    syncIssue = '';
     lastCloudSyncAt = Date.now();
     const generation = getAuthGeneration();
     const syncUserId = state.currentUser?.id;
@@ -914,7 +985,8 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
         if (table === 'audit_logs') q = q.order('created_at', { ascending: false }).limit(AUDIT_LOG_LIMIT);
         let response = await q;
         if (table === 'app_users' && response.error) throw response.error;
-        if (response.error && table !== 'app_users' && table !== 'campaign_links') {
+        const missingColumn = ['42703', 'PGRST204'].includes(response.error?.code);
+        if (missingColumn && table !== 'app_users' && table !== 'campaign_links') {
           let fb = table === 'app_settings'
             ? cloudClient.from(table).select('*').eq('key', lookupKey())
             : cloudClient.from(table).select('*');
@@ -924,13 +996,17 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
           response = await fb;
         }
         if (response.error) throw response.error;
-        if (table === 'app_users' && !response.data?.some(user => user.id === syncUserId)) return false;
+        if (table === 'app_users' && !response.data?.some(user => user.id === syncUserId)) {
+          syncIssue = 'قراءة دليل الحسابات: الحساب الحالي غير ظاهر في نتائج Supabase';
+          return false;
+        }
         if (table === 'app_settings') remoteSettingsExists = (response.data || []).some(row => row.key === lookupKey());
         staged[table] = (response.data || []).map(row => fromCloudRow(table, row));
       } catch (error) {
         console.warn(`Supabase download failed for ${table}:`, error);
+        if (generation !== getAuthGeneration()) return false;
+        syncIssue = syncFailure(`قراءة ${table}`, error);
         if (table === 'campaign_links') continue;
-        cloudStatus('مزامنة غير مكتملة', 'rose');
         return false;
       }
     }
@@ -996,8 +1072,8 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
       if (msgEl) msgEl.textContent = state.customLookups?.welcomeMessage || WELCOME_CONFIG.message;
     }
     refreshAllViews();
-    await refreshCloudStatus();
-    return true;
+    if (!syncIssue && onlyTables === SUPABASE_TABLES) syncedOnce = true;
+    return !syncIssue;
   }
 
   async function manualCloudSync(showMessage = true) {
@@ -1006,16 +1082,17 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
       if (showMessage) showToast('المزامنة السحابية متوقفة مؤقتاً — يعمل التطبيق على التخزين المحلي فقط');
       return false;
     }
-    if (!navigator.onLine || !cloudClient) {
-      cloudStatus('غير متصل بالإنترنت', 'rose');
-      if (showMessage) showToast('لا يوجد اتصال بالإنترنت؛ ستبقى البيانات محفوظة محلياً', false);
+    const unavailable = unavailableState();
+    if (unavailable) {
+      await refreshCloudStatus();
+      if (showMessage) showToast(unavailable, false);
       return false;
     }
-    cloudStatus('جاري المزامنة', 'green');
+    if (showMessage) showToast(statusText || 'جارٍ مزامنة البيانات');
     const before = saveErrorRevision;
     const ok = await (initialCloudSyncPending ? startInitialCloudSync() : syncFromCloud());
     if (before !== saveErrorRevision) return false;
-    if (showMessage) showToast(ok ? 'اكتملت مزامنة البيانات مع السحابة' : 'تعذرت المزامنة؛ بقيت التغييرات محفوظة في قائمة الانتظار', ok);
+    if (showMessage) showToast(ok ? 'اكتملت مزامنة البيانات مع السحابة' : syncIssue || 'توقفت المزامنة قبل الاكتمال. أعد المحاولة.', ok);
     return ok;
   }
 
@@ -1075,6 +1152,10 @@ window.__tamkeenCore.cloud = function createTamkeenCloud(deps) {
 
   function resetCloudOnLock() {
     clearInitialCloudSync();
+    cloudDownload = null;
+    downloadTables = null;
+    syncIssue = '';
+    syncedOnce = false;
     cloudClient = null;
     cloudStateBaseline = null;
   }
