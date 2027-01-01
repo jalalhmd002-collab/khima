@@ -2012,7 +2012,6 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
               <td class="p-3.5 text-slate-600 num-en">${escapeHtml(b.phone || '-')}</td>
               <td class="p-3.5 text-slate-700"><span class="num-en font-bold">${countFor(b) ?? '-'}</span> أفراد</td>
               <td class="p-3.5 text-center whitespace-nowrap">${statusBadge(b)}</td>
-              ${state.role === 'admin' ? `<td class="p-3.5 text-center whitespace-nowrap">${statusToggleButton(b)}</td>` : ''}
             </tr>`;
         }).join('');
       } else {
@@ -2027,7 +2026,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
                   <input type="checkbox" data-action="select-ben" data-id="${escapeHtml(key)}" ${isSel ? 'checked' : ''} class="rounded text-teal-600 focus:ring-teal-500 mt-0.5">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <h4 class="text-slate-800 text-sm"><span class="record-name-link">${escapeHtml(b.fullName)}</span> ${registrantIdBadge(b, 'text-xs num-en')}</h4>
-                    ${renderManagerBadge(b.managerId)}${statusControls(b)}
+                    ${renderManagerBadge(b.managerId)}${statusBadge(b)}
                   </div>
                 </div>
               </div>
@@ -2248,8 +2247,10 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     mountModal('profileModal');
     const nationalId = normalizeId(b.nationalId);
     state.viewingProfileId = id;
+    closeProfileActionsMenu();
     document.getElementById('profOpenDbCardBtn').textContent = 'عرض الأسرة';
     const isAdmin = state.role === 'admin';
+    syncProfileStatusButton(b);
     document.getElementById('profMenuEditBtn')?.classList.toggle('hidden', !isAdmin);
     const caseEntry = state.needyFamilies.find(n => selfRegPickerKey(n) === id);
     const remove = document.getElementById('profMenuDeleteBtn');
@@ -2435,6 +2436,29 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     shared.returnOnBack('selfRegEditModal', () => viewBeneficiaryProfile(id, fromCase));
   }
 
+  function closeProfileActionsMenu() {
+    const menu = document.getElementById('profActionsMenu');
+    const btn = document.getElementById('profActionsBtn');
+    if (menu) menu.classList.add('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function syncProfileStatusButton(row) {
+    const btn = document.getElementById('profToggleStatusBtn');
+    if (!btn) return;
+    if (!row || state.role !== 'admin') {
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.classList.remove('hidden');
+    const active = row.beneficiaryStatus === 'active';
+    btn.dataset.id = selfRegPickerKey(row);
+    btn.textContent = active ? 'نقل للخارجي' : 'إدخال للمخيم';
+    btn.className = active
+      ? 'w-full text-right px-3 py-2 rounded-xl font-bold text-amber-800 hover:bg-amber-50 transition whitespace-nowrap'
+      : 'w-full text-right px-3 py-2 rounded-xl font-bold text-emerald-700 hover:bg-emerald-50 transition whitespace-nowrap';
+  }
+
   const registrantActions = {
     'toggle-beneficiary': key => {
       if (state.role !== 'admin') return;
@@ -2463,6 +2487,7 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
         void shared.flushPendingStateSave();
         renderBeneficiaries();
         refreshAllViews();
+        if (state.viewingProfileId === key) syncProfileStatusButton(currentRow);
         showToast(activate ? 'تم إدخال المستفيد إلى قائمة مستفيدي المخيم' : 'تم نقل المستفيد إلى تصنيف «خارجي»');
       }, confirmLabel, confirmTone);
     },
@@ -2694,6 +2719,46 @@ window.__tamkeenModules.registrants = function createTamkeenRegistrants(shared) 
     });
 
     registerModalBinder('profileModal', () => {
+      const actionsBtn = document.getElementById('profActionsBtn');
+      const actionsMenu = document.getElementById('profActionsMenu');
+      if (actionsMenu && actionsMenu.parentElement !== document.body) {
+        document.body.appendChild(actionsMenu);
+      }
+      const positionProfileActionsMenu = () => {
+        if (!actionsBtn || !actionsMenu || actionsMenu.classList.contains('hidden')) return;
+        const rect = actionsBtn.getBoundingClientRect();
+        const pad = 8;
+        const gap = 6;
+        const menuW = actionsMenu.offsetWidth || 192;
+        const menuH = actionsMenu.offsetHeight || 200;
+        let left = rect.right - menuW;
+        if (left < pad) left = pad;
+        if (left + menuW > window.innerWidth - pad) left = window.innerWidth - menuW - pad;
+        const top = (rect.top - gap - menuH >= pad)
+          ? rect.top - gap - menuH
+          : Math.min(rect.bottom + gap, window.innerHeight - menuH - pad);
+        actionsMenu.style.left = `${Math.round(left)}px`;
+        actionsMenu.style.top = `${Math.round(top)}px`;
+      };
+      actionsBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = actionsMenu.classList.contains('hidden');
+        actionsMenu.classList.toggle('hidden', !willOpen);
+        actionsBtn.setAttribute('aria-expanded', String(willOpen));
+        if (willOpen) {
+          positionProfileActionsMenu();
+          requestAnimationFrame(positionProfileActionsMenu);
+        }
+      });
+      actionsMenu?.addEventListener('click', () => closeProfileActionsMenu());
+      document.addEventListener('click', (e) => {
+        if (!actionsMenu || actionsMenu.classList.contains('hidden')) return;
+        if (!e.target.closest('#profActionsWrap') && !e.target.closest('#profActionsMenu')) closeProfileActionsMenu();
+      });
+      window.addEventListener('resize', positionProfileActionsMenu);
+      window.addEventListener('scroll', () => {
+        if (actionsMenu && !actionsMenu.classList.contains('hidden')) positionProfileActionsMenu();
+      }, true);
       document.getElementById('profMenuPrintBtn')?.addEventListener('click', () => {
         printModalCard('profileModal', 'بطاقة معلومات المستفيد');
       });

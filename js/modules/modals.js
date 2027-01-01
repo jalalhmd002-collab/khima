@@ -964,9 +964,20 @@ window.__tamkeenModules.modals = function createTamkeenModals(deps) {
 
       </div>
 
-      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 no-print">
-        ${recordActions('prof')}
-        <button type="button" id="profOpenDbCardBtn" class="app-btn border border-teal-600 text-teal-700 font-bold">عرض البطاقة</button>
+      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 no-print">
+        <div class="relative" id="profActionsWrap">
+          <button type="button" id="profActionsBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="profActionsMenu" class="app-btn border border-teal-600 text-teal-700 font-bold inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span>إجراءات</span>
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div id="profActionsMenu" role="menu" class="hidden fixed z-[9999] w-48 rounded-2xl border p-1.5 space-y-0.5 text-xs text-right">
+            <button type="button" role="menuitem" id="profOpenDbCardBtn" class="w-full text-right px-3 py-2 rounded-xl font-bold text-teal-700 hover:bg-slate-100 transition">عرض الأسرة</button>
+            <button type="button" role="menuitem" id="profMenuEditBtn" class="admin-only w-full text-right px-3 py-2 rounded-xl font-bold record-edit hover:bg-slate-100 transition">تعديل</button>
+            <button type="button" role="menuitem" id="profToggleStatusBtn" data-action="toggle-beneficiary" class="hidden w-full text-right px-3 py-2 rounded-xl font-bold hover:bg-slate-100 transition whitespace-nowrap"></button>
+            <button type="button" role="menuitem" id="profMenuPrintBtn" class="w-full text-right px-3 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-100 transition">طباعة</button>
+            <button type="button" role="menuitem" id="profMenuDeleteBtn" class="admin-only w-full text-right px-3 py-2 rounded-xl font-bold record-delete hover:bg-rose-50 transition">حذف</button>
+          </div>
+        </div>
         <button type="button" data-close-modal="profileModal" class="app-btn bg-slate-200 hover:bg-slate-300 text-slate-700">إغلاق</button>
       </div>
     </div>

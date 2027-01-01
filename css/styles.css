@@ -1659,6 +1659,7 @@ html.dark .modal-backdrop:not(#customSelectModal) {
 #globalActionMenu,
 #aidDateFilterPopover,
 #wsDateFilterPopover,
+#profActionsMenu,
 #toast,
 #employeeBottomNav {
   background-color: rgba(255, 255, 255, 0.94) !important;
@@ -1678,6 +1679,7 @@ html.dark #citizenBellMenu,
 html.dark #globalActionMenu,
 html.dark #aidDateFilterPopover,
 html.dark #wsDateFilterPopover,
+html.dark #profActionsMenu,
 html.dark #toast,
 html.dark #employeeBottomNav {
   background-color: rgba(40, 45, 55, 0.95) !important;
